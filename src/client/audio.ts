@@ -1,0 +1,130 @@
+/** Every sound is synthesised, so there are no audio files to download. */
+export class Sound {
+  enabled = localStorage.getItem('sound') !== 'off';
+  private ctx?: AudioContext;
+  private out?: GainNode;
+  private noise?: AudioBuffer;
+  private hum?: { gain: GainNode; osc: OscillatorNode };
+
+  /** Browsers only allow sound after a click or key press, so call this from one. */
+  unlock() {
+    if (!this.ctx) {
+      const ctx = new AudioContext();
+      this.ctx = ctx;
+      this.out = ctx.createGain();
+      const squash = ctx.createDynamicsCompressor();
+      this.out.connect(squash).connect(ctx.destination);
+      this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      this.startHum();
+    }
+    void this.ctx.resume();
+    this.setEnabled(this.enabled);
+  }
+
+  setEnabled(on: boolean) {
+    this.enabled = on;
+    localStorage.setItem('sound', on ? 'on' : 'off');
+    if (this.ctx && this.out) this.out.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.03);
+  }
+
+  /** Your own blade's hum: louder and higher the faster it moves. */
+  setHum(volume: number, energy: number) {
+    if (!this.hum || !this.ctx) return;
+    this.hum.gain.gain.setTargetAtTime(volume * (0.035 + energy * 0.09), this.ctx.currentTime, 0.05);
+    this.hum.osc.detune.setTargetAtTime(energy * 500, this.ctx.currentTime, 0.04);
+  }
+
+  swing(volume: number, heavy: boolean) {
+    this.whoosh(volume * 0.5, heavy ? 260 : 420, heavy ? 1500 : 1900, heavy ? 0.3 : 0.2);
+    this.tone(volume * 0.16, 'sawtooth', heavy ? 95 : 130, heavy ? 190 : 240, 0.2, 900);
+  }
+  hit(volume: number) {
+    this.whoosh(volume * 0.8, 1600, 180, 0.18);
+    this.tone(volume * 0.4, 'square', 170, 50, 0.16, 700);
+  }
+  clash(volume: number, bright: boolean) {
+    this.whoosh(volume * 0.7, 5200, 1800, 0.16);
+    for (const f of bright ? [1240, 1870, 2790] : [680, 1130]) this.tone(volume * 0.14, 'triangle', f, f * 0.985, bright ? 0.6 : 0.25);
+  }
+  push(volume: number) {
+    this.tone(volume * 0.8, 'sine', 150, 34, 0.45);
+    this.whoosh(volume * 0.6, 900, 120, 0.4);
+  }
+  pull(volume: number) {
+    this.tone(volume * 0.5, 'sine', 50, 210, 0.35);
+    this.whoosh(volume * 0.4, 150, 1300, 0.3);
+  }
+  jump(volume: number) { this.whoosh(volume * 0.22, 300, 900, 0.14); }
+  dash(volume: number) { this.whoosh(volume * 0.5, 700, 2400, 0.2); }
+  shatter(volume: number) {
+    this.whoosh(volume * 0.5, 7000, 3000, 0.3);
+    for (let i = 0; i < 9; i++) this.tone(volume * 0.07, 'triangle', 1500 + Math.random() * 3600, 1400, 0.18 + Math.random() * 0.4, 0, i * 0.035);
+  }
+  bell(volume: number) {
+    for (const [r, g] of [[1, 0.35], [2.01, 0.2], [2.74, 0.14], [4.1, 0.07]]) this.tone(volume * g, 'sine', 196 * r, 195 * r, 2.6);
+  }
+
+  private startHum() {
+    const ctx = this.ctx!;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    const low = ctx.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.value = 480;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 82;
+    const wobble = ctx.createOscillator();
+    wobble.frequency.value = 11;
+    const depth = ctx.createGain();
+    depth.gain.value = 18;
+    wobble.connect(depth).connect(osc.detune);
+    osc.connect(low).connect(gain).connect(this.out!);
+    osc.start();
+    wobble.start();
+    this.hum = { gain, osc };
+  }
+
+  private tone(volume: number, type: OscillatorType, from: number, to: number, length: number, lowpass = 0, delay = 0) {
+    if (!this.ctx || !this.enabled || volume < 0.004) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + length);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(volume, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + length);
+    if (lowpass) {
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = lowpass;
+      o.connect(f).connect(g).connect(this.out!);
+    } else {
+      o.connect(g).connect(this.out!);
+    }
+    o.start(t);
+    o.stop(t + length);
+  }
+
+  private whoosh(volume: number, from: number, to: number, length: number) {
+    if (!this.ctx || !this.enabled || volume < 0.004) return;
+    const t = this.ctx.currentTime;
+    const s = this.ctx.createBufferSource();
+    s.buffer = this.noise!;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.1;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + length);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0005, t);
+    g.gain.exponentialRampToValueAtTime(volume, t + length * 0.25);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + length);
+    s.connect(f).connect(g).connect(this.out!);
+    s.start(t, Math.random() * 0.5);
+    s.stop(t + length);
+  }
+}

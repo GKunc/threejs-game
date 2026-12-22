@@ -1,0 +1,194 @@
+import { type Input, Key } from '../shared/player';
+
+const CODES: Record<string, number> = {
+  KeyW: Key.Forward, ArrowUp: Key.Forward, KeyS: Key.Back, ArrowDown: Key.Back,
+  KeyA: Key.Left, ArrowLeft: Key.Left, KeyD: Key.Right, ArrowRight: Key.Right,
+  Space: Key.Jump, ShiftLeft: Key.Dash, ShiftRight: Key.Dash,
+  KeyQ: Key.Push, KeyE: Key.Pull, KeyF: Key.Throw,
+};
+const BUTTONS: Record<number, number> = { 0: Key.Attack, 1: Key.Throw, 2: Key.Guard };
+
+export const isTouch = matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+/** Thumb buttons: [label, key, size, distance from the right edge, distance from the bottom]. */
+const THUMBS: Array<[string, number, number, number, number]> = [
+  ['Swing', Key.Attack, 88, 26, 26], ['Guard', Key.Guard, 66, 126, 22], ['Jump', Key.Jump, 62, 34, 126],
+  ['Dash', Key.Dash, 58, 112, 100], ['Push', Key.Push, 56, 186, 78], ['Pull', Key.Pull, 56, 172, 144], ['Throw', Key.Throw, 56, 106, 170],
+];
+
+/** Turns keyboard, mouse and touch into the one Input shape the game understands. */
+export class Controls {
+  yaw = 0;
+  pitch = -0.12;
+  scoreboard = false;
+  sensitivity = Number(localStorage.getItem('speed')) || 1;
+  /** Fires when the mouse is captured or let go. */
+  onCapture: (captured: boolean) => void = () => {};
+  readonly thumbs = new Map<number, HTMLButtonElement>();
+  private held = 0;
+  /** Taps shorter than one tick would otherwise be missed. */
+  private tapped = 0;
+  private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
+  private look = { id: -1, x: 0, y: 0 };
+
+  constructor(private readonly canvas: HTMLCanvasElement, touch: HTMLElement, private readonly stickEl: HTMLElement) {
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Tab' && this.captured) {
+        e.preventDefault();
+        this.scoreboard = true;
+      }
+      const k = CODES[e.code];
+      if (!k || !this.captured) return;
+      e.preventDefault();
+      if (!e.repeat) this.press(k);
+    });
+    addEventListener('keyup', (e) => {
+      if (e.code === 'Tab') this.scoreboard = false;
+      const k = CODES[e.code];
+      if (k) this.held &= ~k;
+    });
+    addEventListener('blur', () => this.release());
+    canvas.addEventListener('mousedown', (e) => {
+      if (this.captured && BUTTONS[e.button]) this.press(BUTTONS[e.button]);
+    });
+    addEventListener('mouseup', (e) => { this.held &= ~(BUTTONS[e.button] ?? 0); });
+    addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('mousemove', (e) => {
+      if (!this.captured || isTouch) return;
+      // Browsers can report one enormous movement as they capture the mouse. Nobody moves that far in one event.
+      if (Math.abs(e.movementX) > 220 || Math.abs(e.movementY) > 220) return;
+      if (performance.now() - this.capturedAt < 80) return;
+      this.turn(e.movementX * 0.0023, e.movementY * 0.0023);
+    });
+    document.addEventListener('pointerlockchange', () => {
+      this.release();
+      this.capturedAt = performance.now();
+      this.onCapture(this.captured);
+    });
+    if (isTouch) this.setUpTouch(touch);
+  }
+
+  private touchActive = false;
+  private capturedAt = 0;
+  get captured() { return isTouch ? this.touchActive : document.pointerLockElement === this.canvas; }
+
+  capture() {
+    if (isTouch) {
+      this.touchActive = true;
+      this.onCapture(true);
+      return;
+    }
+    // Chrome refuses a new lock for about a second after Esc; the panel stays up, so people can click again.
+    const p = this.canvas.requestPointerLock() as Promise<void> | undefined;
+    p?.catch(() => this.onCapture(false));
+  }
+
+  letGo() {
+    this.release();
+    if (isTouch) {
+      this.touchActive = false;
+      this.onCapture(false);
+    } else {
+      document.exitPointerLock();
+    }
+  }
+
+  read(): Input {
+    let keys = this.held | this.tapped;
+    this.tapped = 0;
+    const { dx, dy } = this.stick;
+    if (Math.hypot(dx, dy) > 0.25) {
+      const a = Math.atan2(dy, dx);
+      if (Math.sin(a) < -0.38) keys |= Key.Forward;
+      if (Math.sin(a) > 0.38) keys |= Key.Back;
+      if (Math.cos(a) < -0.38) keys |= Key.Left;
+      if (Math.cos(a) > 0.38) keys |= Key.Right;
+    }
+    return { keys: this.captured ? keys : 0, yaw: this.yaw, pitch: this.pitch };
+  }
+
+  private press(k: number) {
+    this.held |= k;
+    this.tapped |= k;
+  }
+
+  private release() {
+    this.held = 0;
+    this.tapped = 0;
+    this.scoreboard = false;
+  }
+
+  private turn(dx: number, dy: number) {
+    // Rounding keeps input messages short and is far finer than anyone can aim.
+    const snap = (n: number) => Math.round(n * 1000) / 1000;
+    this.yaw = snap(this.yaw - dx * this.sensitivity);
+    this.pitch = snap(Math.max(-1.1, Math.min(0.9, this.pitch - dy * this.sensitivity)));
+  }
+
+  private setUpTouch(layer: HTMLElement) {
+    document.documentElement.classList.add('touch');
+    const knob = this.stickEl.firstElementChild as HTMLElement;
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!this.captured) return;
+      if (e.clientX < innerWidth * 0.45 && this.stick.id < 0) {
+        this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+        this.stickEl.style.left = `${e.clientX}px`;
+        this.stickEl.style.top = `${e.clientY}px`;
+        knob.style.transform = '';
+        this.stickEl.classList.add('on');
+      } else if (this.look.id < 0) {
+        this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      }
+    });
+    addEventListener('pointermove', (e) => {
+      if (e.pointerId === this.stick.id) {
+        let dx = (e.clientX - this.stick.x) / 52;
+        let dy = (e.clientY - this.stick.y) / 52;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        dx /= d; dy /= d;
+        this.stick.dx = dx;
+        this.stick.dy = dy;
+        knob.style.transform = `translate(${dx * 46}px, ${dy * 46}px)`;
+      } else if (e.pointerId === this.look.id) {
+        this.turn((e.clientX - this.look.x) * 0.0062, (e.clientY - this.look.y) * 0.005);
+        this.look.x = e.clientX;
+        this.look.y = e.clientY;
+      }
+    });
+    const up = (e: PointerEvent) => {
+      if (e.pointerId === this.stick.id) {
+        this.stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
+        this.stickEl.classList.remove('on');
+      }
+      if (e.pointerId === this.look.id) this.look.id = -1;
+    };
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+
+    for (const [label, key, size, right, bottom] of THUMBS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = `width:${size}px;height:${size}px;right:calc(${right}px + env(safe-area-inset-right));bottom:calc(${bottom}px + env(safe-area-inset-bottom))`;
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.press(key);
+        b.classList.add('on');
+        // Sliding a thumb off a button turns the camera, so you can aim while swinging.
+        if (this.look.id < 0) this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        const end = (u: PointerEvent) => {
+          if (u.pointerId !== e.pointerId) return;
+          this.held &= ~key;
+          b.classList.remove('on');
+          removeEventListener('pointerup', end);
+          removeEventListener('pointercancel', end);
+        };
+        addEventListener('pointerup', end);
+        addEventListener('pointercancel', end);
+      });
+      layer.append(b);
+      this.thumbs.set(key, b);
+    }
+  }
+}

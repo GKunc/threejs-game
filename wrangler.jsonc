@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The Worker name must match the one shown in the Cloudflare dashboard.
+  "name": "star-monks",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Wrangler builds the page itself, so `wrangler deploy` is the only command hosting needs.
+  "build": { "command": "npm run build", "watch_dir": ["src", "public"] },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    // Only these paths reach the Worker; every other file is served free of charge.
+    "run_worker_first": ["/api/*", "/ws/*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "RoomObject" },
+      { "name": "LOBBY", "class_name": "LobbyObject" }
+    ]
+  },
+  // The free plan only allows SQLite-backed Durable Objects.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject", "LobbyObject"] }],
+  "observability": { "enabled": true }
+}
