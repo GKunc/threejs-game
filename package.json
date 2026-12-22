@@ -1,0 +1,26 @@
+{
+  "name": "star-monks",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --live-reload",
+    "build": "vite build",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.server.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/grenze-gotisch": "^5.3.1",
+    "@fontsource/grenze": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

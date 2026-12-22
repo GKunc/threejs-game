@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#1b2550">
+  <meta name="description" content="Laser-sword duels for up to eight players, free in your browser.">
+  <title>Star Monks</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body data-screen="menu">
+  <canvas id="view" aria-label="Game view"></canvas>
+
+  <main id="menu">
+    <h1>Star Monks</h1>
+    <p class="pitch">Laser-sword duels on a glass floor above the clouds. Up to eight players, nothing to install.</p>
+    <form id="play">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Novice">
+      <fieldset>
+        <legend>Your blade</legend>
+        <div id="colors"></div>
+      </fieldset>
+      <div class="actions">
+        <button type="submit" id="quick" class="primary">Quick play</button>
+        <button type="button" id="friends">Play with friends</button>
+        <button type="button" id="practice">Practise against bots</button>
+      </div>
+      <p id="notice" role="status"></p>
+    </form>
+  </main>
+
+  <div id="hud" aria-hidden="true">
+    <div id="clock"><span id="time">5:00</span><span id="leader"></span></div>
+    <ol id="feed"></ol>
+    <div id="crosshair"></div>
+    <div id="vitals">
+      <svg id="health" viewBox="0 0 330 46" role="img" aria-label="Health"></svg>
+      <div id="focus"><i></i></div>
+    </div>
+    <ul id="powers"></ul>
+    <p id="banner"></p>
+    <p id="ping"></p>
+  </div>
+
+  <div id="touch" aria-hidden="true">
+    <div id="stick"><i></i></div>
+    <button id="menu-button" type="button">Menu</button>
+  </div>
+
+  <section id="board" hidden>
+    <h2 id="board-title">Standings</h2>
+    <table><thead><tr><th>Monk</th><th>Wins</th><th>Falls</th></tr></thead><tbody id="rows"></tbody></table>
+    <p id="board-note"></p>
+  </section>
+
+  <section id="pause" hidden>
+    <h2 id="pause-title">Ready?</h2>
+    <p id="pause-text"></p>
+    <dl id="controls"></dl>
+    <div class="actions">
+      <button type="button" id="resume" class="primary">Fight</button>
+      <button type="button" id="invite">Copy invite link</button>
+      <button type="button" id="sound">Turn sound off</button>
+      <button type="button" id="leave">Leave match</button>
+    </div>
+    <label class="slider">Mouse speed <input type="range" id="speed" min="0.3" max="2.5" step="0.1" value="1"></label>
+  </section>
+
+  <script type="module" src="/src/client/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+// Every gameplay number lives here, so balancing the game means editing this file only.
+
+export const TICK_RATE = 30;
+export const DT = 1 / TICK_RATE;
+/** The room broadcasts its state every N ticks (15 times a second). */
+export const SNAPSHOT_EVERY = 2;
+/** Clients bundle N ticks of input per message. Incoming messages are what the free plan meters. */
+export const INPUT_BATCH = 3;
+
+export const MAX_PLAYERS = 8;
+/** Bots top a room up to this many fighters. */
+export const BOT_FILL = 4;
+
+export const MATCH_TICKS = 5 * 60 * TICK_RATE;
+export const RESULTS_TICKS = 8 * TICK_RATE;
+export const KILL_TARGET = 15;
+export const RESPAWN_TICKS = 2.5 * TICK_RATE;
+export const SPAWN_SHIELD_TICKS = 1.5 * TICK_RATE;
+/** Someone who gives no input for this long is dropped, so an open tab can't use up the quota. */
+export const IDLE_KICK_TICKS = 90 * TICK_RATE;
+
+export const ARENA_RADIUS = 15;
+export const SPAWN_RING = ARENA_RADIUS * 0.72;
+export const KILL_Y = -16;
+export const PLAYER_RADIUS = 0.45;
+
+export interface Obstacle { x: number; z: number; r: number; top: number }
+
+export const PILLAR_COUNT = 10;
+export const PILLAR_RING = ARENA_RADIUS - 1.6;
+export const PILLARS: Obstacle[] = Array.from({ length: PILLAR_COUNT }, (_, i) => {
+  const a = ((i + 0.5) / PILLAR_COUNT) * Math.PI * 2;
+  return { x: Math.cos(a) * PILLAR_RING, z: Math.sin(a) * PILLAR_RING, r: 0.75, top: 9 };
+});
+export const PLINTHS: Obstacle[] = Array.from({ length: 4 }, (_, i) => {
+  const a = ((i + 0.5) / 4) * Math.PI * 2;
+  return { x: Math.cos(a) * ARENA_RADIUS * 0.56, z: Math.sin(a) * ARENA_RADIUS * 0.56, r: 1.2, top: 1.3 };
+});
+export const OBSTACLES: Obstacle[] = [...PILLARS, ...PLINTHS];
+
+export const RUN_SPEED = 7;
+export const GUARD_SPEED = 3.4;
+export const SWING_SPEED = 4.2;
+export const GRAVITY = 22;
+export const JUMP_SPEED = 8.4;
+export const LEAP_SPEED = 9.6;
+export const DASH_SPEED = 19;
+export const DASH_TICKS = 6;
+export const DASH_COOLDOWN = 18;
+
+export const MAX_HP = 100;
+export const MAX_FOCUS = 100;
+export const FOCUS_REGEN = 15 * DT;
+export const HP_REGEN = 8 * DT;
+export const HP_REGEN_DELAY = 6 * TICK_RATE;
+export const KILL_HEAL = 40;
+
+export const COST = { leap: 12, dash: 18, push: 40, pull: 30, throw: 25 } as const;
+
+export interface Swing { windup: number; active: number; total: number; damage: number; arc: number; range: number }
+export const SWINGS: Swing[] = [
+  { windup: 4, active: 4, total: 14, damage: 18, arc: 1.15, range: 2.9 },
+  { windup: 4, active: 4, total: 14, damage: 18, arc: 1.15, range: 2.9 },
+  { windup: 7, active: 4, total: 21, damage: 32, arc: 0.8, range: 3.2 },
+];
+export const COMBO_WINDOW = 12;
+
+export const GUARD_ARC = 1.3;
+export const PARRY_TICKS = 6;
+export const PARRY_COOLDOWN = 16;
+export const PARRY_FOCUS = 20;
+export const PARRY_STUN = 24;
+export const GUARD_BREAK_STUN = 28;
+export const HIT_STUN = 8;
+
+/** Push grows from `speed` to `speed + hurtBonus` as the target loses health: wear them down, then send them flying. */
+export const PUSH = { fire: 4, total: 14, range: 8, arc: 0.7, speed: 9.5, hurtBonus: 11, lift: 5, stun: 10 };
+export const PULL = { fire: 4, total: 14, range: 15, arc: 0.35, speed: 18, lift: 3.5, stun: 12 };
+export const THROW = { fire: 5, total: 12, range: 14, speed: 24, damage: 26, radius: 1.1 };
+
+/** How far back (in ticks) the room will rewind targets to match what the attacker saw. */
+export const MAX_REWIND = 10;
+/** Remote fighters are drawn this many ticks in the past, to smooth over network jitter. */
+export const INTERP_TICKS = 4;
+
+export const BLADE_COLORS = ['sapphire', 'ruby', 'emerald', 'amber', 'amethyst', 'pearl'] as const;

@@ -1,0 +1,58 @@
+import { FIELDS, type PlayerState } from './player';
+import type { GameEvent, Phase, World } from './world';
+
+export interface RosterEntry { id: number; name: string; color: number; bot: boolean }
+
+/** Browser to room: a run of consecutive inputs, flattened as keys, yaw, pitch, keys, yaw, pitch… */
+export type ClientMessage = { t: 'i'; seq: number; view: number; in: number[] };
+
+export type ServerMessage =
+  | { t: 'w'; id: number; room: string }
+  | { t: 'r'; players: RosterEntry[] }
+  | SnapshotMessage;
+
+export interface SnapshotMessage {
+  t: 's';
+  k: number;
+  ph: Phase;
+  left: number;
+  p: number[][];
+  b: number[][];
+  e: GameEvent[];
+}
+
+/** Reasons a room closes a connection, as WebSocket close codes. */
+export const Close = { Idle: 4001, Full: 4002, BadMessage: 4003 } as const;
+
+const round = (n: number) => Math.round(n * 1000) / 1000;
+
+export function snapshot(world: World, events: GameEvent[]): SnapshotMessage {
+  return {
+    t: 's',
+    k: world.tick,
+    ph: world.phase,
+    left: world.phaseLeft,
+    p: [...world.players.values()].map((p) => FIELDS.map((f) => round(p[f]))),
+    b: world.blades.map((b) => [b.owner, round(b.x), round(b.y), round(b.z)]),
+    e: events,
+  };
+}
+
+export function decodePlayer(a: number[]): PlayerState {
+  const p = {} as PlayerState;
+  FIELDS.forEach((f, i) => { p[f] = a[i]; });
+  return p;
+}
+
+export function cleanName(raw: string | null | undefined): string {
+  // Control and direction-override characters could scramble other players' screens.
+  const s = (raw ?? '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
+  return [...s].slice(0, 16).join('') || 'Novice';
+}
+
+export const ROOM_CODE = /^[A-Z2-9]{5}$/;
+export function newRoomCode(random: () => number = Math.random): string {
+  // No I, O, 0 or 1: codes get read out loud.
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 5 }, () => letters[Math.floor(random() * letters.length)]).join('');
+}
