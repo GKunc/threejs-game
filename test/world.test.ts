@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as C from '../src/shared/config';
-import { Action, type Input, Key, type PlayerState, groundAt, isAlive } from '../src/shared/player';
+import { ARENA } from '../src/shared/land';
+import { Action, type Input, Key, type PlayerState, isAlive } from '../src/shared/player';
 import { World } from '../src/shared/world';
 
 const idle: Input = { keys: 0, yaw: 0, pitch: 0 };
@@ -188,7 +189,7 @@ describe('match', () => {
 
   it('you can stand on a plinth but not walk through it', () => {
     const o = C.PLINTHS[0];
-    expect(groundAt(o.x, o.z, 3)).toBe(o.top);
+    expect(ARENA.groundAt(o.x, o.z, 3)).toBe(o.top);
     const { a, run } = duel();
     const r = Math.hypot(o.x, o.z);
     place(a, (o.x / r) * (r - 4), (o.z / r) * (r - 4), Math.atan2(-o.x, -o.z));

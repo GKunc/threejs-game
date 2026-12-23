@@ -1,4 +1,5 @@
 import * as C from '../shared/config';
+import { ARENA, type Land } from '../shared/land';
 import { type Input, type PlayerState, URGENT_KEYS, isAlive, stepPlayer } from '../shared/player';
 import {
   type ClientMessage, type RosterEntry, type ServerMessage, type SnapshotMessage, decodePlayer,
@@ -37,6 +38,9 @@ export class Session {
   correction = 0;
   onEvents: (events: GameEvent[]) => void = () => {};
   onRoster: () => void = () => {};
+
+  /** Has to be the same ground the room uses, or prediction would walk into walls that aren't there. */
+  land: Land = ARENA;
 
   private transport?: Transport;
   private previous?: PlayerState;
@@ -100,7 +104,7 @@ export class Session {
     let prior = { ...truth };
     for (const { input } of this.pending) {
       prior = { ...next };
-      stepPlayer(next, input);
+      stepPlayer(next, input, this.land);
     }
     this.me = next;
     this.previous = this.pending.length ? prior : { ...next };
@@ -143,7 +147,7 @@ export class Session {
 
     const seq = ++this.seq;
     this.previous = { ...me };
-    stepPlayer(me, input);
+    stepPlayer(me, input, this.land);
     this.pending.push({ seq, input: { ...input }, at: now });
     if (this.pending.length > 90) this.pending.shift();
 

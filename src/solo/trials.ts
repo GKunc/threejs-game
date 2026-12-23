@@ -1,8 +1,10 @@
-import { Bot, type Brain } from '../shared/bot';
+import { Bot, type Brain, WHOLE_ARENA } from '../shared/bot';
 import * as C from '../shared/config';
+import type { Circle } from '../shared/land';
 import { Action, type Input, Key, type PlayerState, Special, Trait, isAlive } from '../shared/player';
+import type { Room, Script } from '../shared/room';
 import type { GameEvent, World } from '../shared/world';
-import { type Cue, Scenario } from './scenario';
+import type { Boss, Cue, Tally } from './scenario';
 
 interface Foe {
   name: string;
@@ -21,7 +23,7 @@ interface Foe {
 export interface Trial {
   id: string;
   title: string;
-  /** Shown in the list of trials. */
+  /** What the person beside the gong says about it. */
   about: string;
   goal: string;
   /** Advice after losing. */
@@ -36,18 +38,18 @@ export interface Trial {
   xp: number;
 }
 
-const JUST_SWORDS = { push: false, pull: false, throw: false };
+export const JUST_SWORDS = { push: false, pull: false, throw: false };
 const novice = (name: string, color: number, might: number, hp: number, skill = 0.1): Foe => ({ name, color, hp, might, skill, knows: JUST_SWORDS });
 
 export const BLADE_TRIALS: Trial[] = [
   {
-    id: 'courtyard', title: 'The Courtyard', about: 'Four novices, first alone and then in a pair.',
+    id: 'courtyard', title: 'The Courtyard', about: 'Four of us spar here, first alone and then in a pair. Strike the gong if you want to join in.',
     goal: 'Beat the novices', tip: 'Their cuts come in threes. Guard through the first two, then answer.',
     foes: [novice('Brother Tam', 2, 0.5, 70), novice('Sister Ilse', 3, 0.5, 70), novice('Brother Odo', 4, 0.5, 70), novice('Sister Fern', 5, 0.5, 70)],
     waves: [1, 1, 2], attackers: 1, xp: 100,
   },
   {
-    id: 'crowd', title: 'The Crowd', about: 'Seven opponents in two waves. They will try to surround you.',
+    id: 'crowd', title: 'The Crowd', about: 'There are seven of us, and we do not wait our turn. Strike the gong when you have had enough of peace and quiet.',
     goal: 'Beat everyone', tip: 'Keep moving so they line up, and finish the wounded first: every win heals you.',
     foes: [
       novice('Brother Kit', 2, 0.3, 50), novice('Sister Bryn', 3, 0.3, 50), novice('Brother Rook', 4, 0.3, 50),
@@ -56,29 +58,47 @@ export const BLADE_TRIALS: Trial[] = [
     waves: [3, 4], attackers: 2, xp: 100,
   },
   {
-    id: 'hourglass', title: 'The Hourglass', about: 'Beat six opponents before the sand runs out.',
+    id: 'hourglass', title: 'The Hourglass', about: 'Six opponents, one glass of sand. Strike the gong and it starts to run.',
     goal: 'Beat six before time runs out', tip: 'Go to them. Pull the next one in while the last is still breaking.',
     foes: ['Sister Ilse', 'Brother Rook', 'Sister Agnes', 'Brother Kit', 'Sister Bryn', 'Brother Tam'].map((n, i) => novice(n, 2 + (i % 4), 0.36, 75, 0.3)),
     waves: [2], relay: true, attackers: 2, seconds: 75, xp: 100,
   },
   {
-    id: 'corvin', title: 'Master Corvin', about: 'Defeat the master of the Blade and he will teach you his Whirl.',
+    id: 'corvin', title: 'Master Corvin', about: 'You came for the Whirl. Everybody does. Strike the gong, and take it from me if you can.',
     goal: 'Defeat Master Corvin', tip: 'When a ring closes on him he is about to whirl. Leave the circle or push him out of it, then strike while he recovers.',
     foes: [{ name: 'Master Corvin', color: 1, hp: 480, might: 0.28, skill: 0.6, look: 6, robe: 0x6b2230, master: true }],
     waves: [1], attackers: 1, xp: 150,
   },
 ];
 
-/** The most experience style can add to a trial. */
-export const STYLE_XP = 50;
-
 const SIDE = 2;
 const NEXT_WAVE_TICKS = 40;
 const CLEAR_TICKS = 40;
+/** What falling off counts for when working out how badly it went. */
+const FALL_HURT = 35;
 /** How long an attacker keeps the initiative before somebody else may take over. */
 const TURN_TICKS = 80;
 
-export class TrialRun extends Scenario {
+/** Ticks for the outcome to sink in before anything else happens. */
+const SETTLE_TICKS = 50;
+
+/** One trial being fought, from the gong until it's won or lost. */
+export class TrialRun implements Script {
+  done = 0;
+  left?: number;
+  boss?: Boss;
+  cue?: Cue;
+  outcome?: 'won' | 'lost';
+  /** The outcome has had time to sink in. */
+  over = false;
+  /** Who or what ended it, when lost. */
+  why = '';
+  tally: Tally[] = [];
+
+  private room!: Room;
+  private me = 0;
+  private tick = 0;
+  private endedAt = 0;
   private next = 0;
   private wave = 0;
   private waveAt = 25;
@@ -89,41 +109,59 @@ export class TrialRun extends Scenario {
   private edges = 0;
   private hurt = 0;
 
-  constructor(readonly trial: Trial) {
-    super(trial.title);
-    this.status.goal = trial.goal;
-    this.status.total = trial.foes.length;
-    if (trial.seconds) this.status.left = trial.seconds * C.TICK_RATE;
+  /** Without a ring it's fought on the abbey floor, with the player put in place first. */
+  constructor(readonly trial: Trial, private readonly ring?: Circle) {
+    if (trial.seconds) this.left = trial.seconds * C.TICK_RATE;
   }
 
-  protected start() {
-    this.world.enter(this.me, 0, 7);
+  private get world() { return this.room.world; }
+  private get at(): Circle { return this.ring ?? WHOLE_ARENA; }
+
+  begin(room: Room, me: number) {
+    this.room = room;
+    this.me = me;
+    if (!this.ring) this.world.enter(me, 0, 7);
   }
 
-  protected run(events: GameEvent[]) {
+  /** Sends everybody still standing away. */
+  dismiss() {
+    for (const id of [...this.alive.keys(), ...this.fallen.keys()]) this.room.removeCharacter(id);
+    this.alive.clear();
+    this.fallen.clear();
+  }
+
+  end(outcome: 'won' | 'lost', why = '') {
+    if (this.outcome) return;
+    Object.assign(this, { outcome, why, cue: undefined });
+    this.endedAt = this.tick;
+  }
+
+  step(events: GameEvent[]) {
+    this.tick++;
+    if (this.outcome) this.over = this.tick - this.endedAt > SETTLE_TICKS;
     for (const e of events) this.count(e);
     for (const [id, at] of this.fallen) {
       if (this.tick - at < CLEAR_TICKS) continue;
       this.fallen.delete(id);
       this.room.removeCharacter(id);
     }
-    if (this.status.outcome) return;
+    if (this.outcome) return;
 
     this.bringFoes();
     this.takeTurns();
-    if (this.status.left !== undefined && --this.status.left <= 0) {
-      this.status.left = 0;
+    if (this.left !== undefined && --this.left <= 0) {
+      this.left = 0;
       this.end('lost', 'The sand ran out');
     }
     const [master] = this.alive.values();
-    this.status.cue = undefined;
+    this.cue = undefined;
     if (master instanceof Master) {
       const p = this.world.players.get(master.id)!;
-      this.status.cue = master.cue;
-      this.status.boss = { name: this.trial.foes[0].name, hp: Math.max(0, p.hp), maxHp: p.maxHp };
+      this.cue = master.cue;
+      this.boss = { name: this.trial.foes[0].name, hp: Math.max(0, p.hp), maxHp: p.maxHp };
     }
-    if (this.status.done === this.trial.foes.length) {
-      if (this.status.boss) this.status.boss.hp = 0;
+    if (this.done === this.trial.foes.length) {
+      if (this.boss) this.boss.hp = 0;
       this.score();
       this.end('won');
     }
@@ -133,13 +171,13 @@ export class TrialRun extends Scenario {
     if (e[0] === 'hit' && e[1] === this.me) this.hurt += e[3];
     else if (e[0] === 'parry' && e[1] === this.me) this.parries++;
     else if (e[0] === 'fall') {
-      if (e[1] === this.me) this.hurt += 35;
+      if (e[1] === this.me) this.hurt += FALL_HURT;
       else if (e[2] === this.me) this.edges++;
     } else if (e[0] === 'kill') {
       if (e[1] === this.me) this.end('lost', e[3] === 'fall' ? 'You fell' : `${this.names.get(e[2]) ?? 'Somebody'} beat you`);
       else if (this.alive.delete(e[1])) {
         this.fallen.set(e[1], this.tick);
-        this.status.done++;
+        this.done++;
         this.waveAt = this.tick + NEXT_WAVE_TICKS;
         if (e[3] === 'fall' && e[2] === this.me) this.edges++;
       }
@@ -153,8 +191,10 @@ export class TrialRun extends Scenario {
     if (relay) count = waves[0] - this.alive.size;
     else if (this.alive.size === 0) count = waves[this.wave++];
     // They land across the floor from the player, spread out so none lands on another.
-    const p = this.player;
-    const across = Math.hypot(p.x, p.z) > 1 ? Math.atan2(-p.z, -p.x) : this.world.random() * Math.PI * 2;
+    const p = this.world.players.get(this.me)!;
+    const { x, z } = this.at;
+    const across = Math.hypot(p.x - x, p.z - z) > 1 ? Math.atan2(z - p.z, x - p.x) : this.world.random() * Math.PI * 2;
+    const floor = this.world.land.groundAt(x, z, 999);
     for (let i = 0; i < count && this.next < foes.length; i++) {
       const foe = foes[this.next++];
       const a = across + (i - (count - 1) / 2) * 0.75 + (relay ? (this.world.random() - 0.5) * 1.2 : 0);
@@ -162,14 +202,14 @@ export class TrialRun extends Scenario {
         { name: foe.name, color: foe.color, look: foe.look, robe: foe.robe },
         { side: SIDE, maxHp: foe.hp, might: foe.might, ...(foe.master ? { slotA: Special.Whirl, fallCost: 60 } : {}) },
         (n) => {
-          const brain = foe.master ? new Master(n, foe.skill) : new Bot(n, foe.skill, foe.knows);
+          const brain = foe.master ? new Master(n, foe.skill, foe.knows, this.at) : new Bot(n, foe.skill, foe.knows, this.at);
           this.alive.set(n, brain);
           this.names.set(n, foe.name);
           return brain;
         },
       );
       // Between the plinths and the middle, so nobody lands on stone.
-      this.world.enter(id, Math.cos(a) * 6, Math.sin(a) * 6, 6);
+      this.world.enter(id, x + Math.cos(a) * 6, z + Math.sin(a) * 6, floor + 6);
     }
   }
 
@@ -182,10 +222,10 @@ export class TrialRun extends Scenario {
 
   private score() {
     const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
-    this.status.tally = [{ label: 'For winning', xp: this.trial.xp }];
-    if (this.parries) this.status.tally.push({ label: plural(this.parries, 'One parry', 'parries'), xp: Math.min(20, this.parries * 5) });
-    if (this.edges) this.status.tally.push({ label: plural(this.edges, 'One sent over the edge', 'sent over the edge'), xp: Math.min(10, this.edges * 5) });
-    if (this.hurt < 50) this.status.tally.push({ label: this.hurt === 0 ? 'Never hit' : 'Barely hit', xp: this.hurt === 0 ? 20 : 10 });
+    this.tally = [{ label: 'For winning', xp: this.trial.xp }];
+    if (this.parries) this.tally.push({ label: plural(this.parries, 'One parry', 'parries'), xp: Math.min(20, this.parries * 5) });
+    if (this.edges) this.tally.push({ label: plural(this.edges, 'One sent over the edge', 'sent over the edge'), xp: Math.min(10, this.edges * 5) });
+    if (this.hurt < 50) this.tally.push({ label: this.hurt === 0 ? 'Never hit' : 'Barely hit', xp: this.hurt === 0 ? 20 : 10 });
   }
 }
 
@@ -228,7 +268,7 @@ class Master extends Bot {
     }
     if (this.ready > 0 || me.action !== Action.None || !me.grounded || !me.blade || foe.shield > 0 || Math.abs(foe.y - me.y) > 1) return input;
     if (dist < 3 && me.focus >= C.COST.whirl) this.special = Key.SpecialA;
-    else if (this.roused && dist > 4 && dist < 7 && me.focus >= C.COST.flash && Math.hypot(me.x + (dx / dist) * 8, me.z + (dz / dist) * 8) < C.ARENA_RADIUS) this.special = Key.SpecialB;
+    else if (this.roused && dist > 4 && dist < 7 && me.focus >= C.COST.flash && Math.hypot(me.x + (dx / dist) * 8 - this.ring.x, me.z + (dz / dist) * 8 - this.ring.z) < this.ring.r) this.special = Key.SpecialB;
     else return input;
     this.charge = CHARGE_TICKS;
     return this.wind(me, Math.atan2(-dx, -dz));

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import * as C from '../src/shared/config';
-import { Action, type Input, Key, Special, Trait, isAlive } from '../src/shared/player';
+import { Action, type Input, Key, LEAP_LOCK, Special, Trait, isAlive } from '../src/shared/player';
 import { World, type Build } from '../src/shared/world';
-import { LESSONS_ID, LESSONS_XP, Lessons } from '../src/solo/lessons';
 import {
-  BLADE, LEVELS, WHIRL_FROM, buildOf, canLight, fresh, levelOf, parse, pointsOf, record, specialsOf, xpOf,
+  BLADE, GLASS, LESSONS_ID, LEVELS, type Progress, STYLE_XP, WHIRL_FROM, WORTH, buildOf, canLight, fresh, levelOf, parse, pointsOf, record,
+  specialsOf, xpOf,
 } from '../src/solo/progress';
-import { BLADE_TRIALS, STYLE_XP, TrialRun } from '../src/solo/trials';
+import { Isles } from '../src/solo/isles';
+import { BLADE_TRIALS, TrialRun } from '../src/solo/trials';
 import { play, standIn } from './play';
 
 const idle: Input = { keys: 0, yaw: 0, pitch: 0 };
@@ -146,14 +147,14 @@ describe('scripted fights', () => {
         const strong = seed % 2 === 0;
         const game = play(run, { side: 1, fallCost: 35, traits: strong ? 31 : 0, ...(strong ? {} : { maxHp: 40 }) }, seed);
         const think = standIn(game.id, strong ? 0.9 : 0);
-        for (let t = 0; t < 30 * 200 && !run.status.over; t++) game.tick(think(game.room));
-        expect(run.status.over, `${trial.id} never ended`).toBe(true);
-        seen.add(run.status.outcome!);
-        if (run.status.outcome === 'lost') {
-          expect(run.status.why).not.toBe('');
+        for (let t = 0; t < 30 * 200 && !run.over; t++) game.tick(think(game.room));
+        expect(run.over, `${trial.id} never ended`).toBe(true);
+        seen.add(run.outcome!);
+        if (run.outcome === 'lost') {
+          expect(run.why).not.toBe('');
           continue;
         }
-        const xp = run.status.tally.reduce((sum, t) => sum + t.xp, 0);
+        const xp = run.tally.reduce((sum, t) => sum + t.xp, 0);
         expect(xp).toBeGreaterThanOrEqual(trial.xp);
         expect(xp).toBeLessThanOrEqual(trial.xp + STYLE_XP);
       }
@@ -166,7 +167,7 @@ describe('scripted fights', () => {
     const run = new TrialRun({ ...trial, foes: trial.foes.map((f) => ({ ...f, might: 0 })) });
     const game = play(run, { side: 1, fallCost: 0 });
     for (let t = 0; t < trial.seconds! * 30 + 60; t++) game.tick(idle);
-    expect(run.status).toMatchObject({ outcome: 'lost', why: 'The sand ran out', over: true });
+    expect(run).toMatchObject({ outcome: 'lost', why: 'The sand ran out', over: true });
   });
 
   it('waves arrive together and only so many attack at once', () => {
@@ -177,73 +178,13 @@ describe('scripted fights', () => {
   });
 });
 
-describe('lessons', () => {
-  it.each([0, 1, 2, 3])('can be finished with nothing but the controls they teach, reacting %i ticks after the ring closes', (late) => {
-    const run = new Lessons();
-    const game = play(run, { side: 1, fallCost: 0 });
-    const titles = new Set<string>();
-    let guard = 0;
-    for (let t = 0; t < 30 * 180 && !run.status.over; t++) {
-      titles.add(run.status.title);
-      const { me } = game;
-      const { status } = run;
-      const she = [...game.room.world.players.values()].find((p) => p.id !== game.id && isAlive(p));
-      const to = status.marker ?? she;
-      const yaw = to ? Math.atan2(me.x - to.x, me.z - to.z) : me.yaw;
-      const dist = to ? Math.hypot(me.x - to.x, me.z - to.z) : 0;
-      const tap = (k: number) => (t % 12 === 0 ? k : 0);
-      const near = (d: number) => (dist > d ? Key.Forward : 0);
-      if (status.cue && status.cue.left < 0.04) guard = 8 + late;
-      if (guard > 0) guard--;
-      const now = guard > 0 && guard < 8;
-      const keys = status.marker ? Key.Forward | (status.marker.y > 0 && dist < 3 ? tap(Key.Jump) : 0)
-        : status.goal.includes('{attack}') ? near(2) | Key.Attack
-        : status.goal.includes('to block') ? Key.Guard
-        : status.goal.includes('{guard}') ? (now ? Key.Guard : 0)
-        : status.goal.includes('{dash}') ? (now ? Key.Dash | Key.Forward : 0)
-        : status.goal.includes('{push}') ? near(3) | (dist < 3.4 && she ? tap(Key.Push) : 0)
-        : status.goal.includes('{pull}') ? tap(Key.Pull)
-        : tap(Key.Throw);
-      game.tick({ keys, yaw, pitch: 0 });
-    }
-    expect(run.status).toMatchObject({ outcome: 'won', over: true });
-    expect(titles.size).toBe(6);
-  });
-});
-
-describe('lessons that go sideways', () => {
-  it.each([2, 4, 7])('Sister Wren comes back if she is sent over the edge in exercise %i', (skips) => {
-    const run = new Lessons();
-    const game = play(run, { side: 1, fallCost: 0 });
-    const wait = (ticks: number) => { for (let t = 0; t < ticks; t++) game.tick(idle); };
-    for (let i = 0; i < skips; i++) { run.skip(); wait(45); }
-    const she = [...game.room.world.players.values()].find((p) => p.id !== game.id)!;
-    Object.assign(she, { x: 30, y: -30, z: 0, grounded: 0 });
-    wait(5);
-    expect(isAlive(she)).toBe(false);
-    wait(90);
-    expect(isAlive(she)).toBe(true);
-    expect(run.status.outcome).toBeUndefined();
-  });
-
-  it('skipping every exercise still finishes them', () => {
-    const run = new Lessons();
-    const game = play(run, { side: 1, fallCost: 0 });
-    for (let t = 0; t < 30 * 30 && !run.status.over; t++) {
-      run.skip();
-      game.tick(idle);
-    }
-    expect(run.status).toMatchObject({ outcome: 'won', over: true });
-  });
-});
-
 describe('progress', () => {
-  const most = new Map([[LESSONS_ID, LESSONS_XP], ...BLADE_TRIALS.map((t) => [t.id, t.xp + STYLE_XP] as const)]);
+  const known = (more: Partial<Progress>): Progress => ({ ...fresh(), ...more });
 
-  it('the lessons are worth the first point', () => {
+  it('the lesson at the abbey is worth the first point', () => {
     const p = fresh();
     expect([levelOf(p), pointsOf(p)]).toEqual([1, 0]);
-    expect(record(p, LESSONS_ID, LESSONS_XP)).toBe(100);
+    expect(record(p, LESSONS_ID, WORTH.get(LESSONS_ID)!)).toBe(100);
     expect([levelOf(p), pointsOf(p)]).toEqual([2, 1]);
   });
 
@@ -255,10 +196,16 @@ describe('progress', () => {
     expect(xpOf(p)).toBe(125);
   });
 
-  it('simply winning everything is enough to reach the Flash, but not to light the whole window', () => {
+  it('there is a point for every pane, and it takes most of what the isles have to earn them all', () => {
+    expect(LEVELS.length).toBe(BLADE.length);
+    const all = [...WORTH.values()].reduce((a, b) => a + b, 0);
+    expect(all).toBeGreaterThan(LEVELS.at(-1)! * 1.15);
+    expect(all).toBeLessThan(LEVELS.at(-1)! * 1.7);
+  });
+
+  it('panes open in order', () => {
     const p = fresh();
-    for (const [id, xp] of most) record(p, id, id === LESSONS_ID ? xp : xp - STYLE_XP);
-    expect(pointsOf(p)).toBe(4);
+    for (const [id, xp] of WORTH) record(p, id, xp);
     const flash = BLADE.find((x) => x.id === 'flash')!;
     for (const pane of BLADE.slice(0, 3)) {
       expect(canLight(p, flash)).toBe(false);
@@ -267,22 +214,33 @@ describe('progress', () => {
     expect(canLight(p, flash)).toBe(true);
     p.panes.push('flash');
     expect(specialsOf(p)).toEqual([Special.Whirl, Special.Flash]);
-    expect(pointsOf(p)).toBe(0);
-    for (const [id, xp] of most) record(p, id, xp);
-    expect(pointsOf(p)).toBeLessThan(BLADE.length - 3);
   });
 
-  it('the build carries what was lit and learned', () => {
-    const p = { best: { [LESSONS_ID]: 100, [WHIRL_FROM]: 150 }, panes: ['reach', 'opening'] };
-    expect(buildOf(p)).toMatchObject({ traits: Trait.LongReach | Trait.Opening, slotA: Special.Whirl, slotB: Special.None });
+  it('the build carries what was lit, learned and found', () => {
+    const p = known({ best: { [WHIRL_FROM]: 150, 'move:dash': 30 }, panes: ['reach', 'opening'], found: ['glass:abbey', 'glass:perch'] });
+    const build = buildOf(p);
+    expect(build).toMatchObject({ traits: Trait.LongReach | Trait.Opening, slotA: Special.Whirl, slotB: Special.None, maxHp: 120 });
+    expect(build.locked).toBe(LEAP_LOCK | Key.Push | Key.Pull | Key.Throw);
+    expect(buildOf(p, 'glide').traits! & Trait.Glide).toBeTruthy();
+    expect(buildOf(p, 'leap').locked! & LEAP_LOCK).toBe(0);
   });
 
   it('survives saving, and refuses saves that do not add up', () => {
-    const p = { best: { [LESSONS_ID]: 100, courtyard: 130 }, panes: ['wind', 'quick'] };
-    expect(parse(JSON.stringify(p), most)).toEqual(p);
-    for (const bad of [null, '', '{', 'null', '7', '{"best":5,"panes":{}}']) expect(parse(bad, most)).toEqual(fresh());
-    const cheat = parse(JSON.stringify({ best: { [LESSONS_ID]: 9999, nowhere: 500 }, panes: ['flash', 'reach', 'reach', 'wind'] }), most);
-    expect(cheat).toEqual({ best: { [LESSONS_ID]: 100 }, panes: ['reach'] });
+    const p = known({ best: { [LESSONS_ID]: 100, courtyard: 130 }, panes: ['wind', 'quick'], found: ['bell:choir', 'glass:orchard'], at: 'choir' });
+    expect(parse(JSON.stringify(p))).toEqual(p);
+    for (const bad of [null, '', '{', 'null', '7', '{"best":5,"panes":{},"found":7,"at":3}']) expect(parse(bad)).toEqual(fresh());
+    const cheat = parse(JSON.stringify({
+      best: { [LESSONS_ID]: 9999, nowhere: 500 }, panes: ['flash', 'reach', 'reach', 'wind'], found: ['glass:moon', 'glass:abbey', 'glass:abbey'], at: 'keep',
+    }));
+    expect(cheat).toEqual({ best: { [LESSONS_ID]: 100 }, panes: ['reach'], found: ['glass:abbey'], at: 'abbey' });
+  });
+
+  it('reads a save from before there was a world to explore', () => {
+    expect(parse('{"best":{"lessons":100,"courtyard":120},"panes":["wind"]}')).toEqual(known({ best: { lessons: 100, courtyard: 120 }, panes: ['wind'] }));
+  });
+
+  it('there is glass for every pane of health', () => {
+    expect(new Isles().glass.map((g) => g.id).sort()).toEqual([...GLASS].sort());
   });
 
   it('levels keep getting harder to reach', () => {

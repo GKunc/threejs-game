@@ -1,5 +1,6 @@
 import { BOT_NAMES, Bot, type Brain } from './bot';
 import * as C from './config';
+import type { Land } from './land';
 import { ALL_KEYS, type Input } from './player';
 import { type ClientMessage, Close, type RosterEntry, type ServerMessage, cleanName, snapshot } from './protocol';
 import { type Build, type GameEvent, World } from './world';
@@ -37,6 +38,8 @@ export interface RoomOptions {
   botSkill?: number;
   /** Runs inside one person's browser, so standing still costs nobody anything. */
   local?: boolean;
+  /** The ground it happens on, if not the abbey floor. */
+  land?: Land;
   /** Replaces the usual match and its bots. */
   script?: Script;
   /** What the player brings to a scripted fight. */
@@ -57,7 +60,7 @@ export class Room {
   private nextId = 1;
 
   constructor(private readonly options: RoomOptions) {
-    this.world = new World(options.seed ?? (Math.random() * 2 ** 32) >>> 0, !!options.script);
+    this.world = new World(options.seed ?? (Math.random() * 2 ** 32) >>> 0, !!options.script, options.land);
     this.balanceBots();
   }
 

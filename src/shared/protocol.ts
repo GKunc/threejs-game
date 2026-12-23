@@ -9,6 +9,8 @@ export interface RosterEntry {
   /** A particular face and robe colour, for characters who should always look the same. */
   look?: number;
   robe?: number;
+  /** Not there to fight, so there's no health to show. */
+  calm?: boolean;
 }
 
 /** Browser to room: a run of consecutive inputs, flattened as keys, yaw, pitch, keys, yaw, pitch… */

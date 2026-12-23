@@ -78,6 +78,10 @@ export const QUICK = { windup: 1, total: 3 };
 /** Opening: extra damage against someone who is stunned. */
 export const OPENING = 1.5;
 export const SECOND_WIND = { heal: 70, focus: 40 };
+/** Gliding: how fast you sink, how fast you travel, and how fast rising air carries you up. */
+export const GLIDE = { sink: 1.7, speed: 10.5, lift: 8 };
+/** Running with nobody to fight nearby. */
+export const STRIDE_SPEED = 9.2;
 
 export const GUARD_ARC = 1.3;
 export const PARRY_TICKS = 6;

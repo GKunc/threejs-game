@@ -1,10 +1,13 @@
 import * as C from './config';
+import { ARENA, type Land, distanceTo, inTheWay, near } from './land';
 
 export const Key = {
   Forward: 1, Back: 2, Left: 4, Right: 8, Jump: 16, Dash: 32,
   Attack: 64, Guard: 128, Push: 256, Pull: 512, Throw: 1024, SpecialA: 2048, SpecialB: 4096,
 } as const;
 export const ALL_KEYS = 8191;
+/** The jump in mid-air has no key of its own, so it gets a bit of its own among the locks. */
+export const LEAP_LOCK = 8192;
 /** Presses of these are sent straight away instead of waiting for the next batch. */
 export const URGENT_KEYS = Key.Jump | Key.Dash | Key.Attack | Key.Guard | Key.Push | Key.Pull | Key.Throw
   | Key.SpecialA | Key.SpecialB;
@@ -15,7 +18,7 @@ export const Action = {
 } as const;
 
 /** Improvements a fighter can have, as bits of `traits`. */
-export const Trait = { LongReach: 1, SecondWind: 2, Opening: 4, QuickHands: 8, FourthCut: 16 } as const;
+export const Trait = { LongReach: 1, SecondWind: 2, Opening: 4, QuickHands: 8, FourthCut: 16, Glide: 32, Stride: 64 } as const;
 /** What can go in the two special slots. */
 export const Special = { None: 0, Whirl: 1, Flash: 2 } as const;
 
@@ -30,7 +33,7 @@ export const FIELDS = [
   'action', 'actionT', 'grounded', 'leaps', 'combo', 'comboT', 'queued',
   'guardT', 'parryOk', 'parryCd', 'dashT', 'dashCd', 'knockT', 'stunT',
   'blade', 'shield', 'prevKeys', 'ack', 'kills', 'deaths',
-  'maxHp', 'traits', 'slotA', 'slotB',
+  'maxHp', 'traits', 'slotA', 'slotB', 'locked', 'airT', 'flungT',
 ] as const;
 export type PlayerState = { [K in (typeof FIELDS)[number]]: number };
 
@@ -65,6 +68,10 @@ export const strikeOf = (p: PlayerState): C.Swing | undefined =>
 export const isAlive = (p: PlayerState) => p.action !== Action.Dead;
 export const isGuarding = (p: PlayerState) => p.guardT > 0;
 export const isDodging = (p: PlayerState) => p.dashT > 0;
+/** Hanging from the wind: the robe is spread and the fall has turned into flight. */
+export const isGliding = (p: PlayerState) =>
+  has(p, Trait.Glide) && !p.grounded && p.vy < 0.5 + C.GLIDE.lift && (p.prevKeys & Key.Jump) !== 0
+  && p.action === Action.None && p.dashT === 0 && p.flungT === 0 && p.airT > 10;
 
 export function setAction(p: PlayerState, action: number) {
   p.action = action;
@@ -97,14 +104,16 @@ const spend = (p: PlayerState, cost: number) => {
  * Advances one fighter by one tick. This is a pure function of (state, input): the browser runs
  * it to react instantly, the room runs the same code to decide what really happened.
  */
-export function stepPlayer(p: PlayerState, input: Input) {
-  const pressed = input.keys & ~p.prevKeys;
-  p.prevKeys = input.keys;
+export function stepPlayer(p: PlayerState, input: Input, land: Land = ARENA) {
+  // Moves not learned yet may as well not have keys.
+  const keys = input.keys & ~p.locked;
+  const pressed = keys & ~p.prevKeys;
+  p.prevKeys = keys;
 
   if (p.action === Action.Dead) {
     p.actionT++;
     p.guardT = 0;
-    if (p.y > C.KILL_Y - 4) move(p, 0, 0, 0);
+    if (p.y > C.KILL_Y - 4) move(p, 0, 0, 0, land);
     return;
   }
 
@@ -116,15 +125,15 @@ export function stepPlayer(p: PlayerState, input: Input) {
   if (p.knockT > 0) p.knockT--;
   if (p.guardT === 0) p.focus = Math.min(C.MAX_FOCUS, p.focus + C.FOCUS_REGEN);
 
-  stepAction(p, input.keys, pressed);
+  stepAction(p, keys, pressed);
 
   // Movement keys, turned to face the camera.
   const stunned = p.action === Action.Stun;
   let f = 0;
   let r = 0;
   if (!stunned) {
-    f = (input.keys & Key.Forward ? 1 : 0) - (input.keys & Key.Back ? 1 : 0);
-    r = (input.keys & Key.Right ? 1 : 0) - (input.keys & Key.Left ? 1 : 0);
+    f = (keys & Key.Forward ? 1 : 0) - (keys & Key.Back ? 1 : 0);
+    r = (keys & Key.Right ? 1 : 0) - (keys & Key.Left ? 1 : 0);
   }
   const len = Math.hypot(f, r) || 1;
   const sin = Math.sin(p.yaw);
@@ -137,7 +146,7 @@ export function stepPlayer(p: PlayerState, input: Input) {
       if (p.grounded) {
         p.vy = C.JUMP_SPEED;
         p.grounded = 0;
-      } else if (p.leaps === 0 && spend(p, C.COST.leap)) {
+      } else if (p.leaps === 0 && !(p.locked & LEAP_LOCK) && spend(p, C.COST.leap)) {
         p.vy = C.LEAP_SPEED;
         p.leaps = 1;
       }
@@ -152,8 +161,9 @@ export function stepPlayer(p: PlayerState, input: Input) {
     }
   }
 
-  const speed = p.guardT > 0 ? C.GUARD_SPEED : strikeOf(p) ? C.SWING_SPEED : C.RUN_SPEED;
-  move(p, dx * speed, dz * speed, stunned ? 0 : 1);
+  const speed = isGliding(p) ? C.GLIDE.speed : p.guardT > 0 ? C.GUARD_SPEED : strikeOf(p) ? C.SWING_SPEED
+    : has(p, Trait.Stride) ? C.STRIDE_SPEED : C.RUN_SPEED;
+  move(p, dx * speed, dz * speed, stunned ? 0 : 1, land);
 }
 
 function stepAction(p: PlayerState, keys: number, pressed: number) {
@@ -224,8 +234,12 @@ function startSwing(p: PlayerState) {
   }
 }
 
-function move(p: PlayerState, tx: number, tz: number, control: number) {
-  if (p.dashT > 0) {
+function move(p: PlayerState, tx: number, tz: number, control: number, land: Land) {
+  const wasDown = p.grounded === 1;
+  if (p.flungT > 0) {
+    // Flying along a pull: nothing steers or slows it until it's over.
+    if (--p.flungT === 0) settle(p);
+  } else if (p.dashT > 0) {
     if (--p.dashT === 0) {
       p.vx *= C.RUN_SPEED / C.DASH_SPEED;
       p.vz *= C.RUN_SPEED / C.DASH_SPEED;
@@ -243,27 +257,47 @@ function move(p: PlayerState, tx: number, tz: number, control: number) {
   }
 
   p.vy -= C.GRAVITY * C.DT;
+  if (isGliding(p)) {
+    if (land.liftAt(p.x, p.z, p.y)) p.vy = Math.min(C.GLIDE.lift, p.vy + (C.GRAVITY + 26) * C.DT);
+    else p.vy = Math.max(p.vy, -C.GLIDE.sink);
+  }
   const prevY = p.y;
   p.x += p.vx * C.DT;
   p.y += p.vy * C.DT;
   p.z += p.vz * C.DT;
 
-  for (const o of C.OBSTACLES) {
-    if (p.y >= o.top - 0.35 || p.y < -2) continue;
-    pushOut(p, o.x, o.z, o.r + C.PLAYER_RADIUS, 1);
+  for (const s of land.near(p.x, p.z)) {
+    if (!inTheWay(s, p.y) || (s.veil && p.dashT > 0)) continue;
+    const min = s.r + C.PLAYER_RADIUS;
+    if (distanceTo(s, p.x, p.z) < min) pushOut(p, near.x, near.z, min, 1);
   }
   // Below the rim you're outside the platform, not inside its stone.
-  if (prevY < -0.5) pushOut(p, 0, 0, C.ARENA_RADIUS + C.PLAYER_RADIUS, 1);
+  const rock = land.rockAt(p.x, p.z, prevY);
+  if (rock) pushOut(p, rock.x, rock.z, rock.r + C.PLAYER_RADIUS, 1);
 
-  const ground = groundAt(p.x, p.z, prevY);
-  if (p.y <= ground && p.vy <= 0 && prevY >= ground - 0.5) {
+  const ground = land.groundAt(p.x, p.z, prevY);
+  // Running downhill keeps your feet on the slope instead of taking off at every dip.
+  const close = p.y <= ground || (wasDown && p.y - ground < land.snap);
+  if (close && p.vy <= 0 && prevY >= ground - land.step) {
     p.y = ground;
     p.vy = 0;
     p.grounded = 1;
     p.leaps = 0;
+    p.airT = 0;
+    if (p.flungT > 0) {
+      p.flungT = 0;
+      settle(p);
+    }
   } else if (p.y > ground + 0.02) {
     p.grounded = 0;
   }
+  if (!p.grounded) p.airT = Math.min(999, p.airT + 1);
+}
+
+/** Takes most of the speed out of a long flight, so nobody skids off where it was meant to end. */
+function settle(p: PlayerState) {
+  p.vx *= 0.25;
+  p.vz *= 0.25;
 }
 
 function pushOut(p: PlayerState, cx: number, cz: number, min: number, bounce: number) {
@@ -280,13 +314,4 @@ function pushOut(p: PlayerState, cx: number, cz: number, min: number, bounce: nu
     p.vx -= into * nx * bounce;
     p.vz -= into * nz * bounce;
   }
-}
-
-/** Height of the floor under a point, or -Infinity over the drop. */
-export function groundAt(x: number, z: number, fromY: number): number {
-  let h = x * x + z * z <= C.ARENA_RADIUS * C.ARENA_RADIUS ? 0 : -Infinity;
-  for (const o of C.OBSTACLES) {
-    if (o.top > h && fromY >= o.top - 0.35 && (x - o.x) ** 2 + (z - o.z) ** 2 <= o.r * o.r) h = o.top;
-  }
-  return h;
 }

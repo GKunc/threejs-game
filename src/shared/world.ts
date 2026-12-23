@@ -1,4 +1,5 @@
 import * as C from './config';
+import { ARENA, type Land, inSolid } from './land';
 import {
   Action, type Input, type PlayerState, Trait, has, isAlive, isDodging, isGuarding, newPlayer, setAction,
   stepPlayer, strikeOf, stun,
@@ -32,12 +33,16 @@ export interface Build {
   maxHp: number;
   /** Multiplies the damage they do. */
   might: number;
-  /** Fighters on the same side can't hurt each other. Side 0 is everyone for themselves. */
+  /** Fighters on the same side can't hurt each other. Side 0 is everyone for themselves, and `NEUTRAL` is out of it. */
   side: number;
   /** Health lost by falling off. Without that much left, a fall is fatal. */
   fallCost: number;
+  /** Keys that do nothing yet, and `LEAP_LOCK`. */
+  locked: number;
 }
-export const PLAIN: Build = { traits: 0, slotA: 0, slotB: 0, maxHp: C.MAX_HP, might: 1, side: 0, fallCost: Infinity };
+/** The side of people nobody fights with. */
+export const NEUTRAL = -1;
+export const PLAIN: Build = { traits: 0, slotA: 0, slotB: 0, maxHp: C.MAX_HP, might: 1, side: 0, fallCost: Infinity, locked: 0 };
 
 interface Extra {
   build: Build;
@@ -45,6 +50,8 @@ interface Extra {
   lastHurtBy: number;
   lastHurtTick: number;
   history: Array<{ tick: number; x: number; y: number; z: number }>;
+  /** The last firm ground they stood on, to come back to after a fall. */
+  safe?: { x: number; y: number; z: number };
 }
 
 export type Phase = 'fight' | 'results';
@@ -64,7 +71,7 @@ export class World {
   private seed: number;
 
   /** In a scripted fight nobody respawns by themselves and there's no match clock: the script decides. */
-  constructor(seed = 1, private readonly scripted = false) {
+  constructor(seed = 1, private readonly scripted = false, readonly land: Land = ARENA) {
     this.seed = seed >>> 0 || 1;
   }
 
@@ -93,7 +100,7 @@ export class World {
   /** Runs one tick of one fighter, plus whatever their action does to everyone else. */
   stepFighter(p: PlayerState, input: Input, viewTick = this.tick) {
     if (this.phase === 'results') input = { keys: 0, yaw: input.yaw, pitch: input.pitch };
-    stepPlayer(p, input);
+    stepPlayer(p, input, this.land);
     if (!isAlive(p)) {
       if (!this.scripted && p.actionT >= C.RESPAWN_TICKS && this.phase === 'fight') this.spawn(p);
       return;
@@ -118,6 +125,7 @@ export class World {
         travelled: 0, returning: false, hit: new Set(),
       });
     }
+    if (this.land !== ARENA && this.tick % 8 === 0 && p.grounded && this.firm(p)) extra.safe = { x: p.x, y: p.y, z: p.z };
     if (p.y < C.KILL_Y) {
       const recent = this.tick - extra.lastHurtTick < 6 * C.TICK_RATE;
       const by = recent ? extra.lastHurtBy : 0;
@@ -165,33 +173,43 @@ export class World {
   /** Whether one fighter's attacks can touch another. */
   hostile(a: number, b: number) {
     const side = this.extra.get(a)?.build.side;
-    return a !== b && (!side || side !== this.extra.get(b)?.build.side);
+    const other = this.extra.get(b)?.build.side;
+    return a !== b && side !== NEUTRAL && other !== NEUTRAL && (!side || side !== other);
   }
 
   /** Puts a fighter back on their feet at a chosen spot, dropping in from `y`. */
   enter(id: number, x: number, z: number, y = 0) {
     const p = this.players.get(id)!;
     this.spawn(p);
-    Object.assign(p, { x, y, z, grounded: y > 0 ? 0 : 1, yaw: x || z ? yawTo(-x, -z) : 0 });
+    const floor = this.land.groundAt(x, z, y);
+    Object.assign(p, { x, y, z, grounded: y > floor + 0.01 ? 0 : 1, yaw: x || z ? yawTo(-x, -z) : 0 });
+    this.extra.get(id)!.safe = undefined;
+  }
+
+  /** Solid ground all round, not a ledge or a narrow bridge edge. */
+  private firm(p: PlayerState) {
+    for (const [dx, dz] of [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) {
+      if (Math.abs(this.land.groundAt(p.x + dx, p.z + dz, p.y + 0.6) - p.y) > 0.9) return false;
+    }
+    return true;
   }
 
   /** Changes what a fighter can do in the middle of a fight. */
   rebuild(id: number, change: Partial<Build>) {
     const { build } = this.extra.get(id)!;
     Object.assign(build, change);
-    const { traits, slotA, slotB, maxHp } = build;
-    Object.assign(this.players.get(id)!, { traits, slotA, slotB, maxHp });
+    const { traits, slotA, slotB, maxHp, locked } = build;
+    Object.assign(this.players.get(id)!, { traits, slotA, slotB, maxHp, locked });
   }
 
   private climbBack(p: PlayerState, cost: number, by: number) {
     const d = Math.hypot(p.x, p.z) || 1;
     p.hp -= cost;
     setAction(p, Action.None);
-    Object.assign(p, {
-      x: (p.x / d) * C.SPAWN_RING * 0.7, y: 0, z: (p.z / d) * C.SPAWN_RING * 0.7,
-      vx: 0, vy: 0, vz: 0, grounded: 1, leaps: 0, knockT: 0, dashT: 0, shield: C.SPAWN_SHIELD_TICKS,
-    });
     const e = this.extra.get(p.id)!;
+    Object.assign(p, e.safe ?? { x: (p.x / d) * C.SPAWN_RING * 0.7, y: 0, z: (p.z / d) * C.SPAWN_RING * 0.7 }, {
+      vx: 0, vy: 0, vz: 0, grounded: 1, leaps: 0, knockT: 0, dashT: 0, airT: 0, flungT: 0, shield: C.SPAWN_SHIELD_TICKS,
+    });
     e.history.length = 0;
     // Nobody gets the credit twice, and health takes its time to come back.
     e.lastHurtBy = 0;
@@ -214,8 +232,8 @@ export class World {
     }
     const { id, kills, deaths, ack, prevKeys } = p;
     const e = this.extra.get(id)!;
-    const { traits, slotA, slotB, maxHp } = e.build;
-    Object.assign(p, newPlayer(id), { kills, deaths, ack, prevKeys, traits, slotA, slotB, maxHp, hp: maxHp });
+    const { traits, slotA, slotB, maxHp, locked } = e.build;
+    Object.assign(p, newPlayer(id), { kills, deaths, ack, prevKeys, traits, slotA, slotB, maxHp, locked, hp: maxHp });
     p.x = best.x;
     p.z = best.z;
     p.yaw = yawTo(-best.x, -best.z);
@@ -326,6 +344,18 @@ export class World {
     t.knockT = ticks;
   }
 
+  /** Throws somebody through the air so that they come down at a chosen spot. */
+  fling(id: number, to: { x: number; y: number; z: number }) {
+    const p = this.players.get(id)!;
+    const dy = to.y + 0.3 - p.y;
+    const ticks = Math.round(Math.max(0.55, Math.min(1.5, Math.hypot(to.x - p.x, dy, to.z - p.z) / 19)) * C.TICK_RATE);
+    const time = ticks * C.DT;
+    p.vx = (to.x - p.x) / time;
+    p.vz = (to.z - p.z) / time;
+    p.vy = (dy + (C.GRAVITY * C.DT * C.DT * ticks * (ticks + 1)) / 2) / time;
+    Object.assign(p, { grounded: 0, leaps: 0, dashT: 0, knockT: 0, flungT: ticks });
+  }
+
   private markHurt(t: PlayerState, by: PlayerState) {
     const e = this.extra.get(t.id)!;
     e.lastHurtBy = by.id;
@@ -389,9 +419,8 @@ export class World {
       b.z += b.dz * step;
       b.travelled += step;
       if (!b.returning) {
-        const stone = C.OBSTACLES.some((o) => b.y < o.top && Math.hypot(b.x - o.x, b.z - o.z) < o.r);
-        const floor = b.y < 0.2 && Math.hypot(b.x, b.z) < C.ARENA_RADIUS;
-        if (stone || floor || b.travelled >= C.THROW.range) this.turnBack(b);
+        const stone = this.land.near(b.x, b.z).some((s) => inSolid(s, b.x, b.y, b.z, 0));
+        if (stone || b.y < this.land.groundAt(b.x, b.z, b.y + 1) + 0.2 || b.travelled >= C.THROW.range) this.turnBack(b);
       }
       for (const t of this.players.values()) {
         if (!this.hostile(owner.id, t.id) || !isAlive(t) || t.shield > 0 || isDodging(t) || b.hit.has(t.id)) continue;

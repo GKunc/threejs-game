@@ -11,6 +11,7 @@ export class LocalRoom implements Transport {
 
   constructor(session: Session, player?: { name: string; color: number }, options: Partial<RoomOptions> = {}) {
     this.room = new Room({ ...options, code: 'LOCAL', local: true });
+    if (options.land) session.land = options.land;
     const receive = (data: string) => session.receive(data, performance.now());
     if (player) this.id = this.room.join(player.name, player.color, receive);
     else {

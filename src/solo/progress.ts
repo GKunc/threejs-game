@@ -1,5 +1,7 @@
-import { Special, Trait } from '../shared/player';
+import { MAX_HP } from '../shared/config';
+import { Key, LEAP_LOCK, Special, Trait } from '../shared/player';
 import type { Build } from '../shared/world';
+import { BELLS, CAMPS, ISLES } from './isles';
 
 /** One pane of a school's window: something a point can buy. */
 export interface Pane {
@@ -22,34 +24,67 @@ export const BLADE: Pane[] = [
 ];
 const PANES = new Map(BLADE.map((p) => [p.id, p]));
 
-/** Experience needed for each level after the first. Every level is worth one point. */
-export const LEVELS = [100, 220, 350, 490, 640, 800, 970, 1150, 1340, 1540, 1750, 1970];
+/** What the teachers out on the isles know. Until you've found them, the keys do nothing. */
+export const MOVES = {
+  leap: { name: 'Leap', lock: LEAP_LOCK },
+  dash: { name: 'Dash', lock: Key.Dash },
+  push: { name: 'Push', lock: Key.Push },
+  pull: { name: 'Pull', lock: Key.Pull },
+  throw: { name: 'Throw', lock: Key.Throw },
+  glide: { name: 'Glide', lock: 0 },
+} as const;
+export type Move = keyof typeof MOVES;
+export const isMove = (id: string): id is Move => id in MOVES;
+
+/** Experience needed for each level after the first. Every level is worth one point, and there's a point for each pane. */
+export const LEVELS = [100, 220, 350, 490, 640, 900];
+
+export const LESSONS_ID = 'lessons';
+export const WHIRL_FROM = 'corvin';
+/** The most experience style can add to a trial. */
+export const STYLE_XP = 50;
+/** Everything that earns experience, and the most it can earn. */
+export const WORTH = new Map<string, number>([
+  [LESSONS_ID, 100],
+  ...ISLES.filter((i) => i.id !== 'abbey').map((i) => [`isle:${i.id}`, i.secret ? 30 : 20] as const),
+  ...Object.keys(MOVES).map((m) => [`move:${m}`, 30] as const),
+  ...CAMPS.map((c) => [`camp:${c.id}`, c.xp] as const),
+  ['courtyard', 100 + STYLE_XP], ['crowd', 100 + STYLE_XP], ['hourglass', 100 + STYLE_XP], [WHIRL_FROM, 150 + STYLE_XP],
+]);
+
+/** Splinters of the great window, each good for one more pane of health. */
+export const GLASS = ['abbey', 'orchard', 'windmoor', 'cloister', 'choir', 'belfry', 'keep', 'garden', 'hermit', 'perch', 'shrine', 'lastlight'];
+export const GLASS_HP = 10;
+/** Things found that aren't worth experience. */
+const FACTS = new Set([
+  ...BELLS.map((b) => `bell:${b.id}`), ...GLASS.map((g) => `glass:${g}`), 'wall:cloister', 'bridge:ember',
+]);
 
 /**
- * All that's stored: the most experience earned in each trial, and the panes lit. Level and points
- * follow from those, so going over old ground can improve a result but never pile up points.
+ * All that's stored: the most experience earned from each thing, the panes lit, what's been found, and
+ * the last bell. Level and points follow from those, so old ground can improve a result but never pile up points.
  */
-export interface Progress { best: Record<string, number>; panes: string[] }
-export const fresh = (): Progress => ({ best: {}, panes: [] });
+export interface Progress { best: Record<string, number>; panes: string[]; found: string[]; at: string }
+export const fresh = (): Progress => ({ best: {}, panes: [], found: [], at: 'abbey' });
 
 export const xpOf = (p: Progress) => Object.values(p.best).reduce((a, b) => a + b, 0);
 export const levelOf = (p: Progress) => 1 + LEVELS.filter((x) => x <= xpOf(p)).length;
 export const pointsOf = (p: Progress) => levelOf(p) - 1 - p.panes.length;
-export const hasDone = (p: Progress, trial: string) => p.best[trial] !== undefined;
+export const hasDone = (p: Progress, id: string) => p.best[id] !== undefined;
+export const hasFound = (p: Progress, fact: string) => p.found.includes(fact);
+export const knowsMove = (p: Progress, move: Move) => hasDone(p, `move:${move}`);
+export const glassOf = (p: Progress) => p.found.filter((f) => f.startsWith('glass:')).length;
 
 export function canLight(p: Progress, pane: Pane) {
   return !p.panes.includes(pane.id) && pointsOf(p) > 0 && p.panes.length >= pane.after;
 }
 
 /** Keeps the better of the old and new results. Returns the experience gained. */
-export function record(p: Progress, trial: string, xp: number) {
-  const gained = Math.max(0, xp - (p.best[trial] ?? 0));
-  p.best[trial] = (p.best[trial] ?? 0) + gained;
+export function record(p: Progress, id: string, xp: number) {
+  const gained = Math.max(0, xp - (p.best[id] ?? 0));
+  p.best[id] = (p.best[id] ?? 0) + gained;
   return gained;
 }
-
-/** The trial that teaches the Whirl. */
-export const WHIRL_FROM = 'corvin';
 
 /** Special abilities in the order they go into the two slots. */
 export function specialsOf(p: Progress): number[] {
@@ -61,21 +96,24 @@ export function specialsOf(p: Progress): number[] {
   return known.slice(0, 2);
 }
 
-/** What the player takes into a single-player fight. */
-export function buildOf(p: Progress): Partial<Build> {
+/** What the player is made of. `trying` is a move being taught right now, lent until it's learned. */
+export function buildOf(p: Progress, trying?: Move): Partial<Build> {
   const [slotA = Special.None, slotB = Special.None] = specialsOf(p);
+  const knows = (m: Move) => m === trying || knowsMove(p, m);
   return {
-    traits: p.panes.reduce((bits, id) => bits | (PANES.get(id)!.trait ?? 0), 0),
-    slotA, slotB, side: 1, fallCost: 35,
+    traits: p.panes.reduce((bits, id) => bits | (PANES.get(id)!.trait ?? 0), knows('glide') ? Trait.Glide : 0),
+    locked: (Object.keys(MOVES) as Move[]).reduce((bits, m) => bits | (knows(m) ? 0 : MOVES[m].lock), 0),
+    maxHp: MAX_HP + glassOf(p) * GLASS_HP,
+    slotA, slotB, side: 1, fallCost: 20,
   };
 }
 
 /** Reads a save, dropping anything that doesn't add up: it may be old, damaged or edited by hand. */
-export function parse(text: string | null, trials: Map<string, number>): Progress {
+export function parse(text: string | null): Progress {
   const p = fresh();
   try {
     const saved = JSON.parse(text ?? '') as Partial<Progress> | null;
-    for (const [id, most] of trials) {
+    for (const [id, most] of WORTH) {
       const xp = saved?.best?.[id];
       if (typeof xp === 'number' && xp > 0) p.best[id] = Math.min(Math.round(xp), most);
     }
@@ -83,6 +121,10 @@ export function parse(text: string | null, trials: Map<string, number>): Progres
       const pane = PANES.get(id);
       if (pane && canLight(p, pane)) p.panes.push(id);
     }
+    for (const fact of Array.isArray(saved?.found) ? saved.found : []) {
+      if (FACTS.has(fact) && !p.found.includes(fact)) p.found.push(fact);
+    }
+    if (typeof saved?.at === 'string' && p.found.includes(`bell:${saved.at}`)) p.at = saved.at;
   } catch { /* No save yet, or not one we can read. */ }
   return p;
 }
