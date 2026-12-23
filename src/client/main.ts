@@ -77,7 +77,8 @@ const player = () => {
   return { name, color };
 };
 
-$('play').addEventListener('submit', (e) => {
+// The click, not the form's submit: a sandboxed frame blocks submitting. Enter in the name box clicks this too.
+$('start').addEventListener('click', (e) => {
   e.preventDefault();
   if (inviteCode) void playOnline(inviteCode, false);
   else openPath();
