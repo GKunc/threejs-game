@@ -12,7 +12,9 @@
   },
   "dependencies": {
     "@fontsource-variable/grenze-gotisch": "^5.3.1",
+    "@fontsource-variable/jost": "^5.3.1",
     "@fontsource/grenze": "^5.3.1",
+    "@fontsource/shrikhand": "^5.3.1",
     "three": "^0.188.0"
   },
   "devDependencies": {

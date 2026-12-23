@@ -6,6 +6,8 @@ Laser-sword duels for up to eight players, in the browser. Built with Three.js a
 
 *Star Monks is a working title. The setting, names and art are original.*
 
+There is a second, smaller game in here too: [Hay Bale Grand Prix](#hay-bale-grand-prix), a racing game at `/race/`.
+
 ## Play it on your computer
 
 ```sh
@@ -67,6 +69,31 @@ There are no model, texture or sound files. Everything is generated in code, so 
 That includes the people. `human.ts` sculpts them out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. To add a face, add a line to `LOOKS` in `human.ts`.
 
 Add `?quality=low`, `medium` or `high` to the address to override the automatic graphics setting.
+
+## Hay Bale Grand Prix
+
+A single-player racing game: three laps of a seaside circuit in a 1960s Grand Prix car, against four computer rivals.
+
+![The Hay Bale Grand Prix menu, with five cars lined up on the grid beside the sea](docs/race.jpg)
+
+Run `npm run dev` and open http://localhost:8787/race/. It deploys together with Star Monks, to `/race/` on the same address, and never touches the Worker, so it uses none of the free allowance.
+
+| | |
+|---|---|
+| Accelerate, brake | Up and down arrows, or W and S. Keep braking to reverse |
+| Steer | Left and right arrows, or A and D |
+| Back on the road | R |
+| Pause | P or Esc |
+
+On phones the car accelerates by itself; steer with the left thumb and brake with the right.
+
+It lives in `race/index.html` and `src/race`, and shares no code with Star Monks:
+
+- `track.ts` is the circuit. Move the points in `LAYOUT` to redraw it; the walls, bales, kerbs, map and rivals all follow.
+- `race.ts` is the driving, the rivals and the rules. The numbers at the top set how the cars handle, and `ENTRANTS` sets how quick each rival is.
+- `scenery.ts`, `car.ts` and `stage.ts` draw it, and `main.ts` ties it together.
+
+`?quality=low` and `?quality=high` work here as well.
 
 ## Checks
 

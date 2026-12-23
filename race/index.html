@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#f8b62d">
+  <title>Hay Bale Grand Prix</title>
+  <meta name="description" content="Three laps beside the sea against four rivals. A small racing game for your browser.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23d8232a'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%23fff'/%3E%3Cpath d='M10.500 9h11v3l-5.500 12h-4l5.300-11.500h-6.800z' fill='%231f1b22'/%3E%3C/svg%3E">
+</head>
+<body data-screen="menu">
+  <canvas id="view" aria-label="Game view"></canvas>
+
+  <main id="menu">
+    <h1>Hay Bale Grand Prix</h1>
+    <p>Three laps beside the sea. You’re in the red car, starting last of five.</p>
+    <button type="button" id="start" class="go">Start race</button>
+    <p id="record" hidden></p>
+    <p class="keys">
+      <span><kbd>↑</kbd> Accelerate</span>
+      <span><kbd>↓</kbd> Brake</span>
+      <span><kbd>←</kbd><kbd>→</kbd> Steer</span>
+      <span><kbd>R</kbd> Back on the road</span>
+      <span><kbd>P</kbd> Pause</span>
+    </p>
+    <p class="thumbs">Your car accelerates by itself. Steer with your left thumb and brake with your right.</p>
+  </main>
+
+  <div id="hud">
+    <div id="standing"><b id="place"></b><span id="lap"></span></div>
+    <dl id="times">
+      <dt>Lap</dt><dd id="time"></dd>
+      <dt>Best</dt><dd id="best"></dd>
+    </dl>
+    <svg id="map" aria-hidden="true"></svg>
+    <p id="speed"><b></b> km/h</p>
+    <p id="call" role="status"></p>
+    <button type="button" id="hold">Pause</button>
+  </div>
+
+  <div id="touch" aria-hidden="true">
+    <button type="button" data-key="left"><svg viewBox="0 0 24 24"><path d="M16 4 7 12l9 8z"/></svg></button>
+    <button type="button" data-key="right"><svg viewBox="0 0 24 24"><path d="m8 4 9 8-9 8z"/></svg></button>
+    <button type="button" data-key="brake">Brake</button>
+  </div>
+
+  <section id="panel" hidden>
+    <h2 id="panel-title"></h2>
+    <p id="panel-text"></p>
+    <table id="results"><tbody></tbody></table>
+    <div class="choices">
+      <button type="button" id="resume" class="go">Keep driving</button>
+      <button type="button" id="again" class="go">Race again</button>
+      <button type="button" id="rescue">Back on the road</button>
+      <button type="button" id="sound">Turn sound off</button>
+    </div>
+  </section>
+
+  <script type="module" src="../src/race/main.ts"></script>
+</body>
+</html>
