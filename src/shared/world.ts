@@ -1,7 +1,7 @@
 import * as C from './config';
 import {
-  Action, type Input, type PlayerState, isAlive, isDodging, isGuarding, newPlayer, setAction,
-  stepPlayer, stun, swingOf,
+  Action, type Input, type PlayerState, Trait, has, isAlive, isDodging, isGuarding, newPlayer, setAction,
+  stepPlayer, strikeOf, stun,
 } from './player';
 
 /** Things that happened, for sound, sparks and the kill feed. Compact because they go over the wire. */
@@ -14,6 +14,7 @@ export type GameEvent =
   | ['pull', by: number, target: number]
   | ['kill', victim: number, killer: number, how: KillKind]
   | ['spawn', id: number]
+  | ['fall', id: number, by: number]
   | ['match', kind: 'start' | 'end'];
 export type KillKind = 'blade' | 'throw' | 'fall';
 
@@ -23,7 +24,23 @@ export interface Blade {
   travelled: number; returning: boolean; hit: Set<number>;
 }
 
+/** What makes one fighter different from another. Online, everybody is `PLAIN`. */
+export interface Build {
+  traits: number;
+  slotA: number;
+  slotB: number;
+  maxHp: number;
+  /** Multiplies the damage they do. */
+  might: number;
+  /** Fighters on the same side can't hurt each other. Side 0 is everyone for themselves. */
+  side: number;
+  /** Health lost by falling off. Without that much left, a fall is fatal. */
+  fallCost: number;
+}
+export const PLAIN: Build = { traits: 0, slotA: 0, slotB: 0, maxHp: C.MAX_HP, might: 1, side: 0, fallCost: Infinity };
+
 interface Extra {
+  build: Build;
   swingHits: Set<number>;
   lastHurtBy: number;
   lastHurtTick: number;
@@ -46,7 +63,8 @@ export class World {
   private readonly extra = new Map<number, Extra>();
   private seed: number;
 
-  constructor(seed = 1) {
+  /** In a scripted fight nobody respawns by themselves and there's no match clock: the script decides. */
+  constructor(seed = 1, private readonly scripted = false) {
     this.seed = seed >>> 0 || 1;
   }
 
@@ -58,10 +76,10 @@ export class World {
     return this.seed / 0x1_0000_0000;
   };
 
-  add(id: number): PlayerState {
+  add(id: number, build: Partial<Build> = {}): PlayerState {
     const p = newPlayer(id);
     this.players.set(id, p);
-    this.extra.set(id, { swingHits: new Set(), lastHurtBy: 0, lastHurtTick: -1e9, history: [] });
+    this.extra.set(id, { build: { ...PLAIN, ...build }, swingHits: new Set(), lastHurtBy: 0, lastHurtTick: -1e9, history: [] });
     this.spawn(p);
     return p;
   }
@@ -77,11 +95,11 @@ export class World {
     if (this.phase === 'results') input = { keys: 0, yaw: input.yaw, pitch: input.pitch };
     stepPlayer(p, input);
     if (!isAlive(p)) {
-      if (p.actionT >= C.RESPAWN_TICKS && this.phase === 'fight') this.spawn(p);
+      if (!this.scripted && p.actionT >= C.RESPAWN_TICKS && this.phase === 'fight') this.spawn(p);
       return;
     }
     const extra = this.extra.get(p.id)!;
-    const swing = swingOf(p);
+    const swing = strikeOf(p);
     if (swing) {
       if (p.actionT <= 1) extra.swingHits.clear();
       if (p.actionT >= swing.windup && p.actionT < swing.windup + swing.active) {
@@ -102,9 +120,11 @@ export class World {
     }
     if (p.y < C.KILL_Y) {
       const recent = this.tick - extra.lastHurtTick < 6 * C.TICK_RATE;
-      this.kill(p, recent ? extra.lastHurtBy : 0, 'fall');
+      const by = recent ? extra.lastHurtBy : 0;
+      if (p.hp > extra.build.fallCost) this.climbBack(p, extra.build.fallCost, by);
+      else this.kill(p, by, 'fall');
     } else if (this.tick - extra.lastHurtTick > C.HP_REGEN_DELAY) {
-      p.hp = Math.min(C.MAX_HP, p.hp + C.HP_REGEN);
+      p.hp = Math.min(p.maxHp, p.hp + C.HP_REGEN);
     }
   }
 
@@ -118,7 +138,7 @@ export class World {
       e.history.push({ tick: this.tick, x: p.x, y: p.y, z: p.z });
       if (e.history.length > C.MAX_REWIND + 2) e.history.shift();
     }
-    if (--this.phaseLeft <= 0) {
+    if (!this.scripted && --this.phaseLeft <= 0) {
       if (this.phase === 'fight') this.endMatch();
       else this.startMatch();
     }
@@ -142,6 +162,43 @@ export class World {
     this.events.push(['match', 'end']);
   }
 
+  /** Whether one fighter's attacks can touch another. */
+  hostile(a: number, b: number) {
+    const side = this.extra.get(a)?.build.side;
+    return a !== b && (!side || side !== this.extra.get(b)?.build.side);
+  }
+
+  /** Puts a fighter back on their feet at a chosen spot, dropping in from `y`. */
+  enter(id: number, x: number, z: number, y = 0) {
+    const p = this.players.get(id)!;
+    this.spawn(p);
+    Object.assign(p, { x, y, z, grounded: y > 0 ? 0 : 1, yaw: x || z ? yawTo(-x, -z) : 0 });
+  }
+
+  /** Changes what a fighter can do in the middle of a fight. */
+  rebuild(id: number, change: Partial<Build>) {
+    const { build } = this.extra.get(id)!;
+    Object.assign(build, change);
+    const { traits, slotA, slotB, maxHp } = build;
+    Object.assign(this.players.get(id)!, { traits, slotA, slotB, maxHp });
+  }
+
+  private climbBack(p: PlayerState, cost: number, by: number) {
+    const d = Math.hypot(p.x, p.z) || 1;
+    p.hp -= cost;
+    setAction(p, Action.None);
+    Object.assign(p, {
+      x: (p.x / d) * C.SPAWN_RING * 0.7, y: 0, z: (p.z / d) * C.SPAWN_RING * 0.7,
+      vx: 0, vy: 0, vz: 0, grounded: 1, leaps: 0, knockT: 0, dashT: 0, shield: C.SPAWN_SHIELD_TICKS,
+    });
+    const e = this.extra.get(p.id)!;
+    e.history.length = 0;
+    // Nobody gets the credit twice, and health takes its time to come back.
+    e.lastHurtBy = 0;
+    e.lastHurtTick = this.tick;
+    this.events.push(['fall', p.id, by]);
+  }
+
   private spawn(p: PlayerState) {
     // Of a few candidate spots, take the one farthest from anyone still fighting.
     let best = { x: 0, z: 0, d: -1 };
@@ -156,18 +213,17 @@ export class World {
       if (d > best.d) best = { x, z, d };
     }
     const { id, kills, deaths, ack, prevKeys } = p;
-    Object.assign(p, newPlayer(id), { kills, deaths, ack, prevKeys });
+    const e = this.extra.get(id)!;
+    const { traits, slotA, slotB, maxHp } = e.build;
+    Object.assign(p, newPlayer(id), { kills, deaths, ack, prevKeys, traits, slotA, slotB, maxHp, hp: maxHp });
     p.x = best.x;
     p.z = best.z;
     p.yaw = yawTo(-best.x, -best.z);
     p.shield = C.SPAWN_SHIELD_TICKS;
     this.dropBlade(id);
-    const e = this.extra.get(id);
-    if (e) {
-      e.lastHurtBy = 0;
-      e.lastHurtTick = -1e9;
-      e.history.length = 0;
-    }
+    e.lastHurtBy = 0;
+    e.lastHurtTick = -1e9;
+    e.history.length = 0;
     this.events.push(['spawn', id]);
   }
 
@@ -188,7 +244,7 @@ export class World {
 
   private *targets(p: PlayerState, viewTick: number, range: number, arc: number, height: number) {
     for (const t of this.players.values()) {
-      if (t === p || !isAlive(t) || t.shield > 0 || isDodging(t)) continue;
+      if (!this.hostile(p.id, t.id) || !isAlive(t) || t.shield > 0 || isDodging(t)) continue;
       const seen = this.seenAt(t, viewTick);
       const dx = seen.x - p.x;
       const dz = seen.z - p.z;
@@ -206,6 +262,7 @@ export class World {
   }
 
   private resolveSwing(p: PlayerState, swing: C.Swing, done: Set<number>, viewTick: number) {
+    const power = swing.damage * this.extra.get(p.id)!.build.might;
     for (const { t } of this.targets(p, viewTick, swing.range, swing.arc, 2)) {
       if (done.has(t.id)) continue;
       done.add(t.id);
@@ -216,11 +273,12 @@ export class World {
           stun(p, C.PARRY_STUN);
           return;
         }
-        this.block(t, p, swing.damage);
+        this.block(t, p, power);
         continue;
       }
-      this.damage(t, p, swing.damage, 'blade');
-      this.shove(t, t.x - p.x, t.z - p.z, 5, 1.5, 4);
+      this.damage(t, p, power, 'blade');
+      const shove = swing.shove ?? 5;
+      this.shove(t, t.x - p.x, t.z - p.z, shove, shove > 5 ? 3 : 1.5, shove > 5 ? 8 : 4);
     }
   }
 
@@ -239,7 +297,7 @@ export class World {
     for (const { t, dist } of this.targets(p, viewTick, C.PUSH.range, C.PUSH.arc, 3)) {
       this.markHurt(t, p);
       stun(t, C.PUSH.stun);
-      const launch = C.PUSH.speed + C.PUSH.hurtBonus * (1 - t.hp / C.MAX_HP);
+      const launch = C.PUSH.speed + C.PUSH.hurtBonus * (1 - t.hp / t.maxHp);
       const power = launch * (1 - 0.3 * (dist / C.PUSH.range));
       this.shove(t, -Math.sin(p.yaw), -Math.cos(p.yaw), power, C.PUSH.lift, 14);
     }
@@ -276,6 +334,9 @@ export class World {
 
   private damage(t: PlayerState, by: PlayerState, amount: number, how: KillKind) {
     this.markHurt(t, by);
+    // Being hit is itself a brief stun, so only the longer kind counts as an opening.
+    if (has(by, Trait.Opening) && t.action === Action.Stun && t.stunT > C.HIT_STUN) amount *= C.OPENING;
+    amount = Math.round(amount);
     t.hp -= amount;
     this.events.push(['hit', t.id, by.id, amount]);
     if (t.hp <= 0) this.kill(t, by.id, how);
@@ -290,10 +351,14 @@ export class World {
     const killer = this.players.get(killerId);
     if (killer) {
       killer.kills++;
-      if (isAlive(killer)) killer.hp = Math.min(C.MAX_HP, killer.hp + C.KILL_HEAL);
+      if (isAlive(killer)) {
+        const second = has(killer, Trait.SecondWind);
+        killer.hp = Math.min(killer.maxHp, killer.hp + (second ? C.SECOND_WIND.heal : C.KILL_HEAL));
+        if (second) killer.focus = Math.min(C.MAX_FOCUS, killer.focus + C.SECOND_WIND.focus);
+      }
     }
     this.events.push(['kill', t.id, killer ? killerId : 0, how]);
-    if (killer && killer.kills >= C.KILL_TARGET && this.phase === 'fight') this.endMatch();
+    if (!this.scripted && killer && killer.kills >= C.KILL_TARGET && this.phase === 'fight') this.endMatch();
   }
 
   private dropBlade(owner: number) {
@@ -306,6 +371,7 @@ export class World {
     for (const b of [...this.blades]) {
       const owner = this.players.get(b.owner);
       if (!owner) continue;
+      const power = C.THROW.damage * this.extra.get(owner.id)!.build.might;
       if (b.returning) {
         const dx = owner.x - b.x;
         const dy = owner.y + 1.3 - b.y;
@@ -328,14 +394,14 @@ export class World {
         if (stone || floor || b.travelled >= C.THROW.range) this.turnBack(b);
       }
       for (const t of this.players.values()) {
-        if (t === owner || !isAlive(t) || t.shield > 0 || isDodging(t) || b.hit.has(t.id)) continue;
+        if (!this.hostile(owner.id, t.id) || !isAlive(t) || t.shield > 0 || isDodging(t) || b.hit.has(t.id)) continue;
         if (Math.hypot(t.x - b.x, t.z - b.z) > C.THROW.radius || Math.abs(t.y + 1 - b.y) > 1.3) continue;
         b.hit.add(t.id);
         if (this.guards(t, b.x - b.dx, b.z - b.dz)) {
-          this.block(t, owner, C.THROW.damage);
+          this.block(t, owner, power);
           if (!b.returning) this.turnBack(b);
         } else {
-          this.damage(t, owner, C.THROW.damage, 'throw');
+          this.damage(t, owner, power, 'throw');
         }
       }
     }

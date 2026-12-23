@@ -2,15 +2,22 @@ import * as C from './config';
 
 export const Key = {
   Forward: 1, Back: 2, Left: 4, Right: 8, Jump: 16, Dash: 32,
-  Attack: 64, Guard: 128, Push: 256, Pull: 512, Throw: 1024,
+  Attack: 64, Guard: 128, Push: 256, Pull: 512, Throw: 1024, SpecialA: 2048, SpecialB: 4096,
 } as const;
-export const ALL_KEYS = 2047;
+export const ALL_KEYS = 8191;
 /** Presses of these are sent straight away instead of waiting for the next batch. */
-export const URGENT_KEYS = Key.Jump | Key.Dash | Key.Attack | Key.Guard | Key.Push | Key.Pull | Key.Throw;
+export const URGENT_KEYS = Key.Jump | Key.Dash | Key.Attack | Key.Guard | Key.Push | Key.Pull | Key.Throw
+  | Key.SpecialA | Key.SpecialB;
 
 export const Action = {
   None: 0, Swing1: 1, Swing2: 2, Swing3: 3, Push: 4, Pull: 5, Throw: 6, Stun: 7, Dead: 8,
+  Swing4: 9, Whirl: 10, Flash: 11,
 } as const;
+
+/** Improvements a fighter can have, as bits of `traits`. */
+export const Trait = { LongReach: 1, SecondWind: 2, Opening: 4, QuickHands: 8, FourthCut: 16 } as const;
+/** What can go in the two special slots. */
+export const Special = { None: 0, Whirl: 1, Flash: 2 } as const;
 
 export interface Input { keys: number; yaw: number; pitch: number }
 
@@ -23,21 +30,38 @@ export const FIELDS = [
   'action', 'actionT', 'grounded', 'leaps', 'combo', 'comboT', 'queued',
   'guardT', 'parryOk', 'parryCd', 'dashT', 'dashCd', 'knockT', 'stunT',
   'blade', 'shield', 'prevKeys', 'ack', 'kills', 'deaths',
+  'maxHp', 'traits', 'slotA', 'slotB',
 ] as const;
 export type PlayerState = { [K in (typeof FIELDS)[number]]: number };
 
 export function newPlayer(id: number): PlayerState {
   const p = Object.fromEntries(FIELDS.map((f) => [f, 0])) as PlayerState;
   p.id = id;
-  p.hp = C.MAX_HP;
+  p.hp = p.maxHp = C.MAX_HP;
   p.focus = C.MAX_FOCUS;
   p.grounded = 1;
   p.blade = 1;
   return p;
 }
 
+export const has = (p: PlayerState, trait: number) => (p.traits & trait) !== 0;
+
+/** The combo in order. The last one needs Fourth Cut. */
+const COMBO: number[] = [Action.Swing1, Action.Swing2, Action.Swing3, Action.Swing4];
+/** Every swing, worked out once for each mix of Long Reach (1) and Quick Hands (2). */
+const SWINGS = [0, 1, 2, 3].map((mix) => [...C.SWINGS, C.FOURTH].map((s): C.Swing => ({
+  ...s,
+  range: s.range + (mix & 1 ? C.LONG_REACH : 0),
+  windup: s.windup - (mix & 2 ? C.QUICK.windup : 0),
+  total: s.total - (mix & 2 ? C.QUICK.total : 0),
+})));
+
+/** The combo swing in progress, if any. */
 export const swingOf = (p: PlayerState): C.Swing | undefined =>
-  p.action >= Action.Swing1 && p.action <= Action.Swing3 ? C.SWINGS[p.action - 1] : undefined;
+  SWINGS[(has(p, Trait.LongReach) ? 1 : 0) + (has(p, Trait.QuickHands) ? 2 : 0)][COMBO.indexOf(p.action)];
+/** Any cut in progress, specials included. */
+export const strikeOf = (p: PlayerState): C.Swing | undefined =>
+  p.action === Action.Whirl ? C.WHIRL : p.action === Action.Flash ? C.FLASH : swingOf(p);
 export const isAlive = (p: PlayerState) => p.action !== Action.Dead;
 export const isGuarding = (p: PlayerState) => p.guardT > 0;
 export const isDodging = (p: PlayerState) => p.dashT > 0;
@@ -128,7 +152,7 @@ export function stepPlayer(p: PlayerState, input: Input) {
     }
   }
 
-  const speed = p.guardT > 0 ? C.GUARD_SPEED : swingOf(p) ? C.SWING_SPEED : C.RUN_SPEED;
+  const speed = p.guardT > 0 ? C.GUARD_SPEED : strikeOf(p) ? C.SWING_SPEED : C.RUN_SPEED;
   move(p, dx * speed, dz * speed, stunned ? 0 : 1);
 }
 
@@ -139,7 +163,7 @@ function stepAction(p: PlayerState, keys: number, pressed: number) {
     if (swing) {
       if (pressed & Key.Attack && p.actionT > 2) p.queued = 1;
       if (p.actionT >= swing.total) {
-        p.combo = p.action % C.SWINGS.length;
+        p.combo = (COMBO.indexOf(p.action) + 1) % (has(p, Trait.FourthCut) ? 4 : 3);
         p.comboT = C.COMBO_WINDOW;
         const again = p.queued || keys & Key.Attack;
         setAction(p, Action.None);
@@ -149,6 +173,8 @@ function stepAction(p: PlayerState, keys: number, pressed: number) {
       (p.action === Action.Push && p.actionT >= C.PUSH.total) ||
       (p.action === Action.Pull && p.actionT >= C.PULL.total) ||
       (p.action === Action.Throw && p.actionT >= C.THROW.total) ||
+      (p.action === Action.Whirl && p.actionT >= C.WHIRL.total) ||
+      (p.action === Action.Flash && p.actionT >= C.FLASH.total) ||
       (p.action === Action.Stun && p.actionT >= p.stunT)
     ) {
       setAction(p, Action.None);
@@ -158,10 +184,13 @@ function stepAction(p: PlayerState, keys: number, pressed: number) {
   }
 
   if (p.action === Action.None) {
-    if (pressed & Key.Push && spend(p, C.COST.push)) setAction(p, Action.Push);
+    const special = pressed & Key.SpecialA ? p.slotA : pressed & Key.SpecialB ? p.slotB : Special.None;
+    if (special && p.blade) startSpecial(p, special);
+    else if (pressed & Key.Push && spend(p, C.COST.push)) setAction(p, Action.Push);
     else if (pressed & Key.Pull && spend(p, C.COST.pull)) setAction(p, Action.Pull);
     else if (pressed & Key.Throw && p.blade && spend(p, C.COST.throw)) setAction(p, Action.Throw);
-    else if (pressed & Key.Attack && p.blade) startSwing(p);
+    // Holding the button keeps cutting, also after something else got in the way, but never stops a guard going up.
+    else if ((pressed & Key.Attack || (keys & Key.Attack && !(keys & Key.Guard))) && p.blade) startSwing(p);
   }
 
   const wantsGuard = keys & Key.Guard && p.action === Action.None && p.blade && p.focus > 0;
@@ -173,8 +202,20 @@ function stepAction(p: PlayerState, keys: number, pressed: number) {
   }
 }
 
+function startSpecial(p: PlayerState, special: number) {
+  if (special === Special.Whirl && spend(p, C.COST.whirl)) setAction(p, Action.Whirl);
+  else if (special === Special.Flash && spend(p, C.COST.flash)) {
+    setAction(p, Action.Flash);
+    // It rides on the dash, so nothing can touch you until you come out the other side.
+    p.dashT = C.FLASH.active + 1;
+    p.vx = -Math.sin(p.yaw) * C.FLASH.speed;
+    p.vz = -Math.cos(p.yaw) * C.FLASH.speed;
+    p.vy = Math.max(p.vy, 0);
+  }
+}
+
 function startSwing(p: PlayerState) {
-  setAction(p, Action.Swing1 + p.combo);
+  setAction(p, COMBO[p.combo]);
   p.comboT = 0;
   // A short lunge, so swings carry you towards whoever you're aiming at.
   if (p.grounded) {

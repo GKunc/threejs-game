@@ -1,6 +1,8 @@
+import { store } from './store';
+
 /** Every sound is synthesised, so there are no audio files to download. */
 export class Sound {
-  enabled = localStorage.getItem('sound') !== 'off';
+  enabled = store.get('sound') !== 'off';
   private ctx?: AudioContext;
   private out?: GainNode;
   private noise?: AudioBuffer;
@@ -25,7 +27,7 @@ export class Sound {
 
   setEnabled(on: boolean) {
     this.enabled = on;
-    localStorage.setItem('sound', on ? 'on' : 'off');
+    store.set('sound', on ? 'on' : 'off');
     if (this.ctx && this.out) this.out.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.03);
   }
 
@@ -55,6 +57,25 @@ export class Sound {
   pull(volume: number) {
     this.tone(volume * 0.5, 'sine', 50, 210, 0.35);
     this.whoosh(volume * 0.4, 150, 1300, 0.3);
+  }
+  whirl(volume: number) {
+    this.whoosh(volume * 0.8, 300, 2100, 0.5);
+    this.tone(volume * 0.22, 'sawtooth', 90, 300, 0.45, 1000);
+  }
+  flash(volume: number) {
+    this.whoosh(volume * 0.8, 900, 5200, 0.3);
+    this.tone(volume * 0.2, 'triangle', 420, 1700, 0.3);
+  }
+  /** Something went right: two glass notes, or a whole rising chord for something big. */
+  chime(volume: number, grand = false) {
+    (grand ? [523, 659, 784, 1046, 1318] : [784, 1046]).forEach((f, i) => {
+      this.tone(volume * 0.2, 'triangle', f, f * 0.998, grand ? 1.5 : 0.5, 0, i * 0.09);
+      this.tone(volume * 0.06, 'sine', f * 2.76, f * 2.75, grand ? 0.8 : 0.3, 0, i * 0.09);
+    });
+  }
+  /** A fight lost. */
+  toll(volume: number) {
+    for (const [f, g] of [[98, 0.4], [147, 0.16], [233, 0.1]]) this.tone(volume * g, 'sine', f, f * 0.985, 2.2);
   }
   jump(volume: number) { this.whoosh(volume * 0.22, 300, 900, 0.14); }
   dash(volume: number) { this.whoosh(volume * 0.5, 700, 2400, 0.2); }

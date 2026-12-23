@@ -19,7 +19,7 @@ export class Effects {
   private readonly glass: THREE.InstancedMesh;
   private nextShard = 0;
 
-  private readonly waves: Array<{ mesh: THREE.Mesh; v: THREE.Vector3; age: number; life: number; grow: number }> = [];
+  private readonly waves: Array<{ mesh: THREE.Mesh; v: THREE.Vector3; age: number; life: number; grow: number; strength: number }> = [];
   private readonly flash = new THREE.PointLight(0xffffff, 0, 9, 1.6);
 
   constructor(private readonly scene: THREE.Scene) {
@@ -89,7 +89,32 @@ export class Effects {
       mesh.position.set(x, y + 1.1, z).addScaledVector(dir, 0.5 - i * 0.5);
       mesh.rotation.y = yaw;
       this.scene.add(mesh);
-      this.waves.push({ mesh, v: dir.clone().multiplyScalar(19), age: 0, life: 0.38, grow: 7 });
+      this.waves.push({ mesh, v: dir.clone().multiplyScalar(19), age: 0, life: 0.38, grow: 7, strength: 0.13 });
+    }
+  }
+
+  /** A hoop of the fighter's own light, thrown out flat around them. */
+  whirl(at: { x: number; y: number; z: number }, color: number) {
+    for (let i = 0; i < 2; i++) {
+      const mesh = new THREE.Mesh(hoopGeometry, hoopMaterial.clone());
+      (mesh.material as THREE.MeshBasicMaterial).color.set(PALETTE[color].glow);
+      mesh.position.set(at.x, at.y + 0.95 - i * 0.55, at.z);
+      this.scene.add(mesh);
+      this.waves.push({ mesh, v: new THREE.Vector3(), age: 0, life: 0.42, grow: 8.5, strength: 0.75 - i * 0.3 });
+    }
+  }
+
+  /** Embers left hanging where somebody dashed through. */
+  embers(at: { x: number; y: number; z: number }, color: number, count: number) {
+    const c = new THREE.Color(PALETTE[color].glow).lerp(new THREE.Color(1, 1, 1), 0.3);
+    for (let i = 0; i < count; i++) {
+      const n = this.nextSpark;
+      this.nextSpark = (n + 1) % SPARKS;
+      const s = this.sparks[n];
+      s.p.set(at.x + (Math.random() - 0.5) * 0.5, at.y + 0.2 + Math.random() * 1.6, at.z + (Math.random() - 0.5) * 0.5);
+      s.v.set(0, 1.6 + Math.random(), 0);
+      s.life = s.max = 0.35 + Math.random() * 0.4;
+      this.tints.set([c.r, c.g, c.b], n * 3);
     }
   }
 
@@ -150,7 +175,7 @@ export class Effects {
       w.age += dt;
       w.mesh.position.addScaledVector(w.v, dt);
       w.mesh.scale.setScalar(0.5 + w.age * w.grow);
-      (w.mesh.material as THREE.MeshBasicMaterial).opacity = 0.13 * Math.max(0, 1 - w.age / w.life);
+      (w.mesh.material as THREE.MeshBasicMaterial).opacity = w.strength * Math.max(0, 1 - w.age / w.life);
       if (w.age >= w.life) {
         w.mesh.removeFromParent();
         (w.mesh.material as THREE.Material).dispose();
@@ -178,6 +203,10 @@ function dot() {
 const waveGeometry = new THREE.SphereGeometry(1, 20, 12, Math.PI * 1.18, Math.PI * 0.64, Math.PI * 0.2, Math.PI * 0.6);
 const waveMaterial = new THREE.MeshBasicMaterial({
   color: 0xcfdcff, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+});
+const hoopGeometry = new THREE.RingGeometry(0.86, 1, 56).rotateX(-Math.PI / 2);
+const hoopMaterial = new THREE.MeshBasicMaterial({
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
 });
 const rot = new THREE.Quaternion();
 const scale = new THREE.Vector3();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { SWINGS, THROW } from '../shared/config';
-import { Action, type PlayerState } from '../shared/player';
+import { FLASH, THROW, WHIRL } from '../shared/config';
+import { Action, type PlayerState, strikeOf, swingOf } from '../shared/player';
 import { Bone, GRIP, JOINTS, LENGTHS, LID_OPEN, LID_SHUT, LOOKS, type Person, makePerson } from './human';
 import { PALETTE } from './palette';
 import { bendLimb, frame } from './rig';
@@ -40,6 +40,20 @@ const SWING_POSES: Pose[][] = [
     pose([0.05, 1.55, -0.46], [0, 0.35, -0.95], [-0.04, 1.48, -0.44], 0.16, 0, 1),
     pose([0.03, 0.98, -0.5], [0, -0.42, -0.9], [-0.05, 0.98, -0.46], 0.45, 0, 1),
   ],
+];
+// Fourth Cut: both hands, from behind the right shoulder all the way round to the left.
+const FOURTH_POSES = [
+  pose([0.44, 1.34, 0.04], [0.75, 0.2, 0.62], [0.2, 1.3, -0.12], -0.06, -0.95, 1),
+  pose([0.1, 1.18, -0.54], [0.1, -0.02, -1], [-0.04, 1.14, -0.48], 0.2, 0, 1),
+  pose([-0.4, 1.12, -0.24], [-0.85, -0.08, 0.4], [-0.44, 1.08, -0.14], 0.12, 0.95, 1),
+];
+const WHIRL_POSES = [
+  pose([0.44, 0.94, 0.12], [0.62, -0.2, 0.75], [-0.16, 1.26, -0.4], 0.16, -0.95),
+  pose([0.58, 1.16, -0.26], [0.86, -0.06, -0.5], [-0.52, 1.2, 0.02], 0.1, 0.1),
+];
+const FLASH_POSES = [
+  pose([0.36, 1.1, 0.04], [0.5, 0.1, 0.85], [-0.1, 1.24, -0.46], 0.2, -0.7),
+  pose([0.52, 1.2, -0.3], [0.96, 0.02, -0.28], [-0.36, 1.12, 0.12], 0.34, 0.35),
 ];
 const PUSH_POSES = [
   pose([0.36, 1.06, 0.02], [0.2, 0.8, 0.4], [-0.24, 1.38, -0.12], -0.1, 0.5),
@@ -126,9 +140,9 @@ export class Fighter {
   private readonly drift = V(0, 0, 0);
   private nextBlink = 1;
 
-  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number) {
+  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length]) {
     const glow = PALETTE[color].glow;
-    this.person = makePerson(look, WOOL[id % WOOL.length], PALETTE[color].glass);
+    this.person = makePerson(look, robe, PALETTE[color].glass);
     this.sword = makeSword(glow);
     this.person.group.add(this.sword);
     this.root.add(this.person.group);
@@ -178,7 +192,9 @@ export class Fighter {
     }
 
     this.root.position.set(p.x, p.y, p.z);
-    this.root.rotation.y = p.yaw;
+    // A whirl is a full turn on the spot, blade out. Only the drawing turns: where they're facing stays put.
+    const turn = p.action === Action.Whirl ? smooth(clamp((p.actionT - WHIRL.windup + 1) / (WHIRL.active + 2), 0, 1)) : 0;
+    this.root.rotation.y = p.yaw + turn * Math.PI * 2;
     this.root.updateMatrixWorld();
     this.animate(p, dt, t);
 
@@ -194,10 +210,9 @@ export class Fighter {
     this.light.position.copy(this.base).lerp(this.tip, 0.85);
     this.root.worldToLocal(this.light.position);
 
-    const cutting = p.action >= Action.Swing1 && p.action <= Action.Swing3;
-    if (cutting && p.blade) this.trailPoints.unshift({ a: this.base.clone(), b: this.tip.clone(), age: 0 });
+    if (strikeOf(p) && p.blade) this.trailPoints.unshift({ a: this.base.clone(), b: this.tip.clone(), age: 0 });
     this.drawTrail(dt);
-    if (this.tag && Math.round(p.hp) !== this.taggedHp) this.drawTag(Math.round(p.hp));
+    if (this.tag && Math.round(p.hp) !== this.taggedHp) this.drawTag(Math.round(p.hp), p.maxHp);
   }
 
   private animate(p: PlayerState, dt: number, t: number) {
@@ -222,7 +237,8 @@ export class Fighter {
     // Landing bends the knees; a spring straightens them again.
     if (p.grounded && this.wasFalling < -3) this.crouchSpeed += clamp(-this.wasFalling * 0.13, 0, 1.7);
     this.wasFalling = p.grounded ? 0 : p.vy;
-    const stance = 0.035 + (p.guardT > 0 ? 0.07 : 0) + dash * 0.17 + run * 0.035 + (p.action === Action.Swing3 && p.actionT > 7 ? 0.09 : 0);
+    const stance = 0.035 + (p.guardT > 0 ? 0.07 : 0) + dash * 0.17 + run * 0.035 + (p.action === Action.Swing3 && p.actionT > 7 ? 0.09 : 0)
+      + (p.action === Action.Swing4 || p.action === Action.Whirl ? 0.1 : 0);
     this.crouchSpeed += ((stance - this.crouch) * 190 - this.crouchSpeed * 22) * Math.min(dt, 0.03);
     this.crouch = clamp(this.crouch + this.crouchSpeed * Math.min(dt, 0.03), 0, 0.34);
     this.drift.x += (side - this.drift.x) * ease(7);
@@ -387,15 +403,17 @@ export class Fighter {
   }
 
   private poseFor(p: PlayerState): { target: Pose; snap: boolean } {
-    const swing = SWINGS[p.action - 1];
-    if (p.action >= Action.Swing1 && p.action <= Action.Swing3) {
-      const [a, b, c] = SWING_POSES[p.action - 1];
-      const t = p.actionT;
+    const swing = swingOf(p);
+    const t = p.actionT;
+    if (swing) {
+      const [a, b, c] = SWING_POSES[p.action - 1] ?? FOURTH_POSES;
       const hit = swing.windup + swing.active / 2;
       if (t < swing.windup) return { target: a, snap: false };
       if (t < hit) return { target: mix(a, b, smooth((t - swing.windup) / (hit - swing.windup))), snap: true };
       return { target: mix(b, c, smooth(Math.min(1, (t - hit) / 3))), snap: true };
     }
+    if (p.action === Action.Whirl) return { target: WHIRL_POSES[t < WHIRL.windup - 1 || t > WHIRL.windup + WHIRL.active + 3 ? 0 : 1], snap: t >= WHIRL.windup - 1 };
+    if (p.action === Action.Flash) return { target: FLASH_POSES[t < FLASH.windup + 1 ? 0 : 1], snap: true };
     if (p.action === Action.Push) return { target: PUSH_POSES[p.actionT < 3 ? 0 : 1], snap: p.actionT >= 3 };
     if (p.action === Action.Pull) return { target: PULL_POSES[p.actionT < 4 ? 0 : 1], snap: false };
     if (p.action === Action.Throw) return { target: p.actionT < THROW.fire ? SWING_POSES[0][0] : EMPTY, snap: p.actionT >= THROW.fire };
@@ -406,7 +424,8 @@ export class Fighter {
   }
 
   private drawTrail(dt: number) {
-    const life = 0.13;
+    // The big moves leave a longer streak.
+    const life = this.state.action === Action.Whirl || this.state.action === Action.Flash || this.state.action === Action.Swing4 ? 0.22 : 0.13;
     for (const q of this.trailPoints) q.age += dt;
     while (this.trailPoints.length && (this.trailPoints.length > TRAIL || this.trailPoints[this.trailPoints.length - 1].age > life)) this.trailPoints.pop();
     this.trail.visible = this.trailPoints.length > 1;
@@ -425,7 +444,7 @@ export class Fighter {
     pos.needsUpdate = col.needsUpdate = true;
   }
 
-  private drawTag(hp: number) {
+  private drawTag(hp: number, max: number) {
     this.taggedHp = hp;
     const g = this.tagCanvas.getContext('2d')!;
     g.clearRect(0, 0, 512, 128);
@@ -440,7 +459,7 @@ export class Fighter {
     g.fillStyle = '#161a33';
     g.fillRect(146, 84, 220, 20);
     g.fillStyle = PALETTE[this.color].glass;
-    g.fillRect(150, 88, 212 * Math.max(0, hp / 100), 12);
+    g.fillRect(150, 88, 212 * Math.max(0, hp / max), 12);
     (this.tag!.material as THREE.SpriteMaterial).map!.needsUpdate = true;
   }
 

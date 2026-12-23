@@ -1,7 +1,15 @@
 import { FIELDS, type PlayerState } from './player';
 import type { GameEvent, Phase, World } from './world';
 
-export interface RosterEntry { id: number; name: string; color: number; bot: boolean }
+export interface RosterEntry {
+  id: number;
+  name: string;
+  color: number;
+  bot: boolean;
+  /** A particular face and robe colour, for characters who should always look the same. */
+  look?: number;
+  robe?: number;
+}
 
 /** Browser to room: a run of consecutive inputs, flattened as keys, yaw, pitch, keys, yaw, pitch… */
 export type ClientMessage = { t: 'i'; seq: number; view: number; in: number[] };

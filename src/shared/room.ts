@@ -1,8 +1,8 @@
-import { BOT_NAMES, Bot } from './bot';
+import { BOT_NAMES, Bot, type Brain } from './bot';
 import * as C from './config';
 import { ALL_KEYS, type Input } from './player';
 import { type ClientMessage, Close, type RosterEntry, type ServerMessage, cleanName, snapshot } from './protocol';
-import { type GameEvent, World } from './world';
+import { type Build, type GameEvent, World } from './world';
 
 const MAX_QUEUE = 20;
 /** With no input for this long the fighter carries on by itself, so nobody can hang frozen in mid-air. */
@@ -22,12 +22,25 @@ interface Client {
   spare: number;
 }
 
+/** Runs a single-player fight: who turns up, and when it's over. */
+export interface Script {
+  begin(room: Room, playerId: number): void;
+  /** Called after every tick with what just happened. */
+  step(events: GameEvent[]): void;
+}
+
 export interface RoomOptions {
   code: string;
   /** In a private room, bots only keep a lone player company until a friend arrives. */
   isPrivate?: boolean;
   seed?: number;
   botSkill?: number;
+  /** Runs inside one person's browser, so standing still costs nobody anything. */
+  local?: boolean;
+  /** Replaces the usual match and its bots. */
+  script?: Script;
+  /** What the player brings to a scripted fight. */
+  build?: Partial<Build>;
 }
 
 /**
@@ -38,13 +51,13 @@ export class Room {
   readonly world: World;
   private readonly clients = new Map<number, Client>();
   private readonly watchers = new Set<(data: string) => void>();
-  private readonly bots = new Map<number, Bot>();
+  private readonly bots = new Map<number, Brain>();
   private readonly roster = new Map<number, RosterEntry>();
   private events: GameEvent[] = [];
   private nextId = 1;
 
   constructor(private readonly options: RoomOptions) {
-    this.world = new World(options.seed ?? (Math.random() * 2 ** 32) >>> 0);
+    this.world = new World(options.seed ?? (Math.random() * 2 ** 32) >>> 0, !!options.script);
     this.balanceBots();
   }
 
@@ -60,8 +73,9 @@ export class Room {
     });
     this.roster.set(id, { id, name: cleanName(name), color: this.validColor(color), bot: false });
     this.balanceBots();
-    this.world.add(id);
+    this.world.add(id, this.options.build);
     this.sendTo(send, { t: 'w', id, room: this.options.code });
+    this.options.script?.begin(this, id);
     this.broadcastRoster();
     return id;
   }
@@ -109,7 +123,7 @@ export class Room {
     const { world } = this;
     for (const c of [...this.clients.values()]) {
       const p = world.players.get(c.id)!;
-      if (++c.silent > C.IDLE_KICK_TICKS) {
+      if (!this.options.local && ++c.silent > C.IDLE_KICK_TICKS) {
         c.close(Close.Idle, 'idle');
         this.leave(c.id);
         continue;
@@ -143,6 +157,7 @@ export class Room {
       world.stepFighter(world.players.get(bot.id)!, input);
     }
     world.endTick();
+    this.options.script?.step([...world.events]);
     this.events.push(...world.events);
     world.events = [];
 
@@ -152,7 +167,25 @@ export class Room {
     }
   }
 
+  /** Adds a character to a scripted fight. */
+  addCharacter(who: Omit<RosterEntry, 'id' | 'bot'>, build: Partial<Build>, brain: (id: number) => Brain): number {
+    const id = this.nextId++;
+    this.bots.set(id, brain(id));
+    this.roster.set(id, { ...who, id, bot: true });
+    this.world.add(id, build);
+    this.broadcastRoster();
+    return id;
+  }
+
+  removeCharacter(id: number) {
+    this.bots.delete(id);
+    this.roster.delete(id);
+    this.world.remove(id);
+    this.broadcastRoster();
+  }
+
   private balanceBots() {
+    if (this.options.script) return;
     const friendsOnly = this.options.isPrivate && this.clients.size > 1;
     const target = friendsOnly ? 0 : Math.max(0, C.BOT_FILL - this.clients.size);
     while (this.bots.size > target) {

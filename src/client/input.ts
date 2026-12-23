@@ -1,10 +1,12 @@
 import { type Input, Key } from '../shared/player';
+import { store } from './store';
 
 const CODES: Record<string, number> = {
   KeyW: Key.Forward, ArrowUp: Key.Forward, KeyS: Key.Back, ArrowDown: Key.Back,
   KeyA: Key.Left, ArrowLeft: Key.Left, KeyD: Key.Right, ArrowRight: Key.Right,
   Space: Key.Jump, ShiftLeft: Key.Dash, ShiftRight: Key.Dash,
   KeyQ: Key.Push, KeyE: Key.Pull, KeyF: Key.Throw,
+  KeyR: Key.SpecialA, KeyC: Key.SpecialB,
 };
 const BUTTONS: Record<number, number> = { 0: Key.Attack, 1: Key.Throw, 2: Key.Guard };
 
@@ -14,6 +16,8 @@ export const isTouch = matchMedia('(hover: none) and (pointer: coarse)').matches
 const THUMBS: Array<[string, number, number, number, number]> = [
   ['Swing', Key.Attack, 88, 26, 26], ['Guard', Key.Guard, 66, 126, 22], ['Jump', Key.Jump, 62, 34, 126],
   ['Dash', Key.Dash, 58, 112, 100], ['Push', Key.Push, 56, 186, 78], ['Pull', Key.Pull, 56, 172, 144], ['Throw', Key.Throw, 56, 106, 170],
+  // These two get their names, and appear, once there's something to put in them.
+  ['', Key.SpecialA, 60, 30, 200], ['', Key.SpecialB, 60, 98, 236],
 ];
 
 /** Turns keyboard, mouse and touch into the one Input shape the game understands. */
@@ -21,7 +25,7 @@ export class Controls {
   yaw = 0;
   pitch = -0.12;
   scoreboard = false;
-  sensitivity = Number(localStorage.getItem('speed')) || 1;
+  sensitivity = Number(store.get('speed')) || 1;
   /** Fires when the mouse is captured or let go. */
   onCapture: (captured: boolean) => void = () => {};
   readonly thumbs = new Map<number, HTMLButtonElement>();
@@ -33,6 +37,7 @@ export class Controls {
 
   constructor(private readonly canvas: HTMLCanvasElement, touch: HTMLElement, private readonly stickEl: HTMLElement) {
     addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.freeLook) this.letGo();
       if (e.code === 'Tab' && this.captured) {
         e.preventDefault();
         this.scoreboard = true;
@@ -61,6 +66,10 @@ export class Controls {
       this.turn(e.movementX * 0.0023, e.movementY * 0.0023);
     });
     document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement) {
+        this.hasLocked = true;
+        this.freeLook = false;
+      }
       this.release();
       this.capturedAt = performance.now();
       this.onCapture(this.captured);
@@ -70,7 +79,10 @@ export class Controls {
 
   private touchActive = false;
   private capturedAt = 0;
-  get captured() { return isTouch ? this.touchActive : document.pointerLockElement === this.canvas; }
+  /** Embedded pages may not be allowed to capture the mouse. The camera then follows plain mouse movement. */
+  private freeLook = false;
+  private hasLocked = false;
+  get captured() { return isTouch ? this.touchActive : this.freeLook || document.pointerLockElement === this.canvas; }
 
   capture() {
     if (isTouch) {
@@ -78,15 +90,26 @@ export class Controls {
       this.onCapture(true);
       return;
     }
-    // Chrome refuses a new lock for about a second after Esc; the panel stays up, so people can click again.
-    const p = this.canvas.requestPointerLock() as Promise<void> | undefined;
-    p?.catch(() => this.onCapture(false));
+    // Chrome also refuses for about a second after Esc. The panel then stays up, so people can click again.
+    const refused = () => {
+      if (!this.hasLocked) this.freeLook = true;
+      this.onCapture(this.captured);
+    };
+    try {
+      const p = this.canvas.requestPointerLock() as Promise<void> | undefined;
+      p?.catch(refused);
+    } catch {
+      refused();
+    }
   }
 
   letGo() {
     this.release();
     if (isTouch) {
       this.touchActive = false;
+      this.onCapture(false);
+    } else if (this.freeLook) {
+      this.freeLook = false;
       this.onCapture(false);
     } else {
       document.exitPointerLock();
@@ -187,6 +210,7 @@ export class Controls {
         addEventListener('pointerup', end);
         addEventListener('pointercancel', end);
       });
+      b.hidden = !label;
       layer.append(b);
       this.thumbs.set(key, b);
     }

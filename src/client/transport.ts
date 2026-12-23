@@ -1,6 +1,6 @@
 import * as C from '../shared/config';
 import { Close } from '../shared/protocol';
-import { Room } from '../shared/room';
+import { Room, type RoomOptions } from '../shared/room';
 import type { Session, Transport } from './session';
 
 /** Runs a whole room inside the browser. Practice and the menu backdrop use it, so neither touches the server. */
@@ -9,8 +9,8 @@ export class LocalRoom implements Transport {
   private readonly id: number;
   private owed = 0;
 
-  constructor(session: Session, player?: { name: string; color: number }) {
-    this.room = new Room({ code: 'LOCAL' });
+  constructor(session: Session, player?: { name: string; color: number }, options: Partial<RoomOptions> = {}) {
+    this.room = new Room({ ...options, code: 'LOCAL', local: true });
     const receive = (data: string) => session.receive(data, performance.now());
     if (player) this.id = this.room.join(player.name, player.color, receive);
     else {

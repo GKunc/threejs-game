@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#1b2550">
-  <meta name="description" content="Laser-sword duels for up to eight players, free in your browser.">
+  <meta name="description" content="Laser-sword duels in your browser: train and grow alone, or fight up to seven others online.">
   <title>Star Monks</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
 </head>
@@ -13,7 +13,7 @@
 
   <main id="menu">
     <h1>Star Monks</h1>
-    <p class="pitch">Laser-sword duels on a glass floor above the clouds. Up to eight players, nothing to install.</p>
+    <p class="pitch">Laser-sword duels on a glass floor above the clouds. Train alone and earn new skills, or fight up to seven others online.</p>
     <form id="play">
       <label for="name">Your name</label>
       <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Novice">
@@ -22,7 +22,8 @@
         <div id="colors"></div>
       </fieldset>
       <div class="actions">
-        <button type="submit" id="quick" class="primary">Quick play</button>
+        <button type="submit" id="start" class="primary">Play solo</button>
+        <button type="button" id="quick">Play online</button>
         <button type="button" id="friends">Play with friends</button>
         <button type="button" id="practice">Practise against bots</button>
       </div>
@@ -30,8 +31,36 @@
     </form>
   </main>
 
+  <section id="path" aria-labelledby="path-title">
+    <div id="path-main">
+      <header><h2 id="path-title">The Path</h2><button type="button" id="path-back">Back to menu</button></header>
+      <p id="path-standing"><span id="path-level"></span> <button type="button" id="path-points"></button></p>
+      <ol id="trials"></ol>
+      <p id="path-saving" hidden>This browser won't let the game save anything, so your progress lasts until you close the page.</p>
+    </div>
+    <div id="school">
+      <svg id="window" viewBox="0 0 320 560" role="group" aria-label="The window of the Blade"></svg>
+      <div id="pane" aria-live="polite">
+        <h3 id="pane-name"></h3>
+        <p id="pane-text"></p>
+        <p id="pane-note"></p>
+        <div class="actions">
+          <button type="button" id="pane-light" class="primary">Light this pane</button>
+          <button type="button" id="take-back">Take back all points</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <div id="hud" aria-hidden="true">
     <div id="clock"><span id="time">5:00</span><span id="leader"></span></div>
+    <div id="boss" hidden><span id="boss-name"></span><svg id="boss-health" viewBox="0 0 520 30"></svg></div>
+    <div id="lesson" hidden>
+      <h2 id="lesson-title"></h2>
+      <p id="lesson-goal"></p>
+      <svg id="lesson-count" viewBox="0 0 84 34"></svg>
+      <p id="lesson-hint"></p>
+    </div>
     <ol id="feed"></ol>
     <div id="crosshair"></div>
     <div id="vitals">
@@ -54,6 +83,18 @@
     <p id="board-note"></p>
   </section>
 
+  <section id="result" tabindex="-1" hidden>
+    <h2 id="result-title"></h2>
+    <p id="result-text"></p>
+    <dl id="tally"></dl>
+    <p id="result-level"></p>
+    <div class="actions">
+      <button type="button" id="result-next" class="primary"></button>
+      <button type="button" id="result-again">Try again</button>
+      <button type="button" id="result-path">The Path</button>
+    </div>
+  </section>
+
   <section id="pause" hidden>
     <h2 id="pause-title">Ready?</h2>
     <p id="pause-text"></p>
@@ -61,6 +102,7 @@
     <div class="actions">
       <button type="button" id="resume" class="primary">Fight</button>
       <button type="button" id="invite">Copy invite link</button>
+      <button type="button" id="skip">Skip this exercise</button>
       <button type="button" id="sound">Turn sound off</button>
       <button type="button" id="leave">Leave match</button>
     </div>

@@ -1,6 +1,6 @@
 # Star Monks
 
-Laser-sword duels for up to eight players, in the browser. Built with Three.js and hosted on Cloudflare's free plan.
+Laser-sword fights in the browser: a single-player path with skills to earn, and online duels for up to eight. Built with Three.js and hosted on Cloudflare's free plan.
 
 ![The Star Monks menu, with bots duelling on a stained-glass floor behind it](docs/screenshot.jpg)
 
@@ -31,7 +31,7 @@ To deploy from your computer instead: `npx wrangler login`, then `npm run deploy
 | | Free each day | What uses it |
 |---|---|---|
 | Page views | Unlimited | Static files never touch the Worker |
-| Practice | Unlimited | Runs entirely in the player's browser |
+| Single player and practice | Unlimited | Runs entirely in the player's browser |
 | Online rooms | About 28 room-hours | Time with at least one person connected, whether that's one player or eight |
 | Messages | 100,000 requests | Players send about 10 messages a second while moving, none while standing still |
 
@@ -51,12 +51,24 @@ To make the allowance go further: empty rooms shut down, idle players are droppe
 | Throw blade | F or middle click |
 | Dash through attacks | Shift |
 | Jump, then leap | Space, then Space again in the air |
+| Special abilities (single player) | R and C, once you've earned them |
 
 Phones and tablets get on-screen controls.
+
+## The Path
+
+![The Path: a list of trials beside a stained-glass window whose panes are the skills](docs/path.jpg)
+
+**Play solo** opens the Path. Lessons teach the controls, then come the trials of the Blade: three fights and a duel with Master Corvin, who teaches his Whirl to whoever beats him.
+
+Winning earns experience, with extra for parrying, sending people over the edge and not getting hit. Going back to a trial only counts for what you improve. Every level is worth one point, and each point lights a pane of the window, which makes you better in some way. Points can be taken back and spent again at any time.
+
+Skills only work in single player, so online duels stay even. Progress is saved in the browser: it stays on that device and goes if you clear the site's data.
 
 ## How it's put together
 
 - `src/shared`: the rules of the game. `config.ts` holds every balance number. The browser and the server run this same code.
+- `src/solo`: single player. `trials.ts` lists the fights and opponents, `lessons.ts` the exercises, and `progress.ts` the skills and levels. Each fight is a script that runs a normal room inside the browser.
 - `src/server`: the Cloudflare Worker. Each room is a Durable Object that has the final say on every hit; a lobby object handles quick play.
 - `src/client`: graphics, sound, controls, and the prediction that makes your own fighter respond instantly.
 

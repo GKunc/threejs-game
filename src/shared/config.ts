@@ -55,15 +55,29 @@ export const HP_REGEN = 8 * DT;
 export const HP_REGEN_DELAY = 6 * TICK_RATE;
 export const KILL_HEAL = 40;
 
-export const COST = { leap: 12, dash: 18, push: 40, pull: 30, throw: 25 } as const;
+export const COST = { leap: 12, dash: 18, push: 40, pull: 30, throw: 25, whirl: 45, flash: 40 } as const;
 
-export interface Swing { windup: number; active: number; total: number; damage: number; arc: number; range: number }
+export interface Swing { windup: number; active: number; total: number; damage: number; arc: number; range: number; shove?: number }
 export const SWINGS: Swing[] = [
   { windup: 4, active: 4, total: 14, damage: 18, arc: 1.15, range: 2.9 },
   { windup: 4, active: 4, total: 14, damage: 18, arc: 1.15, range: 2.9 },
   { windup: 7, active: 4, total: 21, damage: 32, arc: 0.8, range: 3.2 },
 ];
 export const COMBO_WINDOW = 12;
+
+// ---------- Earned in single player only. Online, everyone fights without these.
+
+/** The extra cut Fourth Cut adds to the end of the combo: a sweep from shoulder to shoulder. */
+export const FOURTH: Swing = { windup: 6, active: 5, total: 22, damage: 40, arc: 2, range: 3.3, shove: 8 };
+export const WHIRL: Swing = { windup: 6, active: 8, total: 22, damage: 30, arc: Math.PI, range: 3.4, shove: 10 };
+/** A dash that cuts whoever you pass through. */
+export const FLASH: Swing & { speed: number } = { windup: 1, active: 8, total: 14, damage: 30, arc: Math.PI, range: 1.7, speed: 24 };
+export const LONG_REACH = 0.6;
+/** Quick Hands: ticks saved before the cut lands, and over the whole swing. */
+export const QUICK = { windup: 1, total: 3 };
+/** Opening: extra damage against someone who is stunned. */
+export const OPENING = 1.5;
+export const SECOND_WIND = { heal: 70, focus: 40 };
 
 export const GUARD_ARC = 1.3;
 export const PARRY_TICKS = 6;
