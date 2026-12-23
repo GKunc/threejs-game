@@ -6,6 +6,8 @@ export class RaceSound {
   private noise?: AudioBuffer;
   private engine?: { low: OscillatorNode; high: OscillatorNode; tone: BiquadFilterNode; gain: GainNode };
   private tyres?: GainNode;
+  private rush?: GainNode;
+  private grind?: GainNode;
 
   /** Browsers only allow sound after a click or key press, so call this from one. */
   unlock() {
@@ -18,20 +20,20 @@ export class RaceSound {
     if (this.ctx) this.out!.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.03);
   }
 
-  /** Call every frame. `speed` is a fraction of top speed; `slide` is how hard the tyres are complaining, 0 to 1. */
-  drive(speed: number, gas: number, slide: number, running: boolean) {
+  /** Call every frame. Everything runs from 0 to 1; `slide` is how hard the tyres are complaining. */
+  drive({ revs, gas, slide, nitro, scrape, shifting }: { revs: number; gas: number; slide: number; nitro: number; scrape: number; shifting: boolean }, running: boolean) {
     if (!this.ctx || !this.engine) return;
     const t = this.ctx.currentTime;
-    // Five gears: the note climbs through each one, then drops back as the next goes in.
-    const gears = [0, 0.2, 0.38, 0.58, 0.79, 1.1];
-    const gear = Math.max(0, gears.findIndex((top) => speed < top) - 1);
-    const revs = 0.35 + 0.65 * Math.max(0, (speed - gears[gear] * 0.55) / (gears[gear + 1] - gears[gear] * 0.55));
-    const pitch = 62 + revs * 150;
-    this.engine.low.frequency.setTargetAtTime(pitch / 2, t, 0.04);
-    this.engine.high.frequency.setTargetAtTime(pitch, t, 0.04);
-    this.engine.tone.frequency.setTargetAtTime(280 + revs * 700 + gas * 900, t, 0.05);
-    this.engine.gain.gain.setTargetAtTime(running ? 0.1 + gas * 0.1 : 0, t, 0.06);
-    this.tyres!.gain.setTargetAtTime(running ? slide * 0.22 : 0, t, 0.05);
+    const on = Number(running);
+    const pitch = 48 + revs * 190;
+    this.engine.low.frequency.setTargetAtTime(pitch / 2, t, 0.025);
+    this.engine.high.frequency.setTargetAtTime(pitch, t, 0.025);
+    this.engine.tone.frequency.setTargetAtTime(240 + revs * 900 + gas * 1000 + nitro * 700, t, 0.04);
+    // The engine goes quiet for a moment while the next gear goes in.
+    this.engine.gain.gain.setTargetAtTime(on * (shifting ? 0.05 : 0.09 + gas * 0.11), t, shifting ? 0.01 : 0.05);
+    this.tyres!.gain.setTargetAtTime(on * slide * 0.26, t, 0.05);
+    this.rush!.gain.setTargetAtTime(on * nitro * 0.5, t, nitro ? 0.05 : 0.18);
+    this.grind!.gain.setTargetAtTime(on * scrape * 0.3, t, 0.03);
   }
 
   beep(go: boolean) { this.note(go ? 880 : 440, go ? 0.7 : 0.22, 0.3); }
@@ -93,16 +95,23 @@ export class RaceSound {
     this.engine.high.connect(tone);
     tone.connect(gain).connect(this.out);
 
+    // Tyres, nitro and scraping are all the same hiss, each with a different band let through.
     const hiss = ctx.createBufferSource();
     hiss.buffer = this.noise;
     hiss.loop = true;
-    const squeal = ctx.createBiquadFilter();
-    squeal.type = 'bandpass';
-    squeal.frequency.value = 1500;
-    squeal.Q.value = 3;
-    this.tyres = ctx.createGain();
-    this.tyres.gain.value = 0;
-    hiss.connect(squeal).connect(this.tyres).connect(this.out);
     hiss.start();
+    const band = (pitch: number, narrow: number) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = pitch;
+      filter.Q.value = narrow;
+      const level = ctx.createGain();
+      level.gain.value = 0;
+      hiss.connect(filter).connect(level).connect(this.out!);
+      return level;
+    };
+    this.tyres = band(1350, 5);
+    this.rush = band(520, 0.8);
+    this.grind = band(3400, 1.4);
   }
 }

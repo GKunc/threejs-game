@@ -13,17 +13,19 @@
 
   <main id="menu">
     <h1>Hay Bale Grand Prix</h1>
-    <p>Three laps beside the sea. You’re in the red car, starting last of five.</p>
+    <p>Three laps beside the sea, starting last of five in the red car. Drift through the corners to fill your nitro.</p>
     <button type="button" id="start" class="go">Start race</button>
     <p id="record" hidden></p>
     <p class="keys">
       <span><kbd>↑</kbd> Accelerate</span>
       <span><kbd>↓</kbd> Brake</span>
       <span><kbd>←</kbd><kbd>→</kbd> Steer</span>
+      <span><kbd>Space</kbd> Drift</span>
+      <span><kbd>Shift</kbd> Nitro</span>
       <span><kbd>R</kbd> Back on the road</span>
       <span><kbd>P</kbd> Pause</span>
     </p>
-    <p class="thumbs">Your car accelerates by itself. Steer with your left thumb and brake with your right.</p>
+    <p class="thumbs">Your car accelerates by itself. Steer on the left. Drift, nitro and brake are on the right.</p>
   </main>
 
   <div id="hud">
@@ -33,7 +35,10 @@
       <dt>Best</dt><dd id="best"></dd>
     </dl>
     <svg id="map" aria-hidden="true"></svg>
-    <p id="speed"><b></b> km/h</p>
+    <div id="dash">
+      <p><b id="speed"></b> km/h <span id="gear"></span></p>
+      <div id="nitro"><span>Nitro</span><i></i></div>
+    </div>
     <p id="call" role="status"></p>
     <button type="button" id="hold">Pause</button>
   </div>
@@ -41,7 +46,9 @@
   <div id="touch" aria-hidden="true">
     <button type="button" data-key="left"><svg viewBox="0 0 24 24"><path d="M16 4 7 12l9 8z"/></svg></button>
     <button type="button" data-key="right"><svg viewBox="0 0 24 24"><path d="m8 4 9 8-9 8z"/></svg></button>
+    <button type="button" data-key="nitro">Nitro</button>
     <button type="button" data-key="brake">Brake</button>
+    <button type="button" data-key="handbrake">Drift</button>
   </div>
 
   <section id="panel" hidden>

@@ -1,12 +1,12 @@
 /** Where the road goes, as [x, z] in metres. The road curves smoothly past these points; move them to redraw the circuit. */
 const LAYOUT: Array<[number, number]> = [
-  [-60, 92], [20, 92], [100, 92], [176, 88], [196, 34], [160, -14], [104, 6], [54, 10], [34, -44],
-  [70, -92], [30, -140], [-50, -130], [-104, -96], [-72, -36], [-104, 6], [-172, -14], [-214, 38], [-190, 90], [-130, 92],
+  [-102, 156], [34, 156], [170, 156], [299, 150], [333, 58], [272, -24], [177, 10], [92, 17], [58, -75], [119, -156],
+  [51, -238], [-85, -221], [-177, -163], [-122, -61], [-177, 10], [-292, -24], [-364, 65], [-323, 153], [-221, 156],
 ];
 
 /** Tarmac runs this far either side of the middle; the walls stand at WALL. Between them is grass. */
-export const HALF_WIDTH = 6.5;
-export const WALL = 12.5;
+export const HALF_WIDTH = 8.5;
+export const WALL = 14;
 /** Distance between samples along the road. */
 export const STEP = 2;
 
@@ -63,14 +63,14 @@ function build(): Sample[] {
 
   // The racing line: pull a string tight around the lap without letting it leave the tarmac.
   const line = new Array<number>(n).fill(0);
-  const room = HALF_WIDTH - 1.6;
+  const room = HALF_WIDTH - 1.8;
   const point = (i: number): [number, number] => {
     const [x, z] = at(middle, i);
     const [tx, tz] = at(tangents, i);
     return [x - tz * at(line, i), z + tx * at(line, i)];
   };
-  const REACH = 6;
-  for (let pass = 0; pass < 120; pass++) {
+  const REACH = 9;
+  for (let pass = 0; pass < 260; pass++) {
     for (let i = 0; i < n; i++) {
       const [ax, az] = point(i - REACH);
       const [bx, bz] = point(i + REACH);

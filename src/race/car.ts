@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Car } from './race';
+import { type Car, wrapAngle } from './race';
 import { box, join, part, picture, tube } from './shapes';
 
 const TYRE = 0x2b2730;
@@ -14,6 +14,31 @@ const PROFILE: Array<[number, number]> = [
 const AXLES = { front: 1.22, rear: -1.12, half: 0.8 };
 const HUB = 0.36;
 
+/** Nitro and backfire flames share one shape: a pale core inside a coloured cone, pointing backwards. */
+const flame = join([
+  part(new THREE.ConeGeometry(0.13, 1, 10), 0x2fb9f5, { at: [-0.5, 0, 0], turn: [0, 0, Math.PI / 2] }),
+  part(new THREE.ConeGeometry(0.075, 0.62, 8), 0xf4fdff, { at: [-0.3, 0, 0], turn: [0, 0, Math.PI / 2] }),
+]);
+const fire = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+const backfire = new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0.9, depthWrite: false });
+
+/** Moves towards a target like something hung on a spring: it lags, overshoots a little and settles. */
+class Spring {
+  value = 0;
+  private speed = 0;
+  constructor(private readonly stiffness: number, private readonly damping: number) {}
+  update(target: number, dt: number) {
+    // Small slices, so a slow frame can't make the spring explode.
+    for (let left = Math.min(dt, 0.1); left > 0; left -= 0.008) {
+      const h = Math.min(left, 0.008);
+      this.speed += ((target - this.value) * this.stiffness - this.speed * this.damping) * h;
+      this.value += this.speed * h;
+    }
+    return this.value;
+  }
+  kick(speed: number) { this.speed += speed; }
+}
+
 const wheels = {
   front: wheel(0.34, 0.24),
   rear: wheel(0.4, 0.34),
@@ -25,9 +50,11 @@ export class CarModel {
   private readonly body = new THREE.Group();
   private readonly spinning: THREE.Mesh[] = [];
   private readonly steering: THREE.Group[] = [];
-  private lean = 0;
-  private pitch = 0;
-  private lastSpeed = 0;
+  private readonly flames: THREE.Mesh[] = [];
+  private readonly lean = new Spring(150, 11);
+  private readonly pitch = new Spring(170, 12);
+  private readonly bounce = new Spring(420, 16);
+  private pop = 0;
 
   constructor(color: number, trim: number, number: number) {
     this.group.add(this.body);
@@ -48,20 +75,38 @@ export class CarModel {
       this.group.add(front, r);
       this.steering.push(front);
       this.spinning.push(f, r);
+
+      const jet = new THREE.Mesh(flame, fire);
+      jet.position.set(-2.28, 0.75, side * 0.2);
+      jet.visible = false;
+      this.body.add(jet);
+      this.flames.push(jet);
     }
   }
 
   update(car: Car, dt: number) {
     const speed = car.vx * Math.cos(car.heading) + car.vz * Math.sin(car.heading);
     for (const w of this.spinning) w.rotation.z -= (speed * dt) / 0.38;
-    for (const s of this.steering) s.rotation.y = -car.steer * 0.42;
+    // The front wheels point along the car's path in a slide, which is what steering into it looks like.
+    const { clamp } = THREE.MathUtils;
+    const path = speed > 6 ? clamp(wrapAngle(Math.atan2(car.vz, car.vx) - car.heading), -0.7, 0.7) * car.drift : 0;
+    const lock = 0.42 / (1 + Math.abs(speed) / 40);
+    for (const s of this.steering) s.rotation.y = -clamp(path + car.steer * lock, -0.62, 0.62);
     if (dt <= 0) return;
-    // The body leans out of corners and dips under braking.
-    const ease = 1 - Math.exp(-9 * dt);
-    this.lean += (THREE.MathUtils.clamp(-car.steer * speed * 0.0016 - car.slide * 0.004, -0.09, 0.09) - this.lean) * ease;
-    this.pitch += (THREE.MathUtils.clamp(((speed - this.lastSpeed) / dt) * 0.0016, -0.05, 0.03) - this.pitch) * ease;
-    this.lastSpeed = speed;
-    this.body.rotation.set(this.lean, 0, this.pitch);
+
+    // The body leans out of corners, sits back under power, dips under braking and rattles over grass.
+    if (car.onGrass && Math.abs(speed) > 3) this.bounce.kick((Math.random() - 0.5) * Math.min(Math.abs(speed), 25) * 0.09);
+    this.body.rotation.x = this.lean.update(clamp(car.pull, -30, 30) * -0.0042, dt);
+    this.body.rotation.z = this.pitch.update(clamp(car.push, -24, 20) * 0.0026, dt);
+    this.body.position.y = this.bounce.update(Math.min(0, -Math.abs(speed) * 0.0005), dt);
+
+    this.pop = car.shifting > 0.1 && speed > 12 ? 0.07 : Math.max(0, this.pop - dt);
+    for (const jet of this.flames) {
+      jet.visible = car.boosting || this.pop > 0;
+      jet.material = car.boosting ? fire : backfire;
+      const length = car.boosting ? 1.1 + Math.random() * 0.8 : 0.5;
+      jet.scale.set(length, 0.9 + Math.random() * 0.35, 0.9 + Math.random() * 0.35);
+    }
   }
 }
 

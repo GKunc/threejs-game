@@ -23,13 +23,13 @@ export class Hud {
     const map = $<SVGSVGElement>('map');
     const xs = TRACK.map((s) => s.x);
     const zs = TRACK.map((s) => s.z);
-    const [left, top] = [Math.min(...xs) - 12, Math.min(...zs) - 12];
-    map.setAttribute('viewBox', `${left} ${top} ${Math.max(...xs) + 12 - left} ${Math.max(...zs) + 12 - top}`);
+    const [left, top] = [Math.min(...xs) - 20, Math.min(...zs) - 20];
+    map.setAttribute('viewBox', `${left} ${top} ${Math.max(...xs) + 20 - left} ${Math.max(...zs) + 20 - top}`);
     const outline = `M${TRACK.filter((_, i) => i % 3 === 0).map((s) => `${s.x.toFixed(1)} ${s.z.toFixed(1)}`).join('L')}Z`;
     const start = TRACK[0];
     map.innerHTML = `<path class="edge" d="${outline}"/><path class="road" d="${outline}"/>`
-      + `<path class="edge" style="stroke-width:6" d="M${start.x} ${start.z - 14}v28"/>`
-      + ENTRANTS.map((e, i) => `<circle r="${i ? 9 : 13}" fill="${hex(e.color)}"/>`).join('');
+      + `<path class="edge" style="stroke-width:10" d="M${start.x} ${start.z - 24}v48"/>`
+      + ENTRANTS.map((e, i) => `<circle r="${i ? 15 : 22}" fill="${hex(e.color)}"/>`).join('');
     this.dots = [...map.querySelectorAll('circle')];
     // Yours goes on top.
     map.append(this.dots[0]);
@@ -48,8 +48,12 @@ export class Hud {
     this.set('lap', `Lap ${Math.min(me.laps.length + 1, LAPS)} of ${LAPS}`);
     this.set('time', clock(me.finish ? me.laps[LAPS - 1] : Math.max(0, race.time - me.lapStart)));
     this.set('best', best ? clock(best) : 'None yet');
-    const speed = document.querySelector('#speed b')!;
-    speed.textContent = String(Math.round(Math.hypot(me.vx, me.vz) * 3.6));
+    this.set('speed', String(Math.round(Math.hypot(me.vx, me.vz) * 3.6)));
+    this.set('gear', String(me.gear + 1));
+    $('gear').classList.toggle('high', me.revs > 0.9);
+    $('nitro').style.setProperty('--full', me.nitro.toFixed(3));
+    $('nitro').classList.toggle('filling', me.drift > 0.5 && !me.boosting);
+    $('nitro').classList.toggle('on', me.boosting);
     race.cars.forEach((c, i) => {
       this.dots[i].setAttribute('cx', c.x.toFixed(1));
       this.dots[i].setAttribute('cy', c.z.toFixed(1));

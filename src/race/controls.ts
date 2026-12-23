@@ -1,15 +1,16 @@
 import type { Controls } from './race';
 
-type Key = 'gas' | 'brake' | 'left' | 'right';
+type Key = 'gas' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro';
 
 const KEYS: Record<string, Key> = {
-  ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'brake',
+  ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+  Space: 'handbrake', ShiftLeft: 'nitro', ShiftRight: 'nitro', KeyN: 'nitro', KeyX: 'nitro',
 };
 
 export const isTouch = matchMedia('(hover: none) and (pointer: coarse)').matches;
 
-/** Turns keys and thumbs into steering, gas and brake. On a touch screen the car accelerates by itself. */
+/** Turns keys and thumbs into driving. On a touch screen the car accelerates by itself. */
 export class Driver {
   private readonly held = new Set<Key>();
 
@@ -40,8 +41,8 @@ export class Driver {
   release() { this.held.clear(); }
 
   read(): Controls {
-    if (!this.racing()) return { steer: 0, gas: 0, brake: 0 };
+    if (!this.racing()) return { steer: 0, gas: 0, brake: 0, handbrake: 0, nitro: 0 };
     const on = (key: Key) => Number(this.held.has(key));
-    return { steer: on('right') - on('left'), brake: on('brake'), gas: isTouch ? 1 - on('brake') : on('gas') };
+    return { steer: on('right') - on('left'), brake: on('brake'), gas: isTouch ? 1 - on('brake') : on('gas'), handbrake: on('handbrake'), nitro: on('nitro') };
   }
 }

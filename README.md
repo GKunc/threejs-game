@@ -74,7 +74,7 @@ Add `?quality=low`, `medium` or `high` to the address to override the automatic 
 
 A single-player racing game: three laps of a seaside circuit in a 1960s Grand Prix car, against four computer rivals.
 
-![The Hay Bale Grand Prix menu, with five cars lined up on the grid beside the sea](docs/race.jpg)
+![A red 1960s Grand Prix car drifting through a corner behind a green one](docs/race.jpg)
 
 Run `npm run dev` and open http://localhost:8787/race/. It deploys together with Star Monks, to `/race/` on the same address, and never touches the Worker, so it uses none of the free allowance.
 
@@ -82,16 +82,18 @@ Run `npm run dev` and open http://localhost:8787/race/. It deploys together with
 |---|---|
 | Accelerate, brake | Up and down arrows, or W and S. Keep braking to reverse |
 | Steer | Left and right arrows, or A and D |
+| Drift | Tap Space while steering. Steer more or less to change the angle; straighten up to end it |
+| Nitro | Shift, N or X. Drifting and slipstreaming fill the tank |
 | Back on the road | R |
 | Pause | P or Esc |
 
-On phones the car accelerates by itself; steer with the left thumb and brake with the right.
+On phones the car accelerates by itself. Steer with the left thumb; drift, nitro and brake are under the right.
 
 It lives in `race/index.html` and `src/race`, and shares no code with Star Monks:
 
 - `track.ts` is the circuit. Move the points in `LAYOUT` to redraw it; the walls, bales, kerbs, map and rivals all follow.
-- `race.ts` is the driving, the rivals and the rules. The numbers at the top set how the cars handle, and `ENTRANTS` sets how quick each rival is.
-- `scenery.ts`, `car.ts` and `stage.ts` draw it, and `main.ts` ties it together.
+- `race.ts` is the driving, the rivals and the rules. The numbers at the top set how the cars handle: try `POWER`, `GRIP`, `INERTIA` (how heavy the car feels) and `DRIFT_ANGLE`. `ENTRANTS` sets how quick each rival is, and `CATCH_UP` how closely they stay with you.
+- `scenery.ts`, `car.ts`, `puffs.ts` and `marks.ts` draw it, `stage.ts` runs the camera, and `main.ts` ties it together.
 
 `?quality=low` and `?quality=high` work here as well.
 

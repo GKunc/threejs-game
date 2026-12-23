@@ -30,6 +30,13 @@ export function part(
 
 export const join = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts);
 
+/** Joins shapes and gives every face one flat tone. Working it out here, not on the graphics card, avoids black specks far away. */
+export function facet(parts: THREE.BufferGeometry[]) {
+  const g = join(parts);
+  g.computeVertexNormals();
+  return g;
+}
+
 export const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
 export const tube = (top: number, bottom: number, length: number, sides = 10) => new THREE.CylinderGeometry(top, bottom, length, sides);
 
