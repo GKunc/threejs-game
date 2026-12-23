@@ -64,6 +64,8 @@ Your fighter moves immediately in your browser and is corrected by the server if
 
 There are no model, texture or sound files. Everything is generated in code, so the download is about 250 KB.
 
+That includes the people. `human.ts` sculpts them out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. To add a face, add a line to `LOOKS` in `human.ts`.
+
 Add `?quality=low`, `medium` or `high` to the address to override the automatic graphics setting.
 
 ## Checks

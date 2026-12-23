@@ -6,10 +6,12 @@ import { ROOM_CODE, newRoomCode } from '../shared/protocol';
 import type { GameEvent } from '../shared/world';
 import { Sound } from './audio';
 import { Effects } from './effects';
-import { Fighter, makeSword } from './fighter';
+import { Fighter, makeSword, pickLook } from './fighter';
+import { isReady, prepareLooks } from './human';
 import { $, Hud } from './hud';
 import { Controls, isTouch } from './input';
 import { PALETTE, lancet } from './palette';
+import { detail } from './sdf';
 import { Session } from './session';
 import { Stage } from './stage';
 import { LocalRoom, findQuickRoom, joinRoom } from './transport';
@@ -18,6 +20,9 @@ type Mode = 'menu' | 'practice' | 'online';
 
 const stage = new Stage($<HTMLCanvasElement>('view'), isTouch);
 const effects = new Effects(stage.scene);
+// People are built in code. Phones get coarser ones.
+detail.coarseness = isTouch ? 1.6 : 1.15;
+prepareLooks();
 const sound = new Sound();
 const controls = new Controls($<HTMLCanvasElement>('view'), $('touch'), $('stick'));
 const hud = new Hud(controls.thumbs);
@@ -321,7 +326,12 @@ function frame(now: number) {
     const r = session.roster.get(p.id);
     if (!f) {
       if (!r) continue;
-      f = new Fighter(r.name, r.color, p.id, p.id === session.id);
+      // Only earlier arrivals count as taken, so everyone in the room sees the same faces.
+      const taken = new Set([...fighters].filter(([id]) => id < p.id).map(([, other]) => other.look));
+      const look = pickLook(r.name, p.id, taken);
+      // Behind the menu, people can walk on as they get ready rather than holding up the page.
+      if (mode === 'menu' && !isReady(look)) break;
+      f = new Fighter(r.name, r.color, p.id, p.id === session.id, look);
       fighters.set(p.id, f);
       stage.scene.add(f.root, f.trail);
     }
