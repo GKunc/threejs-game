@@ -63,8 +63,12 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
-  render(dt: number, t: number) {
-    this.arena.update(t);
+  /** Whether there's a world out there, or only the abbey floor. */
+  roam(on: boolean) { this.arena.roam(on); }
+
+  /** `focus` is what the light should be sharpest around. */
+  render(dt: number, t: number, focus: THREE.Vector3) {
+    this.arena.update(t, this.camera.position, focus);
     if (this.level === 'low') this.renderer.render(this.scene, this.camera);
     else this.composer.render(dt);
     this.adapt();

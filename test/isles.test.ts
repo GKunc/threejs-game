@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as C from '../src/shared/config';
 import { distanceTo, inTheWay } from '../src/shared/land';
 import { Key, LEAP_LOCK, type PlayerState, Trait, newPlayer, stepPlayer } from '../src/shared/player';
-import { BELLS, CAMPS, GONGS, HOSTS, ISLES, Isles, RINGS, TEACHERS, type Bridge } from '../src/solo/isles';
+import { BELLS, CAMPS, GONGS, HOSTS, ISLES, Isles, RINGS, TEACHERS, type Bridge, besideBell } from '../src/solo/isles';
 
 const land = new Isles();
 const LOCKED = LEAP_LOCK | Key.Dash | Key.Push | Key.Pull | Key.Throw;
@@ -54,7 +54,8 @@ describe('the lay of the isles', () => {
       }
     };
     for (const o of [...BELLS, ...TEACHERS, ...HOSTS, ...GONGS]) stuck(o.id, o.x, o.z, land.floor(o.x, o.z), 0.45);
-    for (const b of BELLS) stuck(`waking at ${b.id}`, b.x + Math.sin(b.turn) * 2.4, b.z + Math.cos(b.turn) * 2.4, land.floor(b.x, b.z), 0.45);
+    for (const c of CAMPS) for (const o of land.chimes) expect(Math.hypot(c.x - o.x, c.z - o.z), `${o.id} hangs over the ${c.id} camp`).toBeGreaterThan(c.r + 6);
+    for (const b of BELLS) stuck(`waking at ${b.id}`, besideBell(b).x, besideBell(b).z, land.floor(besideBell(b).x, besideBell(b).z), 0.45);
     for (const a of land.anchors) {
       stuck(a.id, a.to.x, a.to.z, a.to.y, 0.45);
       expect(Math.abs(land.groundAt(a.to.x, a.to.z, a.to.y + 0.5) - a.to.y)).toBeLessThan(0.3);

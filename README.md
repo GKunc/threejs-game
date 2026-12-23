@@ -2,7 +2,7 @@
 
 Laser-sword fights in the browser: a single-player path with skills to earn, and online duels for up to eight. Built with Three.js and hosted on Cloudflare's free plan.
 
-![The Star Monks menu, with bots duelling on a stained-glass floor behind it](docs/screenshot.jpg)
+![The Star Monks menu in front of the abbey: a stained-glass floor under broken arches, with floating isles beyond](docs/screenshot.jpg)
 
 *Star Monks is a working title. The setting, names and art are original.*
 
@@ -51,24 +51,34 @@ To make the allowance go further: empty rooms shut down, idle players are droppe
 | Throw blade | F or middle click |
 | Dash through attacks | Shift |
 | Jump, then leap | Space, then Space again in the air |
+| Glide (single player) | Hold Space in the air, once you've learned it |
 | Special abilities (single player) | R and C, once you've earned them |
+| Map (single player) | Tab or M |
 
 Phones and tablets get on-screen controls.
 
-## The Path
+## The isles
 
-![The Path: a list of trials beside a stained-glass window whose panes are the skills](docs/path.jpg)
+![A stone bridge leading from the abbey to an isle with a windmill, with other isles floating around it](docs/isles.jpg)
 
-**Play solo** opens the Path. Lessons teach the controls, then come the trials of the Blade: three fights and a duel with Master Corvin, who teaches his Whirl to whoever beats him.
+**Play solo** wakes you in the abbey, in the middle of nine floating isles and a few hidden ones. The great window broke, and its glass came down all over them. You start with a sword and a jump, and three ways out. Everything else you learn from the people who stayed behind:
 
-Winning earns experience, with extra for parrying, sending people over the edge and not getting hit. Going back to a trial only counts for what you improve. Every level is worth one point, and each point lights a pane of the window, which makes you better in some way. Points can be taken back and spent again at any time.
+- **Teachers** stand under the tall lights. Each one teaches you a move, and each move gets you somewhere new: a leap crosses the broken spans, a dash goes through veils of light, a push knocks down a loose wall, a pull carries you to the gold rings, a thrown blade rings what's out of reach, and a glide takes you anywhere you can see.
+- **Glass** from the window is hidden on most isles. Every piece gives you more health.
+- **Bells** are where you wake if you fall in a fight. Ring one and you can travel back to it.
+- **The hollow** gather in places where splinters came down. They leave you alone until you come close.
+- **Gongs** start the four trials, the last of them a duel with Master Corvin, who teaches his Whirl to whoever beats him.
+
+![The map drawn in coloured glass, next to a window whose panes are the skills](docs/map.jpg)
+
+**Tab** opens the map. Finding places, learning, and winning fights all earn experience. Every level is worth one point, and each point lights a pane of the window, which makes you better in some way. Points can be taken back and spent again at any time.
 
 Skills only work in single player, so online duels stay even. Progress is saved in the browser: it stays on that device and goes if you clear the site's data.
 
 ## How it's put together
 
 - `src/shared`: the rules of the game. `config.ts` holds every balance number. The browser and the server run this same code.
-- `src/solo`: single player. `trials.ts` lists the fights and opponents, `lessons.ts` the exercises, and `progress.ts` the skills and levels. Each fight is a script that runs a normal room inside the browser.
+- `src/solo`: single player. `isles.ts` lays out the world and everyone in it, `journey.ts` runs it, `teachers.ts` holds the lessons, `trials.ts` the fights at the gongs, and `progress.ts` the skills and levels. It's a script on top of a normal room that runs inside the browser.
 - `src/server`: the Cloudflare Worker. Each room is a Durable Object that has the final say on every hit; a lobby object handles quick play.
 - `src/client`: graphics, sound, controls, and the prediction that makes your own fighter respond instantly.
 

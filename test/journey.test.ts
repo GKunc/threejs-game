@@ -271,6 +271,35 @@ describe('the hollow', () => {
     expect(w.journey.fighting).toBe(false);
   });
 
+  it('the hollow leave you be while somebody is teaching you, unless you walk right up to them', () => {
+    const w = explore(known());
+    const maud = teacher('throw');
+    const camp = at(CAMPS, 'garden');
+    w.put(maud.x, maud.z + 2);
+    w.wait(20);
+    expect(w.journey.status.panel?.title).toBe('Sister Maud');
+    const foe = () => [...w.game.room.world.players.values()].filter((p) => p.id !== w.game.id && Math.hypot(p.x - camp.x, p.z - camp.z) < 14)
+      .sort((a, b) => Math.hypot(a.x - w.me.x, a.z - w.me.z) - Math.hypot(b.x - w.me.x, b.z - w.me.z))[0];
+    w.wait(2);
+    const near = foe();
+    const away = Math.atan2(maud.x - near.x, maud.z - near.z);
+    w.put(near.x + Math.sin(away) * 8, near.z + Math.cos(away) * 8);
+    expect(w.kinds()).not.toContain('roused');
+    w.put(foe().x + Math.sin(away) * 2.5, foe().z + Math.cos(away) * 2.5);
+    w.wait(10);
+    expect(w.kinds()).toContain('roused');
+  });
+
+  it.each([...BELLS, ...GONGS.filter((g) => g.id !== 'corvin')].map((o) => [BELLS.includes(o as never) ? 'bell' : 'gong', o] as const))('the %s answers a swing even when you run right under it', (kind, o) => {
+    for (const from of [0, 1.6, 3.1, 4.7]) {
+      const w = explore(known());
+      w.put(o.x + Math.sin(from) * 3, o.z + Math.cos(from) * 3);
+      for (let t = 0; t < 30; t++) { w.face(o.x, o.z); w.wait(1, { keys: Key.Forward }); }
+      w.press(Key.Attack);
+      expect(w.kinds(), `${o.id} from ${from}`).toContain(kind);
+    }
+  });
+
   it.each(CAMPS.map((c) => c.id))('the camp at the %s can be beaten, pays once and stays quiet', (id) => {
     const camp = at(CAMPS, id);
     let beaten = false;

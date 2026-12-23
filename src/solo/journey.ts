@@ -3,9 +3,9 @@ import * as C from '../shared/config';
 import { type Input, type PlayerState, Trait, isAlive, strikeOf } from '../shared/player';
 import type { Room, Script } from '../shared/room';
 import { type GameEvent, NEUTRAL, type World } from '../shared/world';
-import { BELLS, CAMPS, type CampSpec, GONGS, HOSTS, Hue, type Isle, type Isles, type Person, RINGS, TEACHERS, isleOf } from './isles';
+import { BELLS, CAMPS, type CampSpec, GONGS, HOSTS, Hue, type Isle, type Isles, type Person, RINGS, TEACHERS, besideBell, isleOf } from './isles';
 import {
-  GLASS_HP, LESSONS_ID, type Move, type Progress, WORTH, buildOf, glassOf, hasDone, hasFound, isMove, levelOf, pointsOf, record,
+  GLASS_HP, LESSONS_ID, MOVES, type Move, type Progress, WORTH, buildOf, glassOf, hasDone, hasFound, isMove, knowsMove, levelOf, pointsOf, record,
 } from './progress';
 import type { Status, Tally } from './scenario';
 import { LATER, Local, Tutor } from './teachers';
@@ -19,7 +19,7 @@ export type Note =
   | { kind: 'move'; move: Move; xp: number }
   | { kind: 'taught'; xp: number }
   | { kind: 'camp'; xp: number }
-  | { kind: 'gong'; title: string }
+  | { kind: 'gong'; id: string; title: string }
   | { kind: 'won'; id: string; tally: Tally[]; gained: number; before: number; first: boolean }
   | { kind: 'lost'; why: string; tip: string }
   | { kind: 'wall'; x: number; y: number; z: number }
@@ -27,13 +27,18 @@ export type Note =
   | { kind: 'bridge' }
   | { kind: 'praise'; last: boolean }
   | { kind: 'fling'; x: number; y: number; z: number }
-  | { kind: 'awake' }
+  /** The hollow have seen you. */
+  | { kind: 'roused' }
+  /** You're standing somewhere else now, looking that way. */
+  | { kind: 'woke'; yaw: number }
   | { kind: 'level'; points: number };
 
 /** People come and go as you do, so there are never more than a handful to look after. */
 const NEAR = 62;
 const FAR = 78;
 const SIGHT = 12.5;
+/** The same while somebody is teaching you, so a lesson isn't cut short by strangers. */
+const SIGHT_IN_LESSON = 4;
 const DOWN_TICKS = 75;
 const HOLLOW_NAMES = ['Hollow Monk', 'Hollow Sister', 'Hollow Novice', 'Hollow Brother'];
 const HOLLOW_LOOKS = [4, 3, 0, 2];
@@ -133,6 +138,15 @@ export class Journey implements Script {
     p.hp = Math.min(p.hp, p.maxHp);
   }
 
+  /** The teacher who has a blade out just now, or 0. */
+  get sparring() { return this.tutor?.sparring ?? 0; }
+  /** Which moves work, the one being taught included. */
+  get moves(): Move[] {
+    return (Object.keys(MOVES) as Move[]).filter((m) => knowsMove(this.progress, m) || this.trying() === m);
+  }
+  /** Where the player is, for the map. */
+  get spot() { return this.player; }
+
   get fighting() { return !!this.bout || this.camps.some((c) => c.awake); }
 
   step(events: GameEvent[]) {
@@ -201,7 +215,9 @@ export class Journey implements Script {
       const dx = x - p.x;
       const dz = z - p.z;
       const off = Math.abs(turnTo(Math.atan2(-dx, -dz), p.yaw));
-      const near = cutting && Math.hypot(dx, dz) < swing!.range + size && Math.abs(p.y + 1.2 - y) < 1.9 && off < swing!.arc + 0.35;
+      const away = Math.hypot(dx, dz);
+      // Right up against it, which way you face says nothing.
+      const near = cutting && away < swing!.range + size && Math.abs(p.y + 1.2 - y) < 1.9 && (away < 1.4 || off < swing!.arc + 0.35);
       if (!flying && !near) return false;
       this.struck.add(key);
       return true;
@@ -436,9 +452,10 @@ export class Journey implements Script {
       }
       const away = Math.hypot(p.x - c.spec.x, p.z - c.spec.z);
       if (!c.awake) {
+        const sight = this.tutor ? SIGHT_IN_LESSON : SIGHT;
         for (const id of c.foes.keys()) {
           const f = this.world.players.get(id)!;
-          if (isAlive(p) && p.shield === 0 && Math.hypot(f.x - p.x, f.z - p.z) < SIGHT && Math.abs(f.y - p.y) < 4) {
+          if (isAlive(p) && p.shield === 0 && Math.hypot(f.x - p.x, f.z - p.z) < sight && Math.abs(f.y - p.y) < 4) {
             this.rouse(c);
             break;
           }
@@ -458,7 +475,7 @@ export class Journey implements Script {
     if (c.awake) return;
     c.awake = true;
     for (const b of c.foes.values()) b.awake = true;
-    this.notes.push({ kind: 'awake' });
+    this.notes.push({ kind: 'roused' });
   }
 
   private settle(c: Camp) {
@@ -491,7 +508,7 @@ export class Journey implements Script {
     this.bout.begin(this.room, this.me);
     const p = this.player;
     p.hp = p.maxHp;
-    this.notes.push({ kind: 'gong', title: trial.title });
+    this.notes.push({ kind: 'gong', id, title: trial.title });
   }
 
   private runBout(p: PlayerState, events: GameEvent[]) {
@@ -535,15 +552,14 @@ export class Journey implements Script {
 
   private wakeAt(id: string) {
     const b = BELLS.find((x) => x.id === id) ?? BELLS[0];
-    const x = b.x + Math.sin(b.turn) * 2.4;
-    const z = b.z + Math.cos(b.turn) * 2.4;
+    const { x, z } = besideBell(b);
     this.world.enter(this.me, x, z, this.land.floor(x, z));
     const p = this.player;
     p.yaw = b.turn + Math.PI;
+    this.notes.push({ kind: 'woke', yaw: p.yaw });
     this.where = b.isle;
     this.refit();
     p.hp = p.maxHp;
-    this.notes.push({ kind: 'awake' });
   }
 
   /** With nobody to fight, you run. */

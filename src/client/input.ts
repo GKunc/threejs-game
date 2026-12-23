@@ -28,6 +28,8 @@ export class Controls {
   sensitivity = Number(store.get('speed')) || 1;
   /** Fires when the mouse is captured or let go. */
   onCapture: (captured: boolean) => void = () => {};
+  /** Tab or M while playing. True if there was a map to open. */
+  onMap: () => boolean = () => false;
   readonly thumbs = new Map<number, HTMLButtonElement>();
   private held = 0;
   /** Taps shorter than one tick would otherwise be missed. */
@@ -38,6 +40,10 @@ export class Controls {
   constructor(private readonly canvas: HTMLCanvasElement, touch: HTMLElement, private readonly stickEl: HTMLElement) {
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.freeLook) this.letGo();
+      if ((e.code === 'Tab' || e.code === 'KeyM') && this.captured && this.onMap()) {
+        e.preventDefault();
+        return;
+      }
       if (e.code === 'Tab' && this.captured) {
         e.preventDefault();
         this.scoreboard = true;

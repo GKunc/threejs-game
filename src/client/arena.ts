@@ -1,19 +1,11 @@
 import * as THREE from 'three';
 import { ARENA_RADIUS as R, PILLARS, PILLAR_COUNT, PLINTHS } from '../shared/config';
+import { seeded } from '../solo/isles';
 import { PALETTE } from './palette';
 
 const STONE = 0x8d8aa3;
 const DARK_STONE = 0x4f4e6b;
 const ROSE_RADIUS = R * 0.46;
-
-/** Small repeatable random source, so the abbey looks the same for everyone. */
-function seeded(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return s / 2147483647;
-  };
-}
 
 export function buildArena(scene: THREE.Scene) {
   const stone = new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.95, flatShading: true });
@@ -41,31 +33,52 @@ export function buildArena(scene: THREE.Scene) {
     scene.add(base, lip);
   }
 
-  addSky(scene);
+  const sky = addSky(scene);
   const clouds = addClouds(scene);
-  addDistantAbbeys(scene);
+  const distant = addDistantAbbeys(scene);
 
-  scene.fog = new THREE.Fog(0xb08aa6, 60, 330);
+  const fog = new THREE.Fog(0xb08aa6, 60, 330);
+  scene.fog = fog;
   scene.add(new THREE.HemisphereLight(0x8095f0, 0xb87468, 1.25));
   const sun = new THREE.DirectionalLight(0xffb48a, 2.2);
-  sun.position.set(-26, 17, -20);
+  sun.position.copy(SUN);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const cam = sun.shadow.camera;
-  cam.left = cam.bottom = -R - 3;
-  cam.right = cam.top = R + 3;
-  cam.near = 5;
-  cam.far = 70;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
-  scene.add(sun);
+  scene.add(sun, sun.target);
   // Light welling up through the glass, so fighters over the window are lit from below.
   const well = new THREE.PointLight(0x9db0ff, 14, 11, 1.6);
   well.position.y = 0.7;
   scene.add(well);
 
-  return { sun, update: (t: number) => { clouds.uniforms.time.value = t; } };
+  let wide = false;
+  /** Out on the isles the shadows, the sky and the sea of cloud travel with you, and the horizon is farther off. */
+  const roam = (on: boolean) => {
+    wide = on;
+    const half = on ? 26 : R + 3;
+    Object.assign(cam, { left: -half, bottom: -half, right: half, top: half, near: 5, far: on ? 120 : 70 });
+    cam.updateProjectionMatrix();
+    fog.near = on ? 70 : 60;
+    fog.far = on ? 420 : 330;
+    distant.scale.setScalar(on ? 2.5 : 1);
+  };
+  roam(false);
+
+  const update = (t: number, eye: THREE.Vector3, focus: THREE.Vector3) => {
+    clouds.material.uniforms.time.value = t;
+    clouds.sea.position.set(eye.x, clouds.sea.position.y, eye.z);
+    sky.position.set(eye.x, 0, eye.z);
+    // Moving the light in whole texels keeps the edges of shadows from crawling as you walk.
+    const texel = ((cam.right - cam.left) / sun.shadow.mapSize.x) * 8;
+    const snap = (n: number) => (wide ? Math.round(n / texel) * texel : 0);
+    sun.target.position.set(snap(focus.x), snap(focus.y), snap(focus.z));
+    sun.position.copy(SUN).multiplyScalar(wide ? 1.6 : 1).add(sun.target.position);
+  };
+  return { sun, update, roam };
 }
+const SUN = new THREE.Vector3(-26, 17, -20);
 
 /** Paints the flagstones and the rose window. One canvas is the colour, the other is what glows. */
 function floorMaterial() {
@@ -276,6 +289,8 @@ const SKY_GLSL = /* glsl */ `
   }`;
 
 function addSky(scene: THREE.Scene) {
+  const all = new THREE.Group();
+  scene.add(all);
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(420, 32, 20),
     new THREE.ShaderMaterial({
@@ -293,7 +308,7 @@ function addSky(scene: THREE.Scene) {
         }`,
     }),
   );
-  scene.add(sky);
+  all.add(sky);
 
   const rnd = seeded(99);
   const pts: number[] = [];
@@ -308,7 +323,7 @@ function addSky(scene: THREE.Scene) {
     new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)),
     new THREE.PointsMaterial({ color: 0xfff2dc, size: 1.7, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8 }),
   );
-  scene.add(stars);
+  all.add(stars);
 
   // A ringed planet hanging over the far side.
   const planet = new THREE.Group();
@@ -344,7 +359,8 @@ function addSky(scene: THREE.Scene) {
   planet.add(body, ring);
   planet.rotation.z = 0.35;
   planet.position.set(150, 120, -290);
-  scene.add(planet);
+  all.add(planet);
+  return all;
 }
 
 function addClouds(scene: THREE.Scene) {
@@ -364,7 +380,7 @@ function addClouds(scene: THREE.Scene) {
         vec3 shade = ink(0.26, 0.27, 0.52);
         vec3 bright = ink(0.93, 0.68, 0.64);
         vec3 c = mix(shade, bright, smoothstep(-0.10, 0.16, n - lit) * 0.6 + smoothstep(0.35, 0.8, n) * 0.4);
-        float far = smoothstep(70.0, 330.0, length(w.xz));
+        float far = smoothstep(70.0, 330.0, length(w.xz - cameraPosition.xz));
         gl_FragColor = vec4(mix(c, skyColor(0.0), far), 1.0);
         ${FINISH_GLSL}
       }`,
@@ -373,11 +389,13 @@ function addClouds(scene: THREE.Scene) {
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = -17;
   scene.add(sea);
-  return material;
+  return { sea, material };
 }
 
 /** Silhouettes of other abbeys poking out of the cloud, for a sense of scale. */
 function addDistantAbbeys(scene: THREE.Scene) {
+  const all = new THREE.Group();
+  scene.add(all);
   const rnd = seeded(23);
   const m = new THREE.MeshStandardMaterial({ color: 0x5b5683, roughness: 1, flatShading: true });
   const lit = new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false });
@@ -407,6 +425,7 @@ function addDistantAbbeys(scene: THREE.Scene) {
       back.rotation.y = Math.PI;
       g.add(tower, spire, window_, back);
     }
-    scene.add(g);
+    all.add(g);
   }
+  return all;
 }

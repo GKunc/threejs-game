@@ -101,6 +101,9 @@ export class Tutor {
   private get player() { return this.room.world.players.get(this.me)!; }
   private get teacher() { return this.room.world.players.get(this.body.id)!; }
 
+  /** The teacher, while they have their blade out. */
+  get sparring() { return this.steps[this.at]?.spar ? this.body.id : 0; }
+
   /** Whether the pupil has gone too far to still be listening. */
   get abandoned() {
     const p = this.player;

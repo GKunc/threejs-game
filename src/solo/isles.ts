@@ -86,6 +86,11 @@ export const BELLS: Bell[] = [
   { id: 'ember', isle: 'ember', x: -78, z: -82, turn: 0.3 },
 ];
 
+/** Where you stand after waking at a bell: in front and to one side, so it isn't between you and the view. */
+export const besideBell = ({ x, z, turn }: Bell) => ({
+  x: x + Math.sin(turn) * 2 + Math.cos(turn) * 3, z: z + Math.cos(turn) * 2 - Math.sin(turn) * 3,
+});
+
 /** Level circles of ground where fights and exercises happen. */
 export const RINGS = {
   courtyard: { x: -88, z: 0, r: 11 },
@@ -305,7 +310,7 @@ export class Isles implements Land {
       this.pads.push({ x, z, r, y: wild(i, x, z) });
     };
     for (const r of Object.values(RINGS)) pad(r.x, r.z, r.r);
-    for (const b of BELLS) if (b.id !== 'abbey') pad(b.x, b.z, 2);
+    for (const b of BELLS) if (b.id !== 'abbey') pad(b.x, b.z, 2.5);
     pad(115, -12, 5);
     pad(24, 86, 3);
   }
@@ -526,7 +531,7 @@ export class Isles implements Land {
       return y + h;
     };
     // Maud's three hang where nobody can reach them.
-    [[-83, 97.5, 6.4], [-74, 102.5, 7.2], [-65, 97, 6.6]].forEach(([x, z, h], n) => {
+    [[-83, 97.5, 6.4], [-78, 104, 7.2], [-66, 86, 6.6]].forEach(([x, z, h], n) => {
       const top = flower(x, z, h, [Hue.amethyst, Hue.ruby, Hue.sapphire][n]);
       this.chimes.push({ id: `garden-${n + 1}`, set: 'garden', x, y: top - 1.5, z: z - 0.9 });
     });

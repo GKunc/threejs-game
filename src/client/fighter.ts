@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FLASH, THROW, WHIRL } from '../shared/config';
-import { Action, type PlayerState, strikeOf, swingOf } from '../shared/player';
+import { Action, type PlayerState, isGliding, strikeOf, swingOf } from '../shared/player';
 import { Bone, GRIP, JOINTS, LENGTHS, LID_OPEN, LID_SHUT, LOOKS, type Person, makePerson } from './human';
 import { PALETTE } from './palette';
 import { bendLimb, frame } from './rig';
@@ -24,6 +24,9 @@ const RUN = pose([0.34, 1.02, -0.16], [0.25, 0.45, -0.86], [-0.24, 1.1, -0.26], 
 const GUARD = pose([0.16, 1.16, -0.43], [-0.62, 0.76, -0.2], [-0.1, 1.1, -0.4], -0.02, 0.05, 1);
 const STUN = pose([0.52, 1.2, 0.08], [0.8, 0.4, 0.4], [-0.52, 1.26, 0.06], -0.38);
 const EMPTY = pose([0.36, 1.28, -0.44], [0, 0.3, -1], [-0.32, 1.02, -0.12], 0.05, 0.1);
+// Arms out, face down, the robe filled with wind.
+const GLIDE_POSE = pose([0.66, 1.52, -0.02], [0.72, 0.06, -0.55], [-0.66, 1.52, -0.02], 0.5, 0);
+const CALM = pose([0.1, 1.0, -0.27], [-0.9, 0.3, -0.3], [-0.12, 0.99, -0.29], 0, 0);
 const SWING_POSES: Pose[][] = [
   [
     pose([0.42, 1.48, 0.0], [0.5, 0.6, 0.62], [-0.28, 1.22, -0.26], 0, -0.6),
@@ -117,6 +120,8 @@ export class Fighter {
   readonly tip = V(0, 0, 0);
   readonly base = V(0, 0, 0);
   state!: PlayerState;
+  /** Someone with nobody to fight keeps their blade put away. */
+  armed = true;
 
   private readonly person: Person;
   private readonly sword: THREE.Group;
@@ -138,14 +143,24 @@ export class Fighter {
   private lastYaw = 0;
   private shuffle = 0;
   private readonly drift = V(0, 0, 0);
+  private gliding = 0;
+  private readonly cloth: THREE.Mesh;
   private nextBlink = 1;
 
-  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length]) {
+  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length], private readonly calm = false) {
     const glow = PALETTE[color].glow;
     this.person = makePerson(look, robe, PALETTE[color].glass);
     this.sword = makeSword(glow);
     this.person.group.add(this.sword);
     this.root.add(this.person.group);
+    // The spread robe: on each side, from the fist to the hip and back to the hem.
+    this.cloth = new THREE.Mesh(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(CLOTH.length * 6), 3)),
+      new THREE.MeshStandardMaterial({ color: robe, roughness: 0.95, side: THREE.DoubleSide, flatShading: true }),
+    );
+    this.cloth.castShadow = true;
+    this.cloth.frustumCulled = false;
+    this.root.add(this.cloth);
 
     this.light = new THREE.PointLight(glow, 4, 6, 1.7);
     this.root.add(this.light);
@@ -198,8 +213,7 @@ export class Fighter {
     this.root.updateMatrixWorld();
     this.animate(p, dt, t);
 
-    this.sword.visible = p.blade === 1;
-    this.light.visible = p.blade === 1;
+    this.sword.visible = this.light.visible = p.blade === 1 && this.armed;
     this.shield.visible = p.shield > 0;
     this.shield.scale.setScalar(1 + Math.sin(t * 9) * 0.03);
 
@@ -229,6 +243,7 @@ export class Fighter {
     // ---- Smoothed state
     this.running += (clamp(speed / 5.5, 0, 1) - this.running) * ease(12);
     this.airborne += ((p.grounded ? 0 : 1) - this.airborne) * ease(p.grounded ? 22 : 12);
+    this.gliding += ((isGliding(p) ? 1 : 0) - this.gliding) * ease(9);
     const run = this.running * (1 - this.airborne);
     const turned = Math.abs(Math.atan2(Math.sin(p.yaw - this.lastYaw), Math.cos(p.yaw - this.lastYaw))) / Math.max(dt, 0.001);
     this.lastYaw = p.yaw;
@@ -269,7 +284,7 @@ export class Fighter {
 
     const lean = clamp(forward / 7, -1.2, 1.2);
     const tilt = clamp(side / 7, -1.2, 1.2);
-    const body = q1.setFromEuler(euler.set(-lean * (0.12 + dash * 0.24), 0, -tilt * (0.08 + dash * 0.24)));
+    const body = q1.setFromEuler(euler.set(-lean * (0.12 + dash * 0.24 + this.gliding * 0.5), 0, -tilt * (0.08 + dash * 0.24 + this.gliding * 0.2)));
     const hips = v1.set(tilt * -0.02, JOINTS[Bone.Hips][1] - this.crouch + bounce + breathe * 0.004, lean * 0.03);
     const hipsQ = q2.copy(body).multiply(yawQ(this.hipYaw + Math.sin(wave) * 0.12 * run));
     const chestQ = q3.copy(body).multiply(yawQ(n.twist - Math.sin(wave) * 0.1 * run)).multiply(pitchQ(-n.lean + breathe * 0.012));
@@ -303,11 +318,12 @@ export class Fighter {
     const gesture = p.action === Action.Push || p.action === Action.Pull;
     this.arm(-1, offRest.lerp(onHilt, n.both), n.both > 0.5 ? dir : null, chest, chestQ, gesture ? 'palm' : null);
     const calling = p.action === Action.Throw || p.action === Action.Stun;
-    show(hands.right, p.blade === 1 ? 'fist' : calling ? 'open' : 'loose');
+    show(hands.right, p.blade === 1 && this.armed ? 'fist' : calling ? 'open' : 'loose');
     show(hands.left, gesture || p.action === Action.Stun ? 'open' : n.both > 0.5 ? 'fist' : 'loose');
 
     // ---- Legs
     for (const s of [1, -1] as const) this.leg(s, hips, hipsQ, { side, forward, speed, run, length });
+    this.spread(t);
 
     // ---- Face
     this.nextBlink -= dt;
@@ -315,6 +331,36 @@ export class Fighter {
     const lid = p.action === Action.Stun ? -0.1 : this.nextBlink < 0 ? LID_SHUT : LID_OPEN;
     for (const l of lids) l.rotation.x += (lid - l.rotation.x) * ease(45);
     for (const e of eyes) e.rotation.set(clamp(p.pitch, -0.3, 0.3) * 0.4, clamp(-n.twist * 0.2, -0.25, 0.25), 0);
+  }
+
+  /** Stretches the cloth between hands, sides and hem, as far as the arms have opened. */
+  private spread(t: number) {
+    this.cloth.visible = this.gliding > 0.04;
+    if (!this.cloth.visible) return;
+    const { bones } = this.person;
+    const pos = this.cloth.geometry.attributes.position as THREE.BufferAttribute;
+    let n = 0;
+    for (const s of [1, -1] as const) {
+      const fist = bones[s > 0 ? Bone.HandR : Bone.HandL].position;
+      const elbow = bones[(s > 0 ? Bone.UpperR : Bone.UpperL) + 1].position;
+      const shoulder = bones[s > 0 ? Bone.UpperR : Bone.UpperL].position;
+      const hip = bones[Bone.Hips].position;
+      const foot = bones[s > 0 ? Bone.FootR : Bone.FootL].position;
+      const flap = Math.sin(t * 13 + s) * 0.035;
+      const at: Record<string, THREE.Vector3> = {
+        fist, elbow, shoulder,
+        side: c1.set(hip.x + s * 0.12, hip.y + 0.1, hip.z + 0.05),
+        tail: c2.copy(foot).lerp(hip, 0.25).add(c4.set(s * 0.14, 0.05 + flap, 0.05)),
+      };
+      // The free edge bellies up between the hand and the hem.
+      at.edge = c3.copy(fist).lerp(at.tail, 0.52).lerp(at.side, 0.24).add(c4.set(0, 0.1 + flap, 0));
+      for (const name of CLOTH) {
+        const v = at[name];
+        const k = this.gliding;
+        pos.setXYZ(n++, lerp(at.side.x, v.x, k), lerp(at.side.y, v.y, k), lerp(at.side.z, v.z, k));
+      }
+    }
+    pos.needsUpdate = true;
   }
 
   /** Reaches for a point and bends the elbow to suit. Returns where the fist actually ended up. */
@@ -387,8 +433,9 @@ export class Fighter {
     let toes = roll * step;
     // Off the ground: one knee up, the other leg trailing.
     if (this.airborne > 0.01) {
-      ankle.lerp(a4.set(s * 0.1, s > 0 ? 0.42 : 0.24, s > 0 ? -0.12 : 0.26), this.airborne * 0.9);
-      toes = lerp(toes, s > 0 ? -0.35 : -0.8, this.airborne);
+      a4.set(s * 0.1, s > 0 ? 0.42 : 0.24, s > 0 ? -0.12 : 0.26).lerp(a6.set(s * 0.11, 0.42, 0.62 + s * 0.05), this.gliding);
+      ankle.lerp(a4, this.airborne * 0.9);
+      toes = lerp(toes, s > 0 && this.gliding < 0.5 ? -0.35 : -0.9, this.airborne);
     }
     const heading = this.hipYaw + (s > 0 ? -0.05 : 0.32 * (1 - m.run));
     const pole = a5.set(-Math.sin(heading) + s * 0.12, 0.1, -Math.cos(heading));
@@ -419,6 +466,8 @@ export class Fighter {
     if (p.action === Action.Throw) return { target: p.actionT < THROW.fire ? SWING_POSES[0][0] : EMPTY, snap: p.actionT >= THROW.fire };
     if (p.action === Action.Stun) return { target: STUN, snap: false };
     if (p.guardT > 0) return { target: GUARD, snap: true };
+    if (isGliding(p)) return { target: GLIDE_POSE, snap: false };
+    if (!this.armed) return { target: CALM, snap: false };
     if (!p.blade) return { target: EMPTY, snap: false };
     return { target: mix(REST, RUN, clamp(this.running * 1.3 - 0.2, 0, 1)), snap: false };
   }
@@ -456,6 +505,10 @@ export class Fighter {
     g.strokeText(this.name, 256, 62, 500);
     g.fillStyle = '#f5ead4';
     g.fillText(this.name, 256, 62, 500);
+    if (this.calm) {
+      (this.tag!.material as THREE.SpriteMaterial).map!.needsUpdate = true;
+      return;
+    }
     g.fillStyle = '#161a33';
     g.fillRect(146, 84, 220, 20);
     g.fillStyle = PALETTE[this.color].glass;
@@ -468,6 +521,8 @@ export class Fighter {
     this.trail.removeFromParent();
     this.trail.geometry.dispose();
     this.light.dispose();
+    this.cloth.geometry.dispose();
+    (this.cloth.material as THREE.Material).dispose();
     this.person.dispose();
     this.tag?.material.map?.dispose();
     this.tag?.material.dispose();
@@ -476,6 +531,9 @@ export class Fighter {
 
 // Scratch values, reused every frame so eight fighters don't keep the garbage collector busy.
 const [v1, v2, v3, v4, v5, v6, v7, v8, v9, v10] = Array.from({ length: 10 }, () => V(0, 0, 0));
+/** The cloth on one side, as triangles between named points. */
+const CLOTH = ['shoulder', 'elbow', 'side', 'elbow', 'fist', 'edge', 'elbow', 'edge', 'side', 'side', 'edge', 'tail'];
+const [c1, c2, c3, c4] = Array.from({ length: 4 }, () => V(0, 0, 0));
 const [a1, a2, a3, a4, a5, a6, a7, a8, a9] = Array.from({ length: 9 }, () => V(0, 0, 0));
 const [q1, q2, q3, q4, q5, q6, handQ, footQ, yawed, pitched] = Array.from({ length: 10 }, () => new THREE.Quaternion());
 const euler = new THREE.Euler();

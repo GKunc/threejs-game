@@ -7,6 +7,7 @@ export class Sound {
   private out?: GainNode;
   private noise?: AudioBuffer;
   private hum?: { gain: GainNode; osc: OscillatorNode };
+  private wind?: { gain: GainNode; band: BiquadFilterNode };
 
   /** Browsers only allow sound after a click or key press, so call this from one. */
   unlock() {
@@ -20,6 +21,7 @@ export class Sound {
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       this.startHum();
+      this.startWind();
     }
     void this.ctx.resume();
     this.setEnabled(this.enabled);
@@ -36,6 +38,13 @@ export class Sound {
     if (!this.hum || !this.ctx) return;
     this.hum.gain.gain.setTargetAtTime(volume * (0.035 + energy * 0.09), this.ctx.currentTime, 0.05);
     this.hum.osc.detune.setTargetAtTime(energy * 500, this.ctx.currentTime, 0.04);
+  }
+
+  /** Air going past: a breath of it out on the isles, a rush of it when you fly. */
+  setWind(volume: number, speed: number) {
+    if (!this.wind || !this.ctx) return;
+    this.wind.gain.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.35);
+    this.wind.band.frequency.setTargetAtTime(240 + speed * 700, this.ctx.currentTime, 0.3);
   }
 
   swing(volume: number, heavy: boolean) {
@@ -73,6 +82,22 @@ export class Sound {
       this.tone(volume * 0.06, 'sine', f * 2.76, f * 2.75, grand ? 0.8 : 0.3, 0, i * 0.09);
     });
   }
+  /** Somewhere new: a slow open chord. */
+  discover() {
+    [196, 294, 392, 587, 880].forEach((f, i) => {
+      this.tone(0.16, 'triangle', f, f * 0.999, 2.8 - i * 0.2, 1800, i * 0.17);
+      this.tone(0.07, 'sine', f * 2, f * 1.998, 1.8, 0, i * 0.17);
+    });
+  }
+  gong(volume: number) {
+    for (const [f, g] of [[82, 0.45], [123, 0.25], [207, 0.16], [331, 0.1], [524, 0.05]]) this.tone(volume * g, 'sine', f * 1.04, f, 3.4);
+    this.whoosh(volume * 0.35, 900, 200, 1.1);
+  }
+  crumble(volume: number) {
+    this.tone(volume * 0.8, 'sine', 110, 28, 0.8);
+    for (let i = 0; i < 7; i++) this.tone(volume * 0.22, 'square', 90 + Math.random() * 140, 40, 0.12 + Math.random() * 0.2, 500, i * 0.06 + Math.random() * 0.04);
+    this.whoosh(volume * 0.7, 1200, 160, 0.9);
+  }
   /** A fight lost. */
   toll(volume: number) {
     for (const [f, g] of [[98, 0.4], [147, 0.16], [233, 0.1]]) this.tone(volume * g, 'sine', f, f * 0.985, 2.2);
@@ -85,6 +110,22 @@ export class Sound {
   }
   bell(volume: number) {
     for (const [r, g] of [[1, 0.35], [2.01, 0.2], [2.74, 0.14], [4.1, 0.07]]) this.tone(volume * g, 'sine', 196 * r, 195 * r, 2.6);
+  }
+
+  private startWind() {
+    const ctx = this.ctx!;
+    const source = ctx.createBufferSource();
+    source.buffer = this.noise!;
+    source.loop = true;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 0.55;
+    band.frequency.value = 260;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(band).connect(gain).connect(this.out!);
+    source.start();
+    this.wind = { gain, band };
   }
 
   private startHum() {

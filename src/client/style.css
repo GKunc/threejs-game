@@ -85,41 +85,58 @@ fieldset { border: 0; padding: 0; }
 #notice { min-height: 1.35em; color: var(--dawn); font-weight: 600; }
 #notice:empty { min-height: 0; }
 
-/* The Path: what to do on the left, the window you are lighting on the right. */
+/* The map on the left, the window you are lighting on the right. */
 #path {
   position: fixed;
   inset: 0;
   display: none;
-  grid-template-columns: minmax(400px, 560px) minmax(220px, 330px) minmax(200px, 270px);
-  gap: clamp(24px, 4vw, 64px);
+  grid-template-columns: minmax(400px, 620px) minmax(220px, 310px) minmax(200px, 260px);
+  gap: clamp(24px, 3.4vw, 56px);
   align-items: center;
   justify-content: center;
-  padding: 24px var(--edge);
+  padding: 18px var(--edge);
   overflow-y: auto;
-  background: rgb(20 26 58 / 0.86);
+  background: rgb(20 26 58 / 0.93);
 }
 [data-screen='path'] #path { display: grid; }
 [data-screen='path'] #menu { display: none; }
 #school { display: contents; }
-#path-title { font-size: clamp(56px, 6.4vw, 84px); margin-left: -0.04em; }
-#path-main { display: grid; gap: 14px; }
+#path-title { font-size: clamp(52px, 5vw, 72px); margin-left: -0.04em; }
+#path-main { display: grid; gap: 10px; }
 #path header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 #path-points { padding: 0; color: var(--dawn); font-weight: 600; background: none; border: 0; text-align: left; }
 #path-saving { font-size: 17px; color: var(--dawn); }
 h3 { font: 600 24px/1.1 var(--text); }
-#trials { padding: 0; list-style: none; }
-#trials li { display: grid; grid-template-columns: 26px 1fr auto; gap: 14px; align-items: center; padding: 9px 0 10px; border-top: 1px solid rgb(245 234 212 / 0.18); }
-#trials li:last-child { border-bottom: 1px solid rgb(245 234 212 / 0.18); }
-#trials li > svg { width: 26px; height: 40px; }
-#trials li > svg path { fill: #2a2e4d; stroke: rgb(245 234 212 / 0.4); stroke-width: 2.5; }
-#trials li.done > svg path { fill: #e2354f; stroke: var(--vellum); }
-#trials li.shut h3, #trials li.shut p { opacity: 0.55; }
-#trials p { font-size: 18px; line-height: 1.25; text-wrap: pretty; }
-#trials .side { display: grid; justify-items: end; gap: 3px; min-width: 92px; }
-#trials small { font-size: 16px; opacity: 0.8; text-align: right; }
-#trials button, #path-back { padding: 4px 14px 6px; font-weight: 600; font-size: 19px; background: none; border: 2px solid rgb(245 234 212 / 0.4); }
-#trials button:hover, #path-back:hover { border-color: var(--vellum); }
-#trials button.primary { background: var(--vellum); border-color: var(--vellum); color: var(--lead); }
+#path-back { flex: none; padding: 4px 14px 6px; font-weight: 600; font-size: 19px; background: none; border: 2px solid rgb(245 234 212 / 0.4); }
+#path-back:hover { border-color: var(--vellum); }
+
+/* The isles as stained glass: coloured where you have been, a dark outline where you have not. */
+#map { display: block; width: 100%; height: calc(100dvh - 324px); min-height: 270px; }
+#map .isle { cursor: pointer; outline: none; }
+#map .isle polygon { fill: color-mix(in srgb, var(--c) 78%, #1b2046); stroke: var(--lead); stroke-width: 2.4; stroke-linejoin: round; filter: brightness(var(--l, 1)); }
+#map .isle .rim { fill: none; stroke-width: 4; filter: none; }
+#map .isle.dim .rim { fill: #222852; stroke: rgb(245 234 212 / 0.22); stroke-width: 1.4; }
+#map .isle:hover .rim { stroke: rgb(245 234 212 / 0.7); }
+#map .isle.chosen .rim, #map .isle:focus-visible .rim { stroke: var(--vellum); stroke-width: 3; }
+#map .spans line { stroke: #8c7f8c; stroke-width: 2.6; }
+#map .spans circle { fill: #8c7f8c; }
+#map .marks, #map .names, #map .you { pointer-events: none; }
+#map .marks path, #map .marks circle { stroke: var(--lead); stroke-width: 1.2; stroke-linejoin: round; fill: #6c7199; }
+#map .marks .lit path, #map .marks .lit circle { fill: #ffcf6e; }
+#map .marks .camp path { fill: #dfe8ff; }
+#map .marks .light circle { stroke: none; opacity: 0.34; }
+#map .marks .light path { stroke: var(--vellum); stroke-width: 1; }
+#map .names text { font: 600 11.5px/1 var(--text); text-anchor: middle; fill: var(--vellum); paint-order: stroke; stroke: rgb(20 26 58 / 0.95); stroke-width: 3.4; stroke-linejoin: round; }
+#map .you path { fill: #fff; stroke: var(--lead); stroke-width: 1.6; stroke-linejoin: round; }
+#isle { display: grid; gap: 5px 24px; grid-template-columns: 1fr auto; align-content: start; align-items: center; min-height: 160px; }
+#isle > * { grid-column: 1 / -1; }
+#isle > h3 { grid-area: 1 / 1; }
+#isle .actions { grid-area: 1 / 2; }
+#isle-about { text-wrap: pretty; }
+#isle-facts { columns: 2; column-gap: 24px; padding: 0; list-style: none; font-size: 18px; font-weight: 600; line-height: 1.3; }
+#isle-facts li { break-inside: avoid; }
+#isle-bell { font-size: 18px; opacity: 0.85; }
+#isle-bell:empty, #isle-facts:empty { display: none; }
 
 #window { display: block; width: 100%; max-height: calc(100dvh - 48px); overflow: visible; }
 #window .pane { cursor: pointer; outline: none; }
@@ -167,7 +184,7 @@ h3 { font: 600 24px/1.1 var(--text); }
   background: var(--vellum); transform: rotate(45deg); box-shadow: 0 0 0 1.5px rgb(22 26 51 / 0.75);
 }
 
-#vitals { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; width: 330px; margin-left: -165px; }
+#vitals { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; width: min(330px + var(--more, 0) * 24px, max(200px, 100vw - 440px)); transform: translateX(-50%); }
 #health { display: block; width: 100%; filter: drop-shadow(0 2px 6px rgb(10 12 30 / 0.6)); }
 #health.low path { animation: pulse 0.7s infinite alternate; }
 @keyframes pulse { to { opacity: 0.45; } }
@@ -190,23 +207,31 @@ kbd {
   position: absolute; top: max(16px, env(safe-area-inset-top)); left: 50%; width: min(600px, calc(100vw - 32px)); transform: translateX(-50%);
   padding: 12px 24px 14px; background: rgb(20 26 58 / 0.78); text-shadow: none;
 }
-#lesson-title { display: flex; align-items: baseline; justify-content: space-between; font-size: 34px; }
-#lesson-title small { font: 400 17px var(--text); opacity: 0.8; }
+#lesson-title { font-size: 34px; }
 #lesson-goal { margin-top: 5px; text-wrap: pretty; }
 #lesson-goal kbd { margin: 0 2px; }
 #lesson-count { display: block; height: 32px; margin-top: 8px; }
 #lesson-count path { stroke: rgb(245 234 212 / 0.55); stroke-width: 2; }
 /* A panel says it all while it's open. */
 #hud:has(~ #pause:not([hidden])) #lesson { display: none; }
-.touch body:has(#pause:not([hidden]), #result:not([hidden])) #touch { visibility: hidden; }
+.touch body:has(#pause:not([hidden])) #touch { visibility: hidden; }
 #lesson-hint { color: var(--dawn); font-weight: 600; margin-top: 4px; }
 #lesson-hint:empty { display: none; }
 #banner { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font: 600 clamp(40px, 6vw, 72px)/1 var(--display); opacity: 0; transition: opacity 0.25s; }
 #banner.on { opacity: 1; }
+#banner small { display: block; max-width: 32em; margin: 12px auto 0; padding: 0 20px; font: 600 22px/1.3 var(--text); text-wrap: balance; }
+#banner small:empty { display: none; }
+#banner small kbd { margin: 0 2px; }
+#hint { position: absolute; left: 22px; bottom: 18px; font-weight: 600; font-size: 18px; }
+#hint.rich { color: var(--dawn); }
+#hud:not(.solo) #hint, #hud.solo #ping { display: none; }
+/* Dark for a moment when you wake up somewhere else. */
+#eyes { position: fixed; inset: 0; pointer-events: none; background: var(--night); opacity: 0; transition: opacity 0.9s ease-in; }
+#eyes.shut { opacity: 1; transition: none; }
 #ping { position: absolute; left: 22px; bottom: 18px; font-size: 16px; opacity: 0.75; }
 
 /* Panels over the game */
-#board, #pause, #result {
+#board, #pause {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto;
   padding: 26px 32px 30px;
@@ -215,13 +240,7 @@ kbd {
   outline: 1px solid rgb(245 234 212 / 0.35);
   outline-offset: -8px;
 }
-#pause, #result { display: grid; gap: 16px; z-index: 3; }
-#result:focus { outline: 1px solid rgb(245 234 212 / 0.35); outline-offset: -8px; }
-#tally { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; font-size: 21px; }
-#tally:empty { display: none; }
-#tally dd { font-weight: 600; font-variant-numeric: tabular-nums; }
-#result-level { font-weight: 600; }
-#result-level:empty { display: none; }
+#pause { display: grid; gap: 16px; z-index: 3; }
 #board { z-index: 2; pointer-events: none; }
 #board table { width: 100%; margin-top: 12px; border-collapse: collapse; }
 #board th { text-align: right; font-weight: 400; font-size: 18px; opacity: 0.75; }
@@ -239,7 +258,9 @@ kbd {
 /* Touch controls */
 .touch [data-screen='game'] #touch { visibility: visible; }
 .touch #crosshair { opacity: 0.8; }
-.touch #powers, .touch #ping, .touch .slider { display: none; }
+/* The right side belongs to the thumb. */
+.touch .solo #feed { left: max(14px, env(safe-area-inset-left)); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 58px); text-align: left; }
+.touch #powers, .touch #ping, .touch #hint, .touch .slider { display: none; }
 #stick { position: absolute; width: 120px; height: 120px; margin: -60px; border: 2px solid rgb(245 234 212 / 0.45); border-radius: 50%; opacity: 0; }
 #stick.on { opacity: 1; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgb(245 234 212 / 0.55); }
@@ -250,9 +271,13 @@ kbd {
 #touch button.on { background: var(--vellum); color: var(--lead); }
 #touch button.spent { opacity: 0.4; }
 #touch #menu-button { left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); padding: 5px 14px 7px; border-radius: 0; touch-action: manipulation; }
+#touch #map-button { left: calc(max(12px, env(safe-area-inset-left)) + 74px); top: max(12px, env(safe-area-inset-top)); padding: 5px 14px 7px; border-radius: 0; touch-action: manipulation; }
+body:not(:has(#hud.solo)) #map-button { display: none; }
 
 @media (max-width: 980px) {
   #path { grid-template-columns: minmax(0, 560px); align-items: start; align-content: start; }
+  #map { height: auto; max-height: 70dvh; }
+  #isle-facts { columns: 1; }
   #school { display: grid; gap: 16px; margin-top: 12px; }
   #window { width: min(320px, 74vw); max-height: none; margin: 0 auto; }
   /* Stays in view under the window, so tapping a pane always shows what it does. */
@@ -263,13 +288,14 @@ kbd {
   .touch #lesson { padding: 8px 14px 10px; }
   #menu { justify-content: flex-end; padding-bottom: 28px; background: linear-gradient(0deg, rgb(20 26 58 / 0.94) 45%, rgb(20 26 58 / 0.3) 75%, transparent); }
   .pitch { font-size: 19px; }
-  .touch #vitals { width: 240px; margin-left: -120px; bottom: auto; top: 86px; }
+  .touch #vitals { width: calc(240px + var(--more, 0) * 8px); bottom: auto; top: 86px; }
   #feed { top: 150px; right: 14px; font-size: 16px; }
-  #board, #pause, #result { padding: 20px 20px 24px; }
+  #board, #pause { padding: 20px 20px 24px; }
+  #banner small { font-size: 18px; }
 }
 @media (max-width: 760px) and (min-height: 521px) {
   /* Alone, your health shares the top row with the menu button, and the goal goes underneath. */
-  .touch .solo #vitals { left: auto; right: 14px; top: max(12px, env(safe-area-inset-top)); margin: 0; }
+  .touch .solo #vitals { left: auto; right: 14px; top: max(16px, env(safe-area-inset-top)); width: calc(100vw - 200px); transform: none; }
   .touch .solo #clock, .touch #lesson, .touch #boss { top: calc(max(12px, env(safe-area-inset-top)) + 62px); }
   #boss { width: calc(100vw - 28px); }
 }
@@ -287,8 +313,8 @@ kbd {
   .actions, #notice { grid-column: 1 / -1; }
   #colors svg { width: 30px; height: 48px; }
   .actions button { font-size: 18px; padding: 6px 14px 8px; }
-  #pause, #result { gap: 10px; }
-  .touch #lesson { left: 116px; right: 176px; width: auto; transform: none; padding: 6px 16px 8px; }
+  #pause { gap: 10px; }
+  .touch #lesson { left: calc(max(12px, env(safe-area-inset-left)) + 176px); right: 112px; width: auto; transform: none; padding: 6px 16px 8px; }
   #boss { width: 48vw; }
   #boss-name { font-size: 24px; }
   #school { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; align-items: center; }
@@ -298,7 +324,7 @@ kbd {
   #lesson-title { font-size: 24px; }
   #lesson-count { height: 22px; margin-top: 4px; }
   #controls { font-size: 16px; gap: 3px 12px; grid-template-columns: auto 1fr auto 1fr; }
-  .touch #vitals { width: 240px; margin-left: -120px; bottom: 10px; top: auto; }
+  .touch #vitals { width: calc(240px + var(--more, 0) * 8px); bottom: 10px; top: auto; }
   #time { font-size: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ARENA, type Land } from '../shared/land';
 import { PALETTE } from './palette';
 
 const SPARKS = 360;
@@ -21,6 +22,8 @@ export class Effects {
 
   private readonly waves: Array<{ mesh: THREE.Mesh; v: THREE.Vector3; age: number; life: number; grow: number; strength: number }> = [];
   private readonly flash = new THREE.PointLight(0xffffff, 0, 9, 1.6);
+  /** What broken glass falls onto. */
+  land: Land = ARENA;
 
   constructor(private readonly scene: THREE.Scene) {
     const g = new THREE.BufferGeometry();
@@ -59,8 +62,8 @@ export class Effects {
     this.flash.intensity = Math.max(this.flash.intensity, count * 0.9);
   }
 
-  shatter(at: { x: number; y: number; z: number }, color: number) {
-    const main = new THREE.Color(PALETTE[color].glass);
+  shatter(at: { x: number; y: number; z: number }, color: number | THREE.Color) {
+    const main = typeof color === 'number' ? new THREE.Color(PALETTE[color].glass) : color;
     for (let i = 0; i < 64; i++) {
       const n = this.nextShard;
       this.nextShard = (n + 1) % SHARDS;
@@ -68,14 +71,14 @@ export class Effects {
       const y = Math.random();
       const a = Math.random() * Math.PI * 2;
       const r = 0.34 * (1 - y * 0.5);
-      s.p.set(at.x + Math.cos(a) * r, Math.max(at.y, 0) + 0.1 + y * 1.7, at.z + Math.sin(a) * r);
+      s.p.set(at.x + Math.cos(a) * r, at.y + 0.1 + y * 1.7, at.z + Math.sin(a) * r);
       const out = 1.5 + Math.random() * 4;
       s.v.set(Math.cos(a) * out, 1.5 + Math.random() * 5, Math.sin(a) * out);
       s.axis.randomDirection();
       s.spin = 4 + Math.random() * 14;
       s.size = 0.1 + Math.random() * 0.24;
       s.life = s.max = 1.4 + Math.random() * 1.1;
-      const tint = i % 5 === 0 ? new THREE.Color(PALETTE[(color + 3) % PALETTE.length].glass) : main.clone();
+      const tint = i % 5 === 0 && typeof color === 'number' ? new THREE.Color(PALETTE[(color + 3) % PALETTE.length].glass) : main.clone();
       this.glass.setColorAt(n, tint.multiplyScalar(0.7 + Math.random() * 0.8));
     }
     this.glass.instanceColor!.needsUpdate = true;
@@ -154,9 +157,11 @@ export class Effects {
       s.life -= dt;
       if (s.life > 0) {
         s.v.y -= 15 * dt;
+        const from = s.p.y;
         s.p.addScaledVector(s.v, dt);
-        if (s.p.y < 0.04 && s.p.y > -1 && Math.hypot(s.p.x, s.p.z) < 15) {
-          s.p.y = 0.04;
+        const floor = s.v.y < 0 ? this.land.groundAt(s.p.x, s.p.z, from) + 0.04 : -Infinity;
+        if (s.p.y < floor) {
+          s.p.y = floor;
           s.v.set(s.v.x * 0.5, Math.abs(s.v.y) * 0.3, s.v.z * 0.5);
           s.spin *= 0.6;
         }

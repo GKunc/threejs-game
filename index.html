@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#1b2550">
-  <meta name="description" content="Laser-sword duels in your browser: train and grow alone, or fight up to seven others online.">
+  <meta name="description" content="Explore a broken abbey among the clouds, laser sword in hand: find the masters who stayed, learn what they know, and mend the great window.">
   <title>Star Monks</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
 </head>
@@ -13,7 +13,7 @@
 
   <main id="menu">
     <h1>Star Monks</h1>
-    <p class="pitch">Laser-sword duels on a glass floor above the clouds. Train alone and earn new skills, or fight up to seven others online.</p>
+    <p class="pitch">The great window broke, and its glass came down all over the isles. Cross the sky, find the masters who stayed, and learn what they know.</p>
     <form id="play">
       <label for="name">Your name</label>
       <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Novice">
@@ -33,9 +33,16 @@
 
   <section id="path" aria-labelledby="path-title">
     <div id="path-main">
-      <header><h2 id="path-title">The Path</h2><button type="button" id="path-back">Back to menu</button></header>
+      <header><h2 id="path-title">The Isles</h2><button type="button" id="path-back">Back to the isles</button></header>
       <p id="path-standing"><span id="path-level"></span> <button type="button" id="path-points"></button></p>
-      <ol id="trials"></ol>
+      <svg id="map" role="group" aria-label="Map of the isles"></svg>
+      <div id="isle" aria-live="polite">
+        <h3 id="isle-name"></h3>
+        <p id="isle-about"></p>
+        <ul id="isle-facts"></ul>
+        <p id="isle-bell"></p>
+        <div class="actions"><button type="button" id="travel">Travel to the bell</button></div>
+      </div>
       <p id="path-saving" hidden>This browser won't let the game save anything, so your progress lasts until you close the page.</p>
     </div>
     <div id="school">
@@ -69,12 +76,14 @@
     </div>
     <ul id="powers"></ul>
     <p id="banner"></p>
+    <p id="hint"></p>
     <p id="ping"></p>
   </div>
 
   <div id="touch" aria-hidden="true">
     <div id="stick"><i></i></div>
     <button id="menu-button" type="button">Menu</button>
+    <button id="map-button" type="button">Map</button>
   </div>
 
   <section id="board" hidden>
@@ -83,17 +92,7 @@
     <p id="board-note"></p>
   </section>
 
-  <section id="result" tabindex="-1" hidden>
-    <h2 id="result-title"></h2>
-    <p id="result-text"></p>
-    <dl id="tally"></dl>
-    <p id="result-level"></p>
-    <div class="actions">
-      <button type="button" id="result-next" class="primary"></button>
-      <button type="button" id="result-again">Try again</button>
-      <button type="button" id="result-path">The Path</button>
-    </div>
-  </section>
+  <div id="eyes" aria-hidden="true"></div>
 
   <section id="pause" hidden>
     <h2 id="pause-title">Ready?</h2>
@@ -102,7 +101,6 @@
     <div class="actions">
       <button type="button" id="resume" class="primary">Fight</button>
       <button type="button" id="invite">Copy invite link</button>
-      <button type="button" id="skip">Skip this exercise</button>
       <button type="button" id="sound">Turn sound off</button>
       <button type="button" id="leave">Leave match</button>
     </div>

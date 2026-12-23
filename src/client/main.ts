@@ -1,22 +1,23 @@
 import * as THREE from 'three';
 import './style.css';
 import * as C from '../shared/config';
-import { Action, type PlayerState, strikeOf } from '../shared/player';
+import { Action, type PlayerState, isGliding, strikeOf } from '../shared/player';
 import { ROOM_CODE, newRoomCode } from '../shared/protocol';
 import type { GameEvent } from '../shared/world';
-import { LESSONS_ID, Lessons } from '../solo/lessons';
-import { WHIRL_FROM, buildOf, hasDone, levelOf, pointsOf, record, specialsOf } from '../solo/progress';
-import type { Scenario } from '../solo/scenario';
-import { BLADE_TRIALS, TrialRun } from '../solo/trials';
+import { ARENA } from '../shared/land';
+import { Isles } from '../solo/isles';
+import { Journey, type Note } from '../solo/journey';
+import { GLASS, MOVES, WHIRL_FROM, buildOf, levelOf, pointsOf, specialsOf } from '../solo/progress';
 import { Sound } from './audio';
 import { Effects } from './effects';
 import { Fighter, makeSword, pickLook } from './fighter';
 import { Guides } from './guides';
 import { isReady, prepareLooks } from './human';
-import { $, Hud } from './hud';
+import { $, HOW, Hud } from './hud';
 import { Controls, isTouch } from './input';
+import { IslesView } from './isles';
 import { PALETTE, lancet } from './palette';
-import { PathScreen, levelText, loadProgress, nextStage, pointsText, saveProgress } from './path';
+import { PathScreen, loadProgress, saveProgress } from './path';
 import { detail } from './sdf';
 import { Session } from './session';
 import { Stage } from './stage';
@@ -81,12 +82,12 @@ const player = () => {
 $('start').addEventListener('click', (e) => {
   e.preventDefault();
   if (inviteCode) void playOnline(inviteCode, false);
-  else openPath();
+  else startSolo();
 });
 $('quick').addEventListener('click', () => {
   if (inviteCode) {
     setInvite('');
-    openPath();
+    startSolo();
   } else {
     void playOnline(undefined, false);
   }
@@ -132,90 +133,169 @@ async function playOnline(code: string | undefined, host: boolean) {
   }
 }
 
-// ---------- Single player ----------
+// ---------- The open world ----------
 
 const progress = loadProgress();
-let scenario: Scenario | undefined;
-let stageId = '';
-const path = new PathScreen(progress, {
-  start: startSolo,
+let world: { land: Isles; view: IslesView } | undefined;
+let journey: Journey | undefined;
+const nobodyRang = new Set<string>();
+
+/** Builds the isles the first time they're needed. */
+function raise() {
+  if (!world) {
+    const land = new Isles();
+    world = { land, view: new IslesView(land) };
+    stage.scene.add(world.view.root);
+    showIsles();
+  }
+  return world;
+}
+/** The isles are there behind the menu and when you're alone. A match has the abbey floor to itself. */
+function showIsles() {
+  const on = !!world && (mode === 'menu' || mode === 'solo');
+  if (world) world.view.root.visible = on;
+  stage.roam(on);
+}
+
+const path = new PathScreen(progress, () => raise().land, {
+  travel: (bell) => { closeMap(); journey?.travel(bell); },
+  changed: () => { journey?.refit(); learnedMoves(); },
   lit: () => { sound.unlock(); sound.chime(0.9, true); },
 });
 
-function openPath(toWindow = false) {
-  player();
-  if (mode !== 'menu') toMenu();
-  document.body.dataset.screen = 'path';
-  path.show(toWindow);
-}
-$('path-back').addEventListener('click', () => { document.body.dataset.screen = 'menu'; });
-
-function startSolo(id: string) {
+function startSolo() {
   sound.unlock();
+  const { land } = raise();
   begin('solo');
-  stageId = id;
-  const trial = BLADE_TRIALS.find((t) => t.id === id);
-  scenario = trial ? new TrialRun(trial) : new Lessons();
-  local = new LocalRoom(session, player(), { script: scenario, build: buildOf(progress) });
-  hud.setSpecials(specialsOf(progress));
-  if (trial) hud.banner(trial.title, 1600);
+  journey = new Journey(land, progress);
+  local = new LocalRoom(session, player(), { script: journey, build: buildOf(progress), land });
+  effects.land = land;
+  learnedMoves();
+  openEyes();
   controls.capture();
 }
 
-/** Counts up what was earned and offers the way on. */
-function showResult({ status }: Scenario) {
-  const won = status.outcome === 'won';
-  const levelBefore = levelOf(progress);
-  const knewWhirl = hasDone(progress, WHIRL_FROM);
-  const earned = status.tally.reduce((sum, t) => sum + t.xp, 0);
-  const before = progress.best[stageId] ?? 0;
-  const gained = won ? record(progress, stageId, earned) : 0;
-  if (won) saveProgress(progress);
-  const grew = levelOf(progress) > levelBefore;
-  const points = pointsOf(progress);
-  const trial = BLADE_TRIALS.find((t) => t.id === stageId);
-  const taught = !knewWhirl && hasDone(progress, WHIRL_FROM);
+let shownMoves = '';
+function learnedMoves() {
+  if (!journey) return;
+  const slots = specialsOf(progress);
+  const now = `${journey.moves},${slots}`;
+  if (now === shownMoves) return;
+  shownMoves = now;
+  hud.setMoves(journey.moves, slots);
+}
 
-  $('result-title').textContent = !won ? status.why : trial ? 'Trial won' : 'Lessons finished';
-  $('result-text').textContent = taught
-    ? `Master Corvin bows and teaches you his Whirl. In your next fight, ${isTouch ? 'tap its button above Jump' : 'press R'} to use it.`
-    : won ? '' : trial?.tip ?? '';
-  $('result-text').hidden = !$('result-text').textContent;
+/** From dark to light, for waking up somewhere. */
+function openEyes() {
+  const el = $('eyes');
+  el.classList.add('shut');
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('shut')));
+}
 
-  const rows = won ? status.tally.map((t) => [t.label, `${t.xp} XP`]) : [];
-  if (before > 0 && won) rows.push(gained > 0 ? ['Better than before by', `${gained} XP`] : ['Your best is still', `${before} XP`]);
-  $('tally').replaceChildren(...rows.flatMap(([label, value]) => {
-    const dt = document.createElement('dt');
-    const dd = document.createElement('dd');
-    dt.textContent = label;
-    dd.textContent = value;
-    return [dt, dd];
-  }));
-  $('result-level').textContent = won ? `${levelText(progress)}.${points > 0 ? ` ${pointsText(points)}` : ''}` : '';
-
-  const next = nextStage(progress);
-  const act = $<HTMLButtonElement>('result-next');
-  // A point to spend comes first, or people walk past the thing they were fighting for.
-  const [label, go]: [string, () => void] = !won ? ['Try again', () => startSolo(stageId)]
-    : points > 0 ? [points > 1 ? 'Spend them on the Path' : 'Spend it on the Path', () => openPath(true)]
-    : next ? [`On to ${next.title}`, () => startSolo(next.id)]
-    : ['Back to the Path', () => openPath()];
-  act.textContent = label;
-  act.onclick = go;
-  $('result-again').hidden = !won || !trial;
-  $('result-path').hidden = won && (points > 0 || !next);
-
-  $('result').hidden = false;
-  $('result').focus();
+function openMap() {
+  if (!journey || mode !== 'solo') return false;
+  const { x, z, yaw } = journey.spot;
+  document.body.dataset.screen = 'path';
+  $('pause').hidden = true;
+  path.show({ x, z, yaw, isle: journey.where }, journey.fighting);
   controls.letGo();
-  if (won) { sound.bell(0.6); sound.chime(0.8, grew || taught); } else sound.toll(0.9);
+  return true;
 }
-$('result-again').addEventListener('click', () => startSolo(stageId));
-$('result-path').addEventListener('click', () => openPath());
-$('skip').addEventListener('click', () => {
-  if (scenario instanceof Lessons) scenario.skip();
+function closeMap() {
+  document.body.dataset.screen = 'game';
   controls.capture();
+}
+controls.onMap = openMap;
+$('map-button').addEventListener('click', openMap);
+$('path-back').addEventListener('click', closeMap);
+addEventListener('keydown', (e) => {
+  // The press that opened it comes through here too.
+  if (document.body.dataset.screen !== 'path' || e.defaultPrevented) return;
+  // Tab closes what Tab opened, unless somebody is using it to get about the page.
+  const tab = e.code === 'Tab' && (document.activeElement === document.body || !document.activeElement);
+  if (e.code !== 'Escape' && e.code !== 'KeyM' && !tab) return;
+  e.preventDefault();
+  closeMap();
 });
+
+const xpText = (xp: number) => (xp > 0 ? `+${xp} XP` : '');
+/** What each thing that happens on the isles looks and sounds like. */
+function tell(n: Note) {
+  const { view } = world!;
+  const at = 'x' in n ? new THREE.Vector3(n.x, n.y, n.z) : undefined;
+  if (n.kind === 'isle') {
+    hud.tell(n.isle.name, n.isle.about);
+    hud.note(`${n.isle.secret ? 'A hidden place' : 'A new isle'}: ${xpText(n.xp)}`);
+    sound.discover();
+  } else if (n.kind === 'glass') {
+    effects.shatter({ x: at!.x, y: at!.y - 0.9, z: at!.z }, new THREE.Color(0xdfe8ff));
+    effects.spark(at!, 0xffe2b0, 40, 6);
+    sound.chime(0.9, true);
+    hud.tell('Glass from the great window', `Your health grows. You have ${n.count} of ${GLASS.length}.`);
+  } else if (n.kind === 'bell') {
+    view.ring(n.id);
+    sound.bell(1);
+    if (n.first) hud.tell('The bell knows you now', 'You will wake up here, and you can travel back from the map.');
+    else hud.note('You will wake up here');
+  } else if (n.kind === 'move') {
+    hud.tell(`You learned to ${MOVES[n.move].name.toLowerCase()}`, HOW[n.move]);
+    hud.note(xpText(n.xp));
+    sound.chime(0.9, true);
+  } else if (n.kind === 'taught') {
+    hud.tell('Go wherever you like', 'The bridges lead east, west and south.');
+    hud.note(xpText(n.xp));
+    sound.chime(0.9, true);
+  } else if (n.kind === 'camp') {
+    hud.tell('Quiet again', n.xp ? xpText(n.xp) : '');
+    sound.chime(0.8, true);
+  } else if (n.kind === 'gong') {
+    view.strike(n.id);
+    sound.gong(1);
+    hud.banner(n.title, 1700);
+  } else if (n.kind === 'won') {
+    sound.bell(0.6);
+    sound.chime(0.8, n.gained > 0);
+    if (n.id === WHIRL_FROM && n.first) hud.tell('The Whirl is yours', `Master Corvin bows. ${isTouch ? 'Tap its button above Jump' : 'Press R'} to cut everyone around you.`);
+    else hud.tell('Trial won', n.first ? '' : n.gained > 0 ? `Better than before by ${n.gained} XP` : `Your best is still ${n.before} XP`);
+    for (const t of [...n.tally].reverse()) hud.note(`${t.label}: ${t.xp} XP`);
+  } else if (n.kind === 'lost') {
+    sound.toll(0.9);
+    hud.tell(n.why, n.tip, 3600);
+  } else if (n.kind === 'wall') {
+    sound.crumble(1);
+    shake = Math.max(shake, 0.35);
+    for (let i = 0; i < 3; i++) effects.shatter({ x: at!.x + (i - 1) * 1.6, y: at!.y, z: at!.z }, new THREE.Color(0xa09080));
+  } else if (n.kind === 'chime') {
+    view.ring(n.id);
+    effects.spark(at!, 0xffd9a0, 26, 5);
+    sound.chime(0.8);
+    if (n.left > 0) hud.note(n.left === 1 ? 'One more chime to ring' : `${n.left} more chimes to ring`);
+  } else if (n.kind === 'bridge') {
+    sound.chime(1, true);
+    hud.tell('A bridge of light', 'It leads north, to the Ember Court.');
+  } else if (n.kind === 'praise') sound.chime(0.7, n.last);
+  else if (n.kind === 'fling') {
+    const me = session.me;
+    if (me) effects.pull(chest(me), at!);
+    sound.whirl(0.5);
+  } else if (n.kind === 'roused') {
+    sound.toll(0.35);
+  } else if (n.kind === 'woke') {
+    controls.yaw = n.yaw;
+    controls.pitch = -0.12;
+    openEyes();
+  } else if (n.kind === 'level') {
+    hud.tell(`Level ${levelOf(progress)}`, n.points > 0 ? (isTouch ? 'You have a point to spend. Tap Map.' : 'You have a point to spend. Press Tab.') : '');
+  }
+}
+
+function soloFrame(j: Journey) {
+  const notes = j.takeNotes();
+  notes.forEach(tell);
+  if (notes.length) saveProgress(progress);
+  learnedMoves();
+  hud.solo(j.status, pointsOf(progress));
+}
 
 // ---------- Switching between menu and match ----------
 
@@ -223,15 +303,18 @@ function begin(next: Mode, s = new Session()) {
   session.close();
   session = s;
   local = undefined;
-  scenario = undefined;
+  journey = undefined;
+  shownMoves = '';
+  effects.land = ARENA;
   mode = next;
+  showIsles();
   for (const f of fighters.values()) f.dispose();
   for (const b of thrown.values()) b.removeFromParent();
   fighters.clear();
   thrown.clear();
   seen.clear();
   hud.reset();
-  hud.setSpecials([]);
+  hud.setMoves(undefined, []);
   session.onEvents = onEvents;
   session.onRoster = () => {
     for (const [id, f] of fighters) {
@@ -244,7 +327,6 @@ function begin(next: Mode, s = new Session()) {
   facing = false;
   $('notice').textContent = '';
   $('pause').hidden = true;
-  $('result').hidden = true;
   $('board').hidden = true;
   document.body.dataset.screen = next === 'menu' ? 'menu' : 'game';
   $('hud').classList.toggle('solo', next === 'solo');
@@ -259,21 +341,21 @@ function toMenu(why = '') {
 }
 
 function openPanel(text: string) {
-  $('pause-title').textContent = mode === 'online' ? `Room ${session.roomCode}` : scenario ? scenario.status.title : 'Practice';
+  $('pause-title').textContent = mode === 'online' ? `Room ${session.roomCode}` : mode === 'solo' ? 'A moment of quiet' : 'Practice';
   $('pause-text').textContent = text;
   $('invite').hidden = mode !== 'online';
-  $('skip').hidden = stageId !== LESSONS_ID || !scenario;
-  $('leave').textContent = scenario ? 'Leave for the Path' : 'Leave match';
+  $('resume').textContent = mode === 'solo' ? 'Carry on' : 'Fight';
+  $('leave').textContent = mode === 'solo' ? 'Leave for the menu' : 'Leave match';
   $('pause').hidden = false;
 }
 
 controls.onCapture = (captured) => {
-  if (mode === 'menu' || !$('result').hidden) return;
+  if (mode === 'menu' || document.body.dataset.screen === 'path') return;
   if (captured) $('pause').hidden = true;
-  else if ($('pause').hidden) openPanel(mode === 'online' ? 'The match carries on while you are here.' : `Take your time. ${isTouch ? 'Tap' : 'Click'} Fight to carry on.`);
+  else if ($('pause').hidden) openPanel(mode === 'online' ? 'The match carries on while you are here.' : mode === 'solo' ? 'Everything you have found is kept.' : `Take your time. ${isTouch ? 'Tap' : 'Click'} Fight to carry on.`);
 };
 $('resume').addEventListener('click', () => { sound.unlock(); controls.capture(); });
-$('leave').addEventListener('click', () => (scenario ? openPath() : toMenu()));
+$('leave').addEventListener('click', () => toMenu());
 $('menu-button').addEventListener('click', () => controls.letGo());
 $('invite').addEventListener('click', async () => {
   const link = `${location.origin}/?room=${session.roomCode}`;
@@ -389,19 +471,16 @@ function follow(me: PlayerState, dt: number) {
   const { yaw, pitch } = controls;
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
-  const y = Math.max(me.y, me.action === Action.Dead ? -4 : -8) + 1.62;
+  const y = Math.max(me.y, session.land === ARENA && me.action === Action.Dead ? -4 : -8) + 1.62;
   head.set(me.x + cos * 0.6, y, me.z - sin * 0.6);
   const back = want.set(sin * Math.cos(pitch), -Math.sin(pitch), cos * Math.cos(pitch));
 
   // Slide in when a pillar or the floor would come between the camera and you.
   let room = 4.3;
   for (let d = 0.6; d <= 4.3; d += 0.2) {
-    const x = head.x + back.x * d;
-    const cy = head.y + back.y * d;
-    const z = head.z + back.z * d;
-    const blocked = C.OBSTACLES.some((o) => cy < o.top + 0.2 && Math.hypot(x - o.x, z - o.z) < o.r + 0.25)
-      || (cy < 0.25 && Math.hypot(x, z) < C.ARENA_RADIUS);
-    if (blocked) { room = Math.max(0.6, d - 0.2); break; }
+    if (!session.land.blocked(head.x + back.x * d, head.y + back.y * d, head.z + back.z * d, 0.25)) continue;
+    room = Math.max(0.6, d - 0.2);
+    break;
   }
   zoom = room < zoom ? room : zoom + (room - zoom) * (1 - Math.exp(-5 * dt));
   const cam = stage.camera;
@@ -433,7 +512,7 @@ function frame(now: number) {
 
   if (mode !== 'menu') session.update(dt, controls.read(), now);
   // A match against the computer waits while the panel is open; an online one can't.
-  if (local && (mode === 'menu' || $('pause').hidden)) local.update(dt);
+  if (local && (mode === 'menu' || ($('pause').hidden && document.body.dataset.screen === 'game'))) local.update(dt);
 
   const view = session.view(now);
   for (const p of view.players) {
@@ -446,10 +525,11 @@ function frame(now: number) {
       const look = r.look ?? pickLook(r.name, p.id, taken);
       // Behind the menu, people can walk on as they get ready rather than holding up the page.
       if (mode === 'menu' && !isReady(look)) break;
-      f = new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe);
+      f = new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm);
       fighters.set(p.id, f);
       stage.scene.add(f.root, f.trail);
     }
+    f.armed = !r?.calm || journey?.sparring === p.id;
     f.update(p, dt, t);
     if (stage.level === 'low') f.light.visible = false;
     actionSounds(p);
@@ -473,42 +553,42 @@ function frame(now: number) {
     thrown.delete(owner);
   }
 
+  let focus = middle;
   const mine = fighters.get(session.id);
   if (mode !== 'menu' && mine?.state) {
     const me = view.players.find((p) => p.id === session.id) ?? mine.state;
     follow(me, dt);
+    focus = focusAt.set(me.x, me.y, me.z);
     const moved = lastTip.distanceTo(mine.tip) / Math.max(dt, 0.001);
     lastTip.copy(mine.tip);
     bladeEnergy += (Math.min(1, moved / 28) - bladeEnergy) * 0.25;
     sound.setHum(me.blade && me.action !== Action.Dead ? 1 : 0, bladeEnergy);
-    hud.update(session, mode === 'online', scenario?.status);
-    if (scenario) soloFrame(scenario);
+    const flying = isGliding(me) ? 1 : 0;
+    if (mode === 'solo') sound.setWind(0.02 + flying * 0.1, flying * Math.min(1, Math.abs(me.vy) / 5) + Math.sin(t * 0.3) * 0.1);
+    hud.update(session, mode === 'online', journey?.status);
+    if (journey) soloFrame(journey);
     else {
       hud.leader(session, view.players);
       hud.board(session, view.players, $('pause').hidden && (controls.scoreboard || session.phase === 'results'));
     }
   } else {
     sound.setHum(0, 0);
+    sound.setWind(0, 0);
     drift(t);
   }
 
-  guides.update(scenario?.status, view.players, stage.camera, t);
+  guides.update(journey?.status, view.players, stage.camera, t);
+  if (world?.view.root.visible) world.view.update(t, dt, stage.camera, { progress, rung: journey?.rung ?? nobodyRang }, stage.level === 'low');
   effects.update(dt);
-  stage.render(dt, t);
+  stage.render(dt, t, focus);
 }
-
-let heard = { done: 0, goal: '' };
-function soloFrame(s: Scenario) {
-  const { status } = s;
-  hud.goal(status);
-  // Getting an exercise right should be heard, since eyes are on the fight.
-  if (status.part && status.goal === heard.goal && status.done > heard.done) sound.chime(0.7, status.done >= status.total);
-  heard = { done: status.done, goal: status.goal };
-  if (status.over && $('result').hidden) showResult(s);
-}
+const middle = new THREE.Vector3();
+const focusAt = new THREE.Vector3();
 
 begin('menu');
 requestAnimationFrame(frame);
+// Behind the menu, once the page itself is up.
+setTimeout(raise, 600);
 
 // Lets the browser tests look inside without adding anything to the page.
-if (location.hostname === 'localhost') Object.assign(window, { game: { get session() { return session; }, get scenario() { return scenario; }, progress, controls, stage, fighters } });
+if (location.hostname === 'localhost') Object.assign(window, { game: { get session() { return session; }, get journey() { return journey; }, get world() { return world; }, progress, controls, stage, fighters } });
