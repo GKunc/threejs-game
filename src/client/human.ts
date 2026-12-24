@@ -44,6 +44,8 @@ export const LOOKS: Look[] = [
   { woman: true, skin: 0xe3b28c, hair: 0x231a1c, eyes: 0x3d2a1e, style: 'bob', beard: 0, jaw: 0.93, nose: 0.85, size: 0.94 },
   { woman: false, skin: 0xecc0a0, hair: 0xb9b4ac, eyes: 0x5c7f96, style: 'crop', beard: 2, jaw: 1.02, nose: 1.2, size: 0.98 },
   { woman: true, skin: 0xc68a62, hair: 0x4a2b1a, eyes: 0x5a4326, style: 'braid', beard: 0, jaw: 0.9, nose: 0.95, size: 0.96 },
+  // Nobody else has this one: it's the last monk's.
+  { woman: true, skin: 0xe6cdbd, hair: 0xd3ccd2, eyes: 0x8d82c4, style: 'braid', beard: 0, jaw: 0.88, nose: 1.06, size: 0.99 },
 ];
 
 const cache = new Map<string, unknown>();

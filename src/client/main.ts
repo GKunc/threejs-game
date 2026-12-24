@@ -468,6 +468,14 @@ function onEvents(events: GameEvent[]) {
       sound.hit(loudness(p));
       if (e[1] === session.id) shake = Math.max(shake, 0.3);
       else if (e[2] === session.id) shake = Math.max(shake, 0.1);
+    } else if (e[0] === 'glance') {
+      // Straight into its face, which is what it has a face for.
+      const by = fighters.get(e[2]);
+      const at = chest(p);
+      if (by?.state) at.lerp(chest(by.state), 0.62);
+      effects.spark(at, 0xffe2b0, 20, 7);
+      sound.clash(loudness(p) * 0.8, true);
+      if (e[2] === session.id) shake = Math.max(shake, 0.14);
     } else if (e[0] === 'block' || e[0] === 'parry') {
       const by = fighters.get(e[2]);
       const at = chest(p);
@@ -559,7 +567,7 @@ function follow(me: PlayerState, dt: number) {
   cam.rotation.set(pitch, yaw, 0, 'YXZ');
 }
 
-const heightOf = (f: Fighter | Creature) => (f instanceof Creature ? 2.6 : 1.72 * (session.roster.get(f.state.id)?.size ?? 1));
+const heightOf = (f: Fighter | Creature) => (f instanceof Creature ? f.height : (f.down ? 1.2 : 1.72) * (session.roster.get(f.state.id)?.size ?? 1));
 
 // ---------- Every frame ----------
 
@@ -585,12 +593,15 @@ function frame(now: number) {
       // Only earlier arrivals count as taken, so everyone in the room sees the same faces.
       const taken = new Set([...fighters].filter(([id]) => id < p.id).map(([, other]) => other.look));
       const look = r.look ?? pickLook(r.name, p.id, taken);
-      f = r.kind ? new Creature(r.name, r.color, r.kind as BeastKind, r.size ?? 1) : new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm, r.size);
+      f = r.kind ? new Creature(r.name, r.color, r.kind as BeastKind, r.size ?? 1) : new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm, r.size, r.glass);
       fighters.set(p.id, f);
       stage.scene.add(f.root, f.trail);
     }
+    if (saga && p.id !== session.id) {
+      f.down = saga.kneeler === p.id;
+      f.mood = saga.moodOf(p.id);
+    }
     if (f instanceof Creature) {
-      f.down = saga?.kneeler === p.id;
       f.update(p, dt, t);
       beasts.set(p.id, { action: p.action, struck: vale!.beastSounds(p, beasts.get(p.id), f, loudness(p)) });
     } else if (saga && p.id === session.id) {

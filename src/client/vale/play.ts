@@ -195,6 +195,19 @@ export class ValePlay {
     this.listenTo(me, dt, t);
   }
 
+  private beat = { step: 0, wait: 0 };
+  /** Keeps time under a fight with one of the great ones. */
+  private drums(dt: number) {
+    const saga = this.saga!;
+    const boss = saga.status.boss;
+    if (!boss?.turns || saga.kneeler) return;
+    const phase = boss.turns.filter((k) => boss.hp <= boss.maxHp * k).length;
+    if ((this.beat.wait -= dt) > 0) return;
+    this.beat.wait += 0.27 - phase * 0.025;
+    if (this.beat.wait < 0) this.beat.wait = 0.2;
+    this.a.sound.drum(this.beat.step++, phase);
+  }
+
   /** What the place sounds like. */
   private listenTo(me: PlayerState, dt: number, t: number) {
     const saga = this.saga!;
@@ -203,6 +216,7 @@ export class ValePlay {
     sound.setRain(rain * 0.1);
     const speed = Math.hypot(me.vx, me.vz);
     const riding = saga.riding;
+    this.drums(dt);
     sound.setWind(0.022 + rain * 0.02 + (riding ? speed * 0.0026 : 0) + air.listen.value * 0.02, (riding ? speed / 26 : 0) + Math.sin(t * 0.3) * 0.1 - air.listen.value * 0.25);
     if (riding && me.grounded && speed > 1.5) {
       this.hoof += dt * (isGalloping(me) ? 8.4 : 4.6) * Math.min(1, speed / 9);
@@ -408,6 +422,46 @@ export class ValePlay {
       effects.shatter({ x: at!.x, y: at!.y - 0.9, z: at!.z }, 0);
       effects.spark(at!, 0x9db8ff, 40, 6);
       sound.chime(0.9, true);
+    } else if (n.kind === 'boss') {
+      hud.bossSays(n.title);
+      this.beat = { step: 0, wait: 0.9 };
+      if (n.who === 'heron') sound.croak(1);
+      else if (n.who === 'saint') sound.waking(1);
+      else if (n.who === 'averil') sound.stone(1, 4);
+      else sound.growl(1, 0.4);
+      if (n.who === 'boar' || n.who === 'lantern') this.a.shake(0.35);
+    } else if (n.kind === 'phase') {
+      hud.bossSays(n.says);
+      const hue = this.saga!.status.boss?.hue ?? 1;
+      const big = n.who === 'saint' ? 2.3 : n.who === 'averil' ? 1 : 1.5;
+      effects.shatter(at!, n.who === 'saint' && n.phase === 1 ? 0 : hue, 110, big);
+      effects.push(at!.x, at!.y, at!.z, controls.yaw + Math.PI);
+      sound.shatter(0.9);
+      sound.gong(0.8);
+      if (n.who === 'heron') sound.croak(0.9);
+      this.a.shake(0.45);
+    } else if (n.kind === 'beaten') {
+      hud.tell(n.name, `Beaten. ${xpText(n.xp)}`);
+      sound.chime(0.9, true);
+    } else if (n.kind === 'keepsake') {
+      hud.tell(n.name, n.does);
+      sound.chime(0.6);
+    } else if (n.kind === 'crash') {
+      effects.spark(at!.setY(at!.y + 0.9), 0xffe2b0, 60, 8);
+      effects.shatter({ x: at!.x, y: at!.y - 0.9, z: at!.z }, 3, 40);
+      sound.crumble(1);
+      sound.gong(0.5);
+      this.a.shake(0.6);
+    } else if (n.kind === 'sing') sound.stone(0.6, n.note);
+    else if (n.kind === 'burst') {
+      const near = Math.min(1, 7 / (at!.distanceTo(this.a.stage.camera.position) + 1));
+      if (n.how === 'song') sound.song(near);
+      else {
+        effects.shatter({ x: n.x, y: n.y - 0.2, z: n.z }, n.hue, n.how === 'pane' ? 30 : 20, 1.3);
+        effects.whirl({ x: n.x, y: n.y - 0.85, z: n.z }, n.hue);
+        if (n.how === 'pane') sound.shatter(near * 0.8);
+        else { sound.crumble(near); this.a.shake(0.45 * near); }
+      }
     } else if (n.kind === 'ending') this.ending(n.title, n.lines);
     else if (n.kind === 'shop') this.openPanel(n.who);
     else if (n.kind === 'board') this.openPanel('board');
@@ -420,13 +474,21 @@ export class ValePlay {
   beastSounds(p: PlayerState, was: { action: number; struck: boolean } | undefined, body: Creature, volume: number) {
     const blow = BLOWS[p.action];
     const struck = !!blow && p.actionT >= blow.windup;
-    if (blow && p.action !== was?.action) this.a.sound.growl(volume * (blow.heavy ? 1 : 0.6), p.maxHp > 150 ? 0.55 : 1.2);
+    const { kind } = body;
+    if (blow && p.action !== was?.action) {
+      if (kind === 'heron') this.a.sound.croak(volume * (blow.heavy ? 0.9 : 0.35));
+      else if (kind === 'saint') this.a.sound.stone(volume, p.action === Action.Call ? 7 : p.action === Action.Quake ? 0 : 3);
+      else this.a.sound.growl(volume * (blow.heavy ? 1 : 0.6), p.maxHp > 150 ? 0.55 : 1.2);
+    }
     if (blow && struck && !was?.struck) {
-      if (p.action === Action.Slam) {
+      if (p.action === Action.Slam || p.action === Action.Quake) {
         this.a.sound.crumble(volume);
         this.a.effects.whirl({ x: p.x, y: p.y - 0.85, z: p.z }, body.color);
         this.a.shake(0.5 * volume);
-      } else this.a.sound.swing(volume, true);
+      } else if (p.action === Action.Gust) {
+        this.a.effects.push(p.x, p.y + 0.4, p.z, p.yaw);
+        this.a.sound.push(volume);
+      } else if (p.action !== Action.Call) this.a.sound.swing(volume, true);
     }
     return struck;
   }

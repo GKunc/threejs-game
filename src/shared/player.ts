@@ -16,6 +16,7 @@ export const Action = {
   None: 0, Swing1: 1, Swing2: 2, Swing3: 3, Push: 4, Pull: 5, Throw: 6, Stun: 7, Dead: 8,
   Swing4: 9, Whirl: 10, Flash: 11,
   Bite: 12, Pounce: 13, Swipe: 14, Slam: 15, Charge: 16,
+  Stab: 17, Gust: 18, Dive: 19, Reap: 20, Quake: 21, Call: 22,
 } as const;
 
 /** Improvements a fighter can have, as bits of `traits`. */
@@ -67,6 +68,7 @@ export const swingOf = (p: PlayerState): C.Swing | undefined =>
 /** What creatures do, by action. */
 export const BLOWS: Partial<Record<number, C.Blow>> = {
   [Action.Bite]: C.BITE, [Action.Pounce]: C.POUNCE, [Action.Swipe]: C.SWIPE, [Action.Slam]: C.SLAM, [Action.Charge]: C.CHARGE,
+  [Action.Stab]: C.STAB, [Action.Gust]: C.GUST, [Action.Dive]: C.DIVE, [Action.Reap]: C.REAP, [Action.Quake]: C.QUAKE, [Action.Call]: C.CALL,
 };
 /** Any cut or blow in progress, specials included. */
 export const strikeOf = (p: PlayerState): C.Blow | undefined =>

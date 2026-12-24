@@ -20,6 +20,8 @@ export const air = {
   wind: { value: 1 },
   /** 1 while the monk is listening for glass. */
   listen: { value: 0 },
+  /** 1 while something has put the lights out. */
+  gloom: { value: 0 },
   eye: { value: new THREE.Vector3() },
   feet: { value: new THREE.Vector3() },
 };
@@ -63,6 +65,7 @@ export function shine(hour: number, rain: number, lights: Lights) {
   const mix = (to: THREE.Color, key: keyof Look) => to.set(a[key]).lerp(scratch.set(b[key]), t);
   const num = (key: 'power' | 'fill') => a[key] + (b[key] - a[key]) * t;
   const listen = air.listen.value;
+  const gloom = air.gloom.value;
   const night = 1 - THREE.MathUtils.smoothstep(hour, 4.8, 6.4) * (1 - THREE.MathUtils.smoothstep(hour, 19.4, 21.2));
   air.night.value = night;
   air.dusk.value = Math.max(night, THREE.MathUtils.smoothstep(hour, 17.6, 19), 1 - THREE.MathUtils.smoothstep(hour, 5.8, 7), rain * 0.6);
@@ -74,6 +77,7 @@ export function shine(hour: number, rain: number, lights: Lights) {
     scratch.copy(grey).multiplyScalar(0.25 + 0.6 * (1 - night));
     c.value.lerp(scratch, rain * amount);
     c.value.lerp(hush, listen * 0.72);
+    c.value.multiplyScalar(1 - gloom * 0.55);
   }
   mix(air.glow.value, 'light');
   // The sun goes over from east to west. When it's down the planet takes over.
@@ -84,13 +88,14 @@ export function shine(hour: number, rain: number, lights: Lights) {
   } else air.sun.value.copy(PLANET);
   const { sun, hemi, fog } = lights;
   sun.color.copy(air.glow.value);
-  sun.intensity = num('power') * (1 - rain * 0.62) * (1 - listen * 0.75);
+  sun.intensity = num('power') * (1 - rain * 0.62) * (1 - listen * 0.75) * (1 - gloom * 0.5);
   mix(hemi.color, 'above');
   mix(hemi.groundColor, 'below');
-  hemi.intensity = num('fill') * (1 - rain * 0.18) * (1 - listen * 0.5);
+  hemi.intensity = num('fill') * (1 - rain * 0.18) * (1 - listen * 0.5) * (1 - gloom * 0.5);
   fog.color.copy(air.low.value).lerp(air.mid.value, 0.5);
-  fog.near = 80 - rain * 65;
+  fog.near = THREE.MathUtils.lerp(80 - rain * 65, 5, gloom);
   fog.far = THREE.MathUtils.lerp(1250, 900, night) * (1 - rain * 0.62);
+  fog.far = THREE.MathUtils.lerp(fog.far, 62, gloom ** 0.4 * Math.min(1, gloom * 1.4));
 }
 
 /** How a colour is given in the final picture, since the sky is painted rather than lit. */

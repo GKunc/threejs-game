@@ -2,7 +2,7 @@ import { type Circle, type Land, type Solid, distanceTo, inSolid, pillar } from 
 import { Hue, seeded } from '../solo/isles';
 import { fbm, mix, noise, smooth } from './noise';
 import {
-  BASKET, BRIDGE, BUILDINGS, type Building, CART, CHESTS, EAST_CART, FIELDS, HEARTHS, MERE, PADS, PLACES, RIDGE, RIVER, ROADS, type Spot, TRAILS,
+  BASKET, BRIDGE, BUILDINGS, type Building, CART, CHESTS, EAST_CART, FIELDS, HEARTHS, KNEELER, MERE, PADS, PLACES, RIDGE, RIVER, ROADS, type Spot, TRAILS,
 } from './places';
 
 /** The terrain is a grid of heights, this many cells across and this wide each. */
@@ -462,7 +462,10 @@ export class Vale implements Land {
       const [x, z] = [320 + Math.cos(a) * d, 245 + Math.sin(a) * d];
       if (this.coverAt(x, z, 0) > 0.1 || Math.hypot(x - 326, z - 252) < 4) continue;
       const h = (n < 9 ? 7 + rnd() * 9 : 1.4 + rnd() * 3.4) * (1 - d / 90);
-      add({ kind: 'shard', x, y: y(x, z), z, h, lean: (rnd() - 0.5) * 0.7, turn: rnd() * 6.3, hue: Math.floor(rnd() * 5) });
+      const [lean, turn, hue] = [(rnd() - 0.5) * 0.7, rnd() * 6.3, Math.floor(rnd() * 5)];
+      // All but the tallest keep their distance from where the saint kneels: it's her pane.
+      if (h < 13 && Math.hypot(x - KNEELER.x, z - KNEELER.z) < 10.5) continue;
+      add({ kind: 'shard', x, y: y(x, z), z, h, lean, turn, hue });
       this.solid(pillar(x, z, Math.min(0.9, 0.25 + h * 0.07), 0, y(x, z) + h * 0.8));
     }
     // Fences round the wheat, with gaps where the road needs one.

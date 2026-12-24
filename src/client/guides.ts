@@ -13,6 +13,8 @@ export class Guides {
   private readonly ring = new THREE.Group();
   private readonly closing: THREE.Mesh;
   private readonly ground: THREE.Mesh;
+  private readonly fan: THREE.Mesh;
+  private readonly lane: THREE.Mesh;
 
   constructor(scene: THREE.Scene) {
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 7, 32, 1, true).translate(0, 3.5, 0), glow(0.22, fadeUp()));
@@ -30,7 +32,13 @@ export class Guides {
     this.ground = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64).rotateX(-Math.PI / 2), glow(0.4));
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), glow(0.13));
     this.ground.add(floor);
-    scene.add(this.beam, this.ring, this.ground);
+    const flat = (g: THREE.BufferGeometry, k: number) => new THREE.Mesh(g.rotateX(-Math.PI / 2), glow(k));
+    const arc = 1.15;
+    this.fan = flat(new THREE.RingGeometry(0.965, 1, 32, 1, Math.PI / 2 - arc, arc * 2), 0.5);
+    this.fan.add(flat(new THREE.CircleGeometry(1, 32, Math.PI / 2 - arc, arc * 2), 0.16));
+    this.lane = flat(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), 0.15);
+    for (const s of [-1, 1]) this.lane.add(flat(new THREE.PlaneGeometry(0.05, 1).translate(s * 0.475, 0.5, 0), 0.5));
+    scene.add(this.beam, this.ring, this.ground, this.fan, this.lane);
     this.update(undefined, [], new THREE.Camera(), 0);
   }
 
@@ -44,14 +52,21 @@ export class Guides {
     const cue = status?.cue;
     const who = cue && players.find((p) => p.id === cue.by);
     this.ring.visible = !!who;
-    this.ground.visible = !!who && cue?.reach !== undefined;
+    this.ground.visible = !!who && cue?.reach !== undefined && !cue.fan;
+    this.fan.visible = !!who && !!cue?.fan;
+    this.lane.visible = !!who && !!cue?.lane;
     if (!who || !cue) return;
-    this.ring.position.set(who.x, who.y + 1.15, who.z);
+    this.ring.position.set(who.x, who.y + (cue.up ?? 1.15), who.z);
     this.ring.quaternion.copy(camera.quaternion);
     this.closing.scale.setScalar(0.52 + cue.left * 1.5);
-    if (cue.reach === undefined) return;
-    this.ground.position.set(who.x, who.y + 0.05, who.z);
-    this.ground.scale.set(cue.reach, 1, cue.reach);
+    for (const m of [this.ground, this.fan, this.lane]) {
+      m.position.set(who.x, who.y + 0.05, who.z);
+      m.rotation.y = who.yaw;
+    }
+    const r = cue.reach ?? 1;
+    this.ground.scale.set(r, 1, r);
+    this.fan.scale.set(r, 1, r);
+    if (cue.lane) this.lane.scale.set(cue.lane.half * 2, 1, cue.lane.long);
   }
 }
 

@@ -8,6 +8,8 @@ import {
 /** Things that happened, for sound, sparks and the kill feed. Compact because they go over the wire. */
 export type GameEvent =
   | ['hit', victim: number, attacker: number, damage: number]
+  /** A hit on armour: most of it came to nothing. */
+  | ['glance', victim: number, attacker: number, damage: number]
   | ['block', victim: number, attacker: number]
   | ['parry', victim: number, attacker: number]
   | ['break', victim: number]
@@ -47,10 +49,14 @@ export interface Build {
   bulk: number;
   /** For something too big to flinch: the damage it takes to make it stagger. */
   poise: number;
+  /** Multiplies the damage of anything that lands on their front, until they're stunned. */
+  front: number;
+  /** Health they never go below, for somebody who has something left to say. */
+  least: number;
 }
 /** The side of people nobody fights with. */
 export const NEUTRAL = -1;
-export const PLAIN: Build = { traits: 0, slotA: 0, slotB: 0, maxHp: C.MAX_HP, might: 1, side: 0, fallCost: Infinity, locked: 0, armour: 1, pace: 1, bulk: 0, poise: 0 };
+export const PLAIN: Build = { traits: 0, slotA: 0, slotB: 0, maxHp: C.MAX_HP, might: 1, side: 0, fallCost: Infinity, locked: 0, armour: 1, pace: 1, bulk: 0, poise: 0, front: 1, least: 0 };
 
 interface Extra {
   build: Build;
@@ -366,6 +372,25 @@ export class World {
     if (p && isAlive(p)) this.kill(p, by, 'blade');
   }
 
+  /** Something that isn't a blade: a pane falling, a ring going through the ground. True if it landed. */
+  strike(id: number, by: number, amount: number, from: { x: number; z: number }, shove = 0) {
+    const t = this.players.get(id);
+    const who = this.players.get(by);
+    if (!t || !who || !isAlive(t) || t.shield > 0 || isDodging(t)) return false;
+    if (amount > 0) this.damage(t, who, amount, 'blade');
+    if (shove && isAlive(t) && !this.sturdy(t)) this.shove(t, t.x - from.x, t.z - from.z, shove, 3, 8);
+    return true;
+  }
+
+  /** Knocks the sense out of something, however big. */
+  stagger(id: number, ticks: number) {
+    const t = this.players.get(id);
+    if (!t || !isAlive(t)) return;
+    this.extra.get(id)!.shaken = 0;
+    stun(t, ticks);
+    this.events.push(['break', id]);
+  }
+
   /** Throws somebody through the air so that they come down at a chosen spot. */
   fling(id: number, to: { x: number; y: number; z: number }) {
     const p = this.players.get(id)!;
@@ -388,9 +413,11 @@ export class World {
     this.markHurt(t, by);
     // Being hit is itself a brief stun, so only the longer kind counts as an opening.
     if (has(by, Trait.Opening) && t.action === Action.Stun && t.stunT > C.HIT_STUN) amount *= C.OPENING;
-    amount = Math.round(amount * this.extra.get(t.id)!.build.armour);
-    t.hp -= amount;
-    this.events.push(['hit', t.id, by.id, amount]);
+    const { armour, front, least } = this.extra.get(t.id)!.build;
+    const glances = front < 1 && t.action !== Action.Stun && Math.abs(angleDiff(yawTo(by.x - t.x, by.z - t.z), t.yaw)) < C.FRONT_ARC;
+    amount = Math.round(amount * armour * (glances ? front : 1));
+    t.hp = Math.max(least, t.hp - amount);
+    this.events.push([glances ? 'glance' : 'hit', t.id, by.id, amount]);
     if (t.hp <= 0) this.kill(t, by.id, how);
     else if (this.sturdy(t)) this.shake(t, amount);
     else stun(t, C.HIT_STUN);
@@ -401,8 +428,10 @@ export class World {
   /** Wears down the footing of something too big to flinch. When it goes, it goes for a while. */
   private shake(t: PlayerState, amount: number) {
     const e = this.extra.get(t.id)!;
+    // Already reeling: it has to find its feet before it can lose them again.
+    if (t.action === Action.Stun) return;
     e.shaken += amount;
-    if (e.shaken < e.build.poise || (t.action === Action.Stun && t.stunT >= C.STAGGER)) return;
+    if (e.shaken < e.build.poise) return;
     e.shaken = 0;
     stun(t, C.STAGGER);
     this.events.push(['break', t.id]);

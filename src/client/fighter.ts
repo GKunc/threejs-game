@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { FLASH, THROW, WHIRL } from '../shared/config';
 import { Action, type PlayerState, isGliding, strikeOf, swingOf } from '../shared/player';
+import { Masonry } from './masonry';
+import { CALM as CALM_MOOD, type Mood, shardsMaterial, splinter } from './vale/glass';
+import { seeded } from '../solo/isles';
 import { Bone, GRIP, JOINTS, LENGTHS, LID_OPEN, LID_SHUT, LOOKS, type Person, makePerson } from './human';
 import { PALETTE } from './palette';
 import { bendLimb, frame } from './rig';
@@ -28,6 +31,9 @@ const EMPTY = pose([0.36, 1.28, -0.44], [0, 0.3, -1], [-0.32, 1.02, -0.12], 0.05
 const GLIDE_POSE = pose([0.66, 1.52, -0.02], [0.72, 0.06, -0.55], [-0.66, 1.52, -0.02], 0.5, 0);
 const RIDING = pose([0.13, 1.12, -0.34], [-0.9, 0.3, -0.3], [-0.13, 1.12, -0.34], 0.06, 0);
 const CALM = pose([0.1, 1.0, -0.27], [-0.9, 0.3, -0.3], [-0.12, 0.99, -0.29], 0, 0);
+const KNELT = pose([0.14, 0.94, -0.28], [-0.9, 0.3, -0.3], [-0.14, 0.94, -0.28], 0.3, 0);
+/** Arms a little out from the sides and the face up, as if it had started to rain. */
+const SINGING = pose([0.44, 1.22, -0.2], [0.3, -0.92, -0.2], [-0.44, 1.26, -0.2], -0.3, 0);
 const SWING_POSES: Pose[][] = [
   [
     pose([0.42, 1.48, 0.0], [0.5, 0.6, 0.62], [-0.28, 1.22, -0.26], 0, -0.6),
@@ -85,7 +91,7 @@ const WOOL = [0xc9b79a, 0x8a6f5a, 0xa8a5a0, 0x6d5a63, 0xb58b6b, 0x7c8274];
 
 /** Bots are called Brother or Sister, so give them a face to match. Everybody in a room looks different. */
 export function pickLook(name: string, id: number, taken: Set<number>) {
-  const fits = LOOKS.map((_, i) => i).filter((i) =>
+  const fits = LOOKS.slice(0, 8).map((_, i) => i).filter((i) =>
     name.startsWith('Sister ') ? LOOKS[i].woman : name.startsWith('Brother ') ? !LOOKS[i].woman : true);
   const from = (id * 3) % fits.length;
   const order = [...fits.slice(from), ...fits.slice(0, from)];
@@ -126,6 +132,10 @@ export class Fighter {
   /** Where they're sitting, in their own space, when they're on something's back. */
   seat?: THREE.Vector3;
   private seated = 0;
+  /** Down on both knees. */
+  down = false;
+  private knelt = 0;
+  mood: Mood = CALM_MOOD;
 
   private readonly person: Person;
   private readonly sword: THREE.Group;
@@ -151,13 +161,14 @@ export class Fighter {
   private readonly cloth: THREE.Mesh;
   private nextBlink = 1;
 
-  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length], private readonly calm = false, size = 1) {
+  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length], private readonly calm = false, size = 1, glass = false) {
     const glow = PALETTE[color].glow;
     this.person = makePerson(look, robe, PALETTE[color].glass);
     this.person.group.scale.multiplyScalar(size);
     this.sword = makeSword(glow);
     this.person.group.add(this.sword);
     this.root.add(this.person.group);
+    if (glass) this.overgrow();
     // The spread robe: on each side, from the fist to the hip and back to the hem.
     this.cloth = new THREE.Mesh(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(CLOTH.length * 6), 3)),
@@ -200,11 +211,33 @@ export class Fighter {
     }
   }
 
+  /** Glass that has been listened to for too long. */
+  private overgrow() {
+    const rnd = seeded(77);
+    const grow = (bone: number, make: (w: Masonry) => void) => {
+      const w = new Masonry(bone + 3);
+      make(w);
+      const m = new THREE.Mesh(w.build(), shardsMaterial);
+      m.position.copy(joint(bone)).negate();
+      m.castShadow = true;
+      this.person.bones[bone].add(m);
+    };
+    grow(Bone.Chest, (w) => {
+      for (let i = 0; i < 15; i++) splinter(w, rnd, (rnd() - 0.62) * 0.34, 1.24 + rnd() * 0.24, 0.07 + rnd() * 0.05, 0.2 + rnd() * 0.36, rnd() < 0.2 ? 0 : 4, 0.6 + rnd() * 0.7, (rnd() - 0.4) * 1.1, 0.13);
+      for (let i = 0; i < 5; i++) splinter(w, rnd, -0.02 - rnd() * 0.1, 1.28 + rnd() * 0.12, -0.12, 0.08 + rnd() * 0.08, 4, -1.1, 0.4 + rnd(), 0.18);
+    });
+    grow(Bone.UpperL, (w) => { for (let i = 0; i < 9; i++) splinter(w, rnd, -0.2 - rnd() * 0.14, 1.49, 0.01 + (rnd() - 0.5) * 0.08, 0.14 + rnd() * 0.26, rnd() < 0.25 ? 0 : 4, (rnd() - 0.3) * 0.8, 0.1 + rnd() * 0.8, 0.15); });
+    grow(Bone.ForeL, (w) => { for (let i = 0; i < 8; i++) splinter(w, rnd, -0.48 - rnd() * 0.18, 1.48, 0.02 + (rnd() - 0.5) * 0.06, 0.1 + rnd() * 0.14, 4, (rnd() - 0.3), 0.5 + rnd() * 0.5, 0.18); });
+    // Half a crown, on the side she turned to the stones.
+    grow(Bone.Head, (w) => { for (let i = 0; i < 8; i++) { const a = -0.5 - (i / 7) * 2; splinter(w, rnd, Math.sin(a) * 0.088, 1.725 + Math.cos(i) * 0.014, Math.cos(a) * -0.088 + 0.03, 0.1 + Math.sin((i / 7) * Math.PI) * 0.16, i % 4 === 1 ? 5 : 4, Math.cos(a) * -0.3 + 0.1, -Math.sin(a) * 0.5, 0.14); } });
+  }
+
   /** How far they are from whoever is looking. */
   seenFrom(distance: number) {
     this.person.group.visible = distance < 130;
     // Right up against the camera, a name would cover everything.
-    if (this.tag) this.tag.visible = distance > 3.2;
+    // One with a bar of health across the screen doesn't need it written over their head as well.
+    if (this.tag) this.tag.visible = distance > 3.2 && !(this.mood.awake && this.state.maxHp >= 170);
     const far = distance > (this.far ? 17 : 20);
     if (far === this.far) return;
     this.far = far;
@@ -230,8 +263,8 @@ export class Fighter {
     this.root.updateMatrixWorld();
     this.animate(p, dt, t);
 
-    this.sword.visible = this.light.visible = p.blade === 1 && this.armed && !this.seat;
-    this.shield.visible = p.shield > 0;
+    this.sword.visible = this.light.visible = p.blade === 1 && this.armed && !this.seat && !this.down;
+    this.shield.visible = p.shield > 0 && !this.down;
     this.shield.scale.setScalar(1 + Math.sin(t * 9) * 0.03);
 
     this.person.group.updateMatrixWorld(true);
@@ -307,6 +340,10 @@ export class Fighter {
     const body = q1.setFromEuler(euler.set(-lean * (0.12 + dash * 0.24 + this.gliding * 0.5), 0, -tilt * (0.08 + dash * 0.24 + this.gliding * 0.2)));
     const hips = v1.set(tilt * -0.02, JOINTS[Bone.Hips][1] - this.crouch + bounce + breathe * 0.004, lean * 0.03);
     if (this.seat) hips.lerp(this.seat, this.seated);
+    this.knelt += ((this.down ? 1 : 0) - this.knelt) * ease(5);
+    if (this.knelt > 0.01) hips.lerp(v10.set(0, 0.31, 0.16), this.knelt);
+    // Sitting on their heels, with the robe in a heap round them.
+    bones[Bone.Hem].scale.set(1 + this.knelt * 0.22, 1 - this.knelt * 0.66, 1 + this.knelt * 0.3);
     const hipsQ = q2.copy(body).multiply(yawQ(this.hipYaw + Math.sin(wave) * 0.12 * run));
     const chestQ = q3.copy(body).multiply(yawQ(n.twist - Math.sin(wave) * 0.1 * run)).multiply(pitchQ(-n.lean + breathe * 0.012));
     const spineQ = q4.copy(hipsQ).slerp(chestQ, 0.5);
@@ -458,7 +495,11 @@ export class Fighter {
       ankle.lerp(a4, this.airborne * 0.9);
       toes = lerp(toes, s > 0 && this.gliding < 0.5 ? -0.35 : -0.9, this.airborne);
     }
-    const heading = this.hipYaw + (s > 0 ? -0.05 : 0.32 * (1 - m.run));
+    if (this.knelt > 0.01) {
+      ankle.lerp(a4.set(s * 0.09, 0.09, 0.3), this.knelt);
+      toes = lerp(toes, -1.25, this.knelt);
+    }
+    const heading = this.hipYaw + (s > 0 ? -0.05 : 0.32 * (1 - m.run) * (1 - this.knelt));
     const pole = a5.set(-Math.sin(heading) + s * 0.12, 0.1, -Math.cos(heading));
     if (this.seat) {
       // Astride, with the ball of each foot in a stirrup.
@@ -477,6 +518,9 @@ export class Fighter {
   }
 
   private poseFor(p: PlayerState): { target: Pose; snap: boolean } {
+    if (this.down) return { target: KNELT, snap: false };
+    if (this.mood.singing) return { target: SINGING, snap: false };
+    if (this.mood.ready && p.action === Action.None) return { target: (this.mood.ready === 'whirl' ? WHIRL_POSES : FLASH_POSES)[0], snap: false };
     const swing = swingOf(p);
     const t = p.actionT;
     if (swing) {

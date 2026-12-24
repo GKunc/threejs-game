@@ -99,8 +99,26 @@ export const POUNCE: Blow = { windup: 15, active: 9, total: 42, damage: 16, arc:
 export const SWIPE: Blow = { windup: 15, active: 4, total: 38, damage: 22, arc: 1.4, range: 2.5, shove: 7 };
 export const SLAM: Blow = { windup: 24, active: 3, total: 60, damage: 32, arc: Math.PI, range: 4.4, shove: 11, heavy: true, height: 0.9 };
 export const CHARGE: Blow = { windup: 26, active: 30, total: 80, damage: 28, arc: 0.9, range: 1.5, rush: 15, shove: 13, heavy: true };
+// What only the great ones do.
+/** A beak, straight down the middle: quick, narrow, and a long way. */
+export const STAB: Blow = { windup: 13, active: 3, total: 46, damage: 19, arc: 0.3, range: 3.6, shove: 6 };
+/** Wings. No great harm in it, but you won't be standing where you were. */
+export const GUST: Blow = { windup: 20, active: 4, total: 48, damage: 9, arc: 1.15, range: 6, shove: 16, heavy: true };
+/** Up in the air, and down where you were standing. It's the landing that hurts, wherever that turns out to be. */
+export const DIVE: Blow = { windup: 16, active: 0, total: 74, damage: 26, arc: Math.PI, range: 2.7, heavy: true };
+export const REAP: Blow = { windup: 21, active: 5, total: 58, damage: 26, arc: 1.5, range: 3.9, shove: 10 };
+/** A blow to the ground that goes on through it, in a ring. Jump the ring. */
+export const QUAKE: Blow = { windup: 27, active: 3, total: 82, damage: 30, arc: Math.PI, range: 2.8, shove: 11, heavy: true, height: 0.9 };
+/** Brings glass down out of the sky. */
+export const CALL: Blow = { windup: 26, active: 0, total: 70, damage: 22, arc: 0, range: 2.1, heavy: true };
+/** How fast the ring goes, how high you have to be to miss it, and what's left of the blow in it. */
+export const WAVE = { speed: 10.5, clear: 0.5, share: 0.65 };
+/** What counts as in front of something with an armoured face. */
+export const FRONT_ARC = 1.15;
 /** How long something big is helpless once you've worn its footing down. */
 export const STAGGER = 42;
+/** And once it has run into a wall. */
+export const CRASH = 96;
 /** How much of that footing a push takes away. */
 export const PUSH_POISE = 45;
 

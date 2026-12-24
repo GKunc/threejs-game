@@ -59,6 +59,13 @@ export const ROADS: Spot[][] = [
   [[-148, -44], [-150, -120], [-140, -200], [-129, -256]],
 ];
 
+/** The flat at the edge of the mere where Patience fishes, the place at Glassfall where the saint knelt, and the middle of the Listeners. */
+export const SHALLOWS = { x: -201, z: 110 };
+export const KNEELER = { x: 315, z: 243 };
+export const LISTENERS = { x: 300, z: -70, ring: 12 };
+/** Where the Snuffer comes from: the south road, just past the lamps. */
+export const SOUTH_GATE: Spot = [72, 80];
+
 /** Level ground, `r` across, easing back into the hills over `ease`. Without a height it takes that of the land around it. */
 export const PADS: Array<{ x: number; z: number; r: number; ease: number; h?: number }> = [
   { x: 60, z: 38, r: 46, ease: 46, h: 5.4 },
@@ -83,6 +90,9 @@ export const PADS: Array<{ x: number; z: number; r: number; ease: number; h?: nu
   { x: 290, z: 86, r: 12, ease: 20 },
   { x: -348, z: 112, r: 11, ease: 14, h: 0.7 },
   { x: -276, z: 84, r: 5, ease: 14, h: 1.3 },
+  // Where the great ones are met: a flat a hand deep in water, and the bottom of the bowl at Glassfall.
+  { x: SHALLOWS.x, z: SHALLOWS.z, r: 10, ease: 7, h: -0.07 },
+  { x: KNEELER.x, z: KNEELER.z, r: 12, ease: 9, h: 9.2 },
 ];
 
 export interface Building {
@@ -127,6 +137,7 @@ export const TRAILS: Record<string, Spot[]> = {
   mere: [[-122, 40], [-127, 56], [-143, 65], [-160, 62], [-178, 80], [-189, 96], [-204, 108], [-213, 124], [-222, 138]],
   east: [[234, 8], [240, 24], [252, 34], [258, 52], [272, 60], [280, 72], [288, 82]],
   reeds: [[-278, 86], [-290, 92], [-301, 84], [-314, 92], [-324, 104], [-336, 106], [-347, 112]],
+  saint: [[303, -56], [303, -36], [307, -10], [304, 16], [309, 48], [304, 84], [310, 120], [305, 156], [309, 190], [313, 214], [315, 233]],
 };
 
 export interface Chest { id: string; x: number; z: number; turn: number; coin: number; herbs: number; guard?: string }

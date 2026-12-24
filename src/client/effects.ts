@@ -62,21 +62,21 @@ export class Effects {
     this.flash.intensity = Math.max(this.flash.intensity, count * 0.9);
   }
 
-  shatter(at: { x: number; y: number; z: number }, color: number | THREE.Color) {
+  shatter(at: { x: number; y: number; z: number }, color: number | THREE.Color, count = 64, wide = 1) {
     const main = typeof color === 'number' ? new THREE.Color(PALETTE[color].glass) : color;
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < count; i++) {
       const n = this.nextShard;
       this.nextShard = (n + 1) % SHARDS;
       const s = this.shards[n];
       const y = Math.random();
       const a = Math.random() * Math.PI * 2;
-      const r = 0.34 * (1 - y * 0.5);
-      s.p.set(at.x + Math.cos(a) * r, at.y + 0.1 + y * 1.7, at.z + Math.sin(a) * r);
+      const r = 0.34 * wide * (1 - y * 0.5);
+      s.p.set(at.x + Math.cos(a) * r, at.y + 0.1 + y * 1.7 * wide, at.z + Math.sin(a) * r);
       const out = 1.5 + Math.random() * 4;
       s.v.set(Math.cos(a) * out, 1.5 + Math.random() * 5, Math.sin(a) * out);
       s.axis.randomDirection();
       s.spin = 4 + Math.random() * 14;
-      s.size = 0.1 + Math.random() * 0.24;
+      s.size = (0.1 + Math.random() * 0.24) * (0.6 + wide * 0.4);
       s.life = s.max = 1.4 + Math.random() * 1.1;
       const tint = i % 5 === 0 && typeof color === 'number' ? new THREE.Color(PALETTE[(color + 3) % PALETTE.length].glass) : main.clone();
       this.glass.setColorAt(n, tint.multiplyScalar(0.7 + Math.random() * 0.8));

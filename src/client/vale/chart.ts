@@ -2,7 +2,7 @@ import { CHESTS, HEARTHS, PLACES, RIVER, ROADS } from '../../vale/places';
 import { LADDER, type Vale, curve } from '../../vale/land';
 import { PANES } from '../../vale/panes';
 import type { Saga } from '../../vale/saga';
-import { CHEST_FLAG } from '../../vale/state';
+import { CHEST_FLAG, KEEPSAKES, type Keepsake } from '../../vale/state';
 import { QUESTS, QUEST_IDS } from '../../vale/tale';
 import { hasDone } from '../../solo/progress';
 import { $ } from '../hud';
@@ -168,6 +168,10 @@ export class Chart {
       return li;
     };
     const none = el('li', 'Nobody has asked you for anything yet.');
-    $('journal').replaceChildren(...(open.length + over.length ? [...open.map((q) => entry(q, false)), ...over.map((q) => entry(q, true))] : [none]));
+    const kept = (Object.keys(KEEPSAKES) as Keepsake[]).filter((k) => saga.has(k));
+    const carried = el('li', '');
+    carried.className = 'kept';
+    carried.append(el('h4', 'What you carry'), ...kept.map((k) => { const p = el('p', ''); p.append(el('b', KEEPSAKES[k].name), `. ${KEEPSAKES[k].does}`); return p; }));
+    $('journal').replaceChildren(...(open.length + over.length ? [...open.map((q) => entry(q, false)), ...(kept.length ? [carried] : []), ...over.map((q) => entry(q, true))] : [none]));
   }
 }

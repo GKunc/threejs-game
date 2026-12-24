@@ -8,6 +8,16 @@ export const GEAR = {
   flask: { name: 'Another flask', does: 'Carry one more draught.', price: [30, 60] },
 } as const;
 export type Gear = keyof typeof GEAR;
+/** Things worth carrying, and what each does for you. */
+export const KEEPSAKES = {
+  'patience-feather': { name: "Patience's feather", does: 'You are a little quicker on your feet in a fight.' },
+  'snuffer-tusk': { name: "The Snuffer's tusk", does: 'Your blade does 8% more damage.' },
+  'tam-glass': { name: "Tam's glass", does: '20 more health.' },
+  'saint-lead': { name: "Lead from the saint's hem", does: 'You take 8% less damage.' },
+  'averil-breath': { name: "Averil's way of breathing", does: 'Your focus comes back faster in a fight.' },
+  'sedge-set': { name: 'A blade set straight', does: 'Your blade does 8% more damage.' },
+} as const;
+export type Keepsake = keyof typeof KEEPSAKES;
 export const DRAUGHT_HEAL = 55;
 /** Sprigs of emberwort in one draught. */
 export const DRAUGHT_HERBS = 2;
@@ -42,8 +52,9 @@ export const maxDraughts = (s: ValeSave) => 2 + s.gear.flask + (s.flags.includes
 /** What the vale adds to a monk's experience, by id. */
 export const VALE_WORTH: Array<readonly [string, number]> = [
   ...PLACES.map((p) => [`vale:${p.id}`, p.xp] as const),
-  ['quest:miller', 120], ['quest:teeth', 45], ['quest:toll', 45], ['quest:reeds', 60],
+  ['quest:miller', 120], ['quest:teeth', 45], ['quest:toll', 45], ['quest:reeds', 60], ['quest:monk', 150],
   ['fight:olddens', 30], ['fight:wreck', 40], ['fight:glassfall', 45], ['fight:listeners', 35],
+  ['fight:patience', 35], ['fight:snuffer', 45], ['fight:saint', 60],
 ];
 
 const HEARTH_IDS = new Set(HEARTHS.map((h) => h.id));

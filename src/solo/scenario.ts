@@ -6,9 +6,21 @@ export interface Cue {
   left: number;
   /** Radius of the ground the blow will cover, when it's worth showing. */
   reach?: number;
+  /** How far up it to draw the closing ring. */
+  up?: number;
+  /** Only this far to each side of straight ahead, in radians. */
+  fan?: number;
+  /** Straight ahead, and nowhere else. */
+  lane?: { long: number; half: number };
 }
 export interface Tally { label: string; xp: number }
-export interface Boss { name: string; hp: number; maxHp: number }
+export interface Boss {
+  name: string; hp: number; maxHp: number;
+  /** The shares of its health at which it changes how it fights. */
+  turns?: number[];
+  /** Which glass its health is made of. */
+  hue?: number;
+}
 
 /** Somebody talking, or setting an exercise. Words in {braces} are controls, shown as keys or as button names. */
 export interface Panel {

@@ -71,9 +71,15 @@ function glazing(svg: SVGSVGElement, count: number, step: number, width: number,
     return p;
   });
 }
-function glaze(panes: SVGPathElement[], share: number, color: string) {
+function glaze(panes: SVGPathElement[], share: number, color: string, was = 0) {
   panes.forEach((p, i) => {
     const fill = Math.max(0, Math.min(1, share * panes.length - i));
+    const going = Math.max(0, Math.min(1, was * panes.length - i));
+    if (going - fill > 0.3) {
+      p.setAttribute('fill', '#f5ead4');
+      p.setAttribute('fill-opacity', String(0.25 + going * 0.6));
+      return;
+    }
     p.setAttribute('fill', fill > 0 ? color : '#2a2e4d');
     p.setAttribute('fill-opacity', fill > 0 ? String(0.35 + fill * 0.65) : '0.55');
   });
@@ -83,6 +89,8 @@ export class Hud {
   private panes: SVGPathElement[] = [];
   private readonly bossPanes = glazing($<SVGSVGElement>('boss-health'), BOSS_PANES, 25.8, 23, 24);
   private pips: SVGPathElement[] = [];
+  /** Whose health it is, since when, and how much of it was there a moment ago. */
+  private readonly foe = { name: '', since: 0, was: 1, says: 0 };
   private list: Power[] = [];
   private powers: HTMLElement[] = [];
   private lastGoal = '';
@@ -183,9 +191,21 @@ export class Hud {
     }
     $('boss').hidden = !boss;
     if (boss) {
-      $('boss-name').textContent = boss.name;
-      glaze(this.bossPanes, boss.hp / boss.maxHp, PALETTE[1].glass);
-    }
+      const now = performance.now();
+      const { foe } = this;
+      const share = boss.hp / boss.maxHp;
+      if (foe.name !== boss.name) {
+        Object.assign(foe, { name: boss.name, since: now, was: 0 });
+        $('boss-name').textContent = boss.name;
+        const marks = (boss.turns ?? []).map((k) => `<path d="M${3 + k * 515} 27l5 6l-5 6l-5 -6z"/>`).join('');
+        $('boss-turns').innerHTML = marks;
+      }
+      // It lights up pane by pane when you meet, and what you've just broken takes a moment to go dark.
+      const shown = Math.min(share, (now - foe.since) / 900);
+      foe.was = shown > foe.was ? shown : foe.was + (shown - foe.was) * 0.07;
+      glaze(this.bossPanes, shown, PALETTE[boss.hue ?? 1].glass, foe.was);
+      $('boss-says').classList.toggle('on', now < foe.says);
+    } else this.foe.name = '';
     $('lesson').hidden = !panel;
     if (!panel) return;
     const { title, text, hint, done, total } = panel;
@@ -202,6 +222,12 @@ export class Hud {
     }
     if (total) glaze(this.pips, Math.min(done, total) / total, PALETTE[3].glass);
     if ($('lesson-hint').textContent !== hint) $('lesson-hint').textContent = hint;
+  }
+
+  /** Under the name of whatever you're fighting, for as long as it takes to read. */
+  bossSays(text: string) {
+    $('boss-says').textContent = text;
+    this.foe.says = performance.now() + 2600 + text.length * 45;
   }
 
   /** A line in the corner that fades by itself. */

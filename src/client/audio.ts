@@ -145,6 +145,41 @@ export class Sound {
     for (const [r, g, d] of [[1, 0.5, 0], [1.34, 0.3, 0.02], [0.52, 0.4, 0]]) this.tone(volume * g, 'sawtooth', 128 * pitch * r, 62 * pitch * r, 0.55 / pitch ** 0.4, 620 * pitch + 180, d);
     this.whoosh(volume * 0.3, 500 * pitch, 180, 0.4);
   }
+  /** A heron, if a heron were as big as a door. */
+  croak(volume: number) {
+    for (let i = 0; i < 5; i++) this.tone(volume * 0.4, 'sawtooth', 340 - i * 14, 190, 0.075, 1100, i * 0.085);
+    this.whoosh(volume * 0.3, 2400, 700, 0.42);
+  }
+  /** A lot of glass, moving that had been still. */
+  waking(volume: number) {
+    for (const [f, d] of [[110, 0], [164.8, 0.35], [220, 0.7], [261.6, 1.05], [329.6, 1.4]]) {
+      this.tone(volume * 0.16, 'sine', f, f * 1.003, 3.2, 0, d);
+      this.tone(volume * 0.05, 'triangle', f * 4, f * 4.02, 1.4, 0, d + 0.05);
+    }
+    this.whoosh(volume * 0.4, 260, 3200, 1.7);
+  }
+  /** One of the Nine, on its own note. */
+  stone(volume: number, note: number) {
+    const f = 220 * 2 ** ([0, 2, 3, 5, 7, 8, 10, 12, 14][note % 9] / 12);
+    for (const [r, g] of [[1, 0.22], [2, 0.08], [3.01, 0.05]]) this.tone(volume * g, 'sine', f * r, f * r * 1.004, 1.25);
+  }
+  /** The line itself, when it sounds. */
+  song(volume: number) {
+    this.tone(volume * 0.34, 'sine', 880, 220, 0.45);
+    this.tone(volume * 0.2, 'triangle', 1318, 330, 0.35);
+    this.whoosh(volume * 0.4, 5200, 900, 0.28);
+  }
+  /** What a fight with one of the great ones sounds like underneath. Kept low: it's there to be felt. */
+  drum(step: number, phase: number) {
+    const beat = step % 8;
+    if (beat === 0 || beat === 3 || (phase > 0 && beat === 6)) this.tone(0.3, 'sine', beat ? 74 : 86, 38, 0.24);
+    if (phase > 0 && beat % 2) this.whoosh(0.035, 5200, 3600, 0.05);
+    if (beat === 0) {
+      const f = [73.4, 73.4, 87.3, 65.4][Math.floor(step / 8) % 4];
+      for (const r of [1, 1.5]) this.tone(0.075, 'sawtooth', f * r, f * r * 0.997, 2.1, 300 + phase * 120);
+    }
+    if (phase > 1 && beat === 4) this.tone(0.05, 'triangle', 587, 554, 0.7, 1800);
+  }
   /** Two notes, the second one higher. Nothing brass can resist it. */
   whistle() {
     this.tone(0.14, 'sine', 1180, 1240, 0.16);

@@ -6,6 +6,7 @@ import { seeded } from '../../solo/isles';
 import { softDot } from '../glazing';
 import { PALETTE } from '../palette';
 import { air, rainAt, shine } from './air';
+import { Hazards } from './hazards';
 import { Animal, GRAZING, IDLE } from './creature';
 import { Ground } from './ground';
 import { Heavens } from './heavens';
@@ -41,6 +42,7 @@ export class ValeView {
   private lampTick = 0;
   private slope = 0;
   private lastHartYaw = 0;
+  private readonly hazards: Hazards;
 
   constructor(private readonly land: Vale, bake: Bake, level: Level) {
     this.ground = new Ground(land, BLADES.high);
@@ -49,6 +51,8 @@ export class ValeView {
     this.works = new Works(land);
     const living = new Living(land, this.works.fires, this.works.smoke);
     this.root.add(this.heavens.root, this.ground.root, this.woods.root, this.works.root, living.root);
+    this.hazards = new Hazards(land);
+    this.root.add(this.hazards.root);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0005;
@@ -96,6 +100,7 @@ export class ValeView {
     air.time.value = t % 3600;
     air.eye.value.copy(camera.position);
     air.feet.value.copy(focus);
+    air.gloom.value += ((saga?.gloom ?? 0) - air.gloom.value) * ease(1.4);
     air.listen.value += ((saga?.listening ? 1 : 0) - air.listen.value) * ease(6);
     shine(hour, saga ? rainAt(day, hour) : 0, { sun: this.sun, hemi: this.hemi, fog: this.fog });
     const lit = saga ? saga.lampsLit : true;
@@ -111,6 +116,8 @@ export class ValeView {
     this.lamplight(camera.position, t);
     this.graze(camera.position, dt, t);
     this.follow(saga, t, camera.position);
+    if (saga) this.hazards.update(saga, dt, t);
+    this.hazards.root.visible = !!saga;
   }
 
   /** The shadows travel with you, in whole steps of the shadow map so that their edges don't crawl. */

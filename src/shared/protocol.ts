@@ -13,6 +13,8 @@ export interface RosterEntry {
   calm?: boolean;
   /** What sort of creature, if it isn't a person. */
   kind?: string;
+  /** Has pieces of the window growing in them. */
+  glass?: boolean;
   /** How big, next to anybody else of the kind. */
   size?: number;
 }

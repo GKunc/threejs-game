@@ -7,8 +7,12 @@ import { PALETTE } from '../palette';
 import { bendLimb } from '../rig';
 import { type Job, type Shape, type Weights, blend, both, chain, ellipsoid, limb, polygonise, rough } from '../sdf';
 import { rod } from '../ships';
+import { Bird } from './bird';
+import { CALM, LEAD, Leaded, type Mood, burning, glint, metal, mostly, shardsMaterial, solid, splinter as grown } from './glass';
+import { Statue } from './statue';
 
-export type Beastly = BeastKind | 'hart' | 'sheep';
+/** What stands on four legs. The heron and the saint are made another way. */
+export type Beastly = Exclude<BeastKind, 'heron' | 'saint'> | 'hart' | 'sheep';
 type P3 = readonly [number, number, number];
 
 /** The same bones for everything on four legs. */
@@ -64,6 +68,16 @@ const FORMS: Record<Exclude<Beastly, 'alpha'>, Plan> = {
     back: [[0.34, 0.92, 0.76], [0.42, 0.6, 0.56], [0.4, 0.3, 0.86], [0.4, 0.08, 0.72]], backThick: [0.32, 0.2, 0.12, 0.15],
     extra: [ears([0.2, 1.1, -1.24], [0.34, 1.32, -1.1], 0.08), both(limb([0.1, 0.56, -1.72], [0.22, 0.78, -1.86], 0.05, 0.015))],
     cell: 0.07, color: 0x6d5a72, rough: 1, stride: 2.1, lift: 0.22, tint: fur(0.42),
+  },
+  // Built round its own face, with everything else following on behind.
+  boar: {
+    spine: [[0, 1.0, 0.95], [0, 1.14, 0.25], [0, 1.32, -0.5], [0, 1.12, -1.02], [0, 0.9, -1.4], [0, 0.58, -2.0]],
+    thick: [0.4, 0.55, 0.66, 0.52, 0.36, 0.17],
+    tail: [[0, 1.06, 1.34], [0, 0.72, 1.52]], tailThick: [0.05, 0.02],
+    front: [[0.36, 1.0, -0.6], [0.43, 0.62, -0.46], [0.41, 0.28, -0.54], [0.41, 0.07, -0.62]], frontThick: [0.29, 0.18, 0.1, 0.12],
+    back: [[0.3, 0.95, 0.84], [0.38, 0.6, 0.64], [0.36, 0.3, 0.94], [0.36, 0.07, 0.82]], backThick: [0.33, 0.17, 0.09, 0.12],
+    extra: [ellipsoid([0, 1.74, -0.4], [0.28, 0.32, 0.74]), ears([0.22, 1.16, -1.22], [0.38, 1.42, -1.04], 0.09), ellipsoid([0, 0.58, -2.02], [0.17, 0.15, 0.07])],
+    cell: 0.07, color: 0x7d6660, rough: 0.9, stride: 2.2, lift: 0.24, tint: fur(0.42),
   },
   // Too long in the arm and too thin in the middle, and it goes on its knuckles as if it had learned to walk again by itself.
   lantern: {
@@ -160,7 +174,7 @@ const bodies = new Map<Beastly, THREE.BufferGeometry>();
 const jobs = new Map<Beastly, Job>();
 /** Works on the animals a little at a time. True once they're all there. */
 export function prepareBeasts(deadline: number) {
-  for (const kind of ['hart', 'sheep', 'hound', 'lantern', 'fenbull', 'glassback'] as Beastly[]) {
+  for (const kind of ['hart', 'sheep', 'hound', 'lantern', 'boar', 'fenbull', 'glassback'] as Beastly[]) {
     if (bodies.has(kind)) continue;
     if (!jobs.has(kind)) jobs.set(kind, sculpt(PLANS[kind]));
     const job = jobs.get(kind)!;
@@ -184,17 +198,8 @@ function bodyOf(kind: Beastly): THREE.BufferGeometry {
   return bodies.get(kind)!;
 }
 
-const glint = (hue: number, k: number) => new THREE.Color(PALETTE[hue].glow).multiplyScalar(k);
-const shardsMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.1, flatShading: true, emissive: 0xffffff, emissiveIntensity: 1 });
-shardsMaterial.onBeforeCompile = (s) => {
-  s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vColor.rgb * 0.85;');
-};
-const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true });
-const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.7, flatShading: true });
-const burning = new THREE.MeshBasicMaterial({ vertexColors: true });
-burning.color.setScalar(1.6);
-
-type Trim = Array<[bone: number, geometry: THREE.BufferGeometry, material: THREE.Material]>;
+type Tail<T extends unknown[]> = T extends [unknown, unknown, ...infer R] ? R : never;
+type Trim = Array<[bone: number, geometry: THREE.BufferGeometry, material: THREE.Material, lamp?: boolean]>;
 const trims = new Map<Beastly, Trim>();
 /** The glass in them, and whatever else isn't flesh. Given in the animal's own space. */
 function trimOf(kind: Beastly): Trim {
@@ -202,13 +207,12 @@ function trimOf(kind: Beastly): Trim {
   const p = PLANS[kind];
   const rnd = seeded(kind.length * 31 + kind.charCodeAt(0));
   const made: Trim = [];
-  const piece = (bone: number, material: THREE.Material, make: (w: Masonry) => void) => {
+  const piece = (bone: number, material: THREE.Material, make: (w: Masonry) => void, lamp = false) => {
     const w = new Masonry(kind.length + bone);
     make(w);
-    if (!w.empty) made.push([bone, w.build(), material]);
+    if (!w.empty) made.push([bone, w.build(), material, lamp]);
   };
-  const splinter = (w: Masonry, x: number, y: number, z: number, h: number, hue: number, tilt: number, roll: number, thick = 0.16) =>
-    w.add(new THREE.ConeGeometry(h * thick, h, 4).translate(0, h * 0.42, 0).scale(1, 1, 0.55), glint(hue, 0.75 + rnd() * 0.5), at(x, y, z, 0, tilt, 1, roll), h * 0.02, 0.15);
+  const splinter = (w: Masonry, ...how: Tail<Parameters<typeof grown>>) => grown(w, rnd, ...how);
   const eyes = (color: THREE.ColorRepresentation, r: number, out = 0.62, up = 0.35) => piece(B.Head, burning, (w) => {
     const [, , , , head, nose] = p.spine;
     for (const s of [-1, 1]) w.add(new THREE.SphereGeometry(r, 6, 5), color, at(s * p.thick[4] * out, head[1] + p.thick[4] * up, head[2] + (nose[2] - head[2]) * 0.42), 0, 0);
@@ -260,6 +264,31 @@ function trimOf(kind: Beastly): Trim {
       }
     });
     piece(B.Head, solid, (w) => { for (const s of [-1, 1]) w.add(rod([s * 0.13, 0.56, -1.74], [s * 0.3, 0.86, -1.94], 0.05, 0.01, 6), 0xe6ddc4); });
+  } else if (kind === 'boar') {
+    eyes(glint(3, 2.6), 0.04, 0.78, 0.42);
+    // Its face is a window of its own: plates of it from the brow to the snout, and more on the shoulders.
+    const plate = (bone: number, shape: THREE.BufferGeometry, place: THREE.Matrix4) => {
+      const held = new THREE.Group();
+      new Leaded(bone + 90, 0.013).put(shape, mostly(3, [1, 1, 3, 5], 0.42, 0.25, 1.05), place).into(held, shardsMaterial);
+      for (const m of held.children as THREE.Mesh[]) made.push([bone, m.geometry, m.material as THREE.Material]);
+    };
+    plate(B.Head, new THREE.SphereGeometry(1, 6, 4, Math.PI - 0.25, Math.PI + 0.5, 0.2, 1.95), at(0, 0.88, -1.46, 0, -0.42, [0.5, 0.5, 0.72]));
+    for (const s of [-1, 1]) plate(B.Chest, new THREE.SphereGeometry(1, 4, 4, Math.PI + (s > 0 ? 1.75 : -0.35), 1.75, 0.42, 1.5), at(0, 1.26, -0.48, 0, 0, [0.77, 0.8, 0.9]));
+    piece(B.Head, solid, (w) => {
+      for (const s of [-1, 1]) {
+        w.add(rod([s * 0.16, 0.5, -1.74], [s * 0.46, 0.56, -1.98], 0.075, 0.065, 6), 0xd8ccb0).add(rod([s * 0.46, 0.56, -1.98], [s * 0.56, 0.98, -2.12], 0.065, 0.012, 6), 0xefe6cc);
+        w.add(rod([s * 0.14, 0.62, -1.6], [s * 0.36, 0.86, -1.8], 0.05, 0.014, 6), 0xd8ccb0);
+      }
+    });
+    // Bristles, and what it has put out, still hanging there.
+    piece(B.Chest, solid, (w) => { for (let i = 0; i < 34; i++) { const h = 0.32 + rnd() * 0.42; w.add(new THREE.ConeGeometry(0.035, h, 4).translate(0, h / 2, 0), rnd() < 0.3 ? 0x5a4a44 : 0x241f26, at((rnd() - 0.5) * 0.34, 1.94, -1 + rnd() * 1.05, 0, 0.5 + rnd() * 0.5, 1, (rnd() - 0.5) * 0.9)); } });
+    piece(B.Spine, solid, (w) => { for (let i = 0; i < 18; i++) { const h = 0.24 + rnd() * 0.3; w.add(new THREE.ConeGeometry(0.03, h, 4).translate(0, h / 2, 0), 0x241f26, at((rnd() - 0.5) * 0.3, 1.62, 0.05 + rnd() * 0.6, 0, 0.7 + rnd() * 0.4, 1, (rnd() - 0.5) * 0.9)); } });
+    piece(B.Chest, metal, (w) => {
+      for (const [x, y, z] of [[0.7, 1.3, -0.1], [-0.72, 1.36, 0.02], [0.66, 1.42, 0.24], [-0.62, 1.12, 0.3]]) {
+        w.add(rod([x, y + 0.24, z], [x, y, z], 0.012, 0.012, 4), LEAD).add(new THREE.ConeGeometry(0.1, 0.1, 6), LEAD, at(x, y, z)).add(new THREE.CylinderGeometry(0.075, 0.06, 0.2, 6), 0x2c2c34, at(x, y - 0.15, z)).add(new THREE.CylinderGeometry(0.08, 0.08, 0.025, 6), LEAD, at(x, y - 0.26, z));
+      }
+    });
+    piece(B.Hips, shardsMaterial, (w) => { for (let i = 0; i < 6; i++) splinter(w, (rnd() - 0.5) * 0.5, 1.32, 0.55 + rnd() * 0.5, 0.24 + rnd() * 0.3, 3, 0.4 + rnd() * 0.4, (rnd() - 0.5) * 1.2); });
   } else if (kind === 'lantern') {
     // It wears what it was carrying.
     eyes(glint(0, 2.4), 0.034, 0.5, 0.05);
@@ -274,9 +303,9 @@ function trimOf(kind: Beastly): Trim {
       w.add(rod([x, y, z], [x, y - 0.32, z], 0.012, 0.012, 4), 0x34344e).add(new THREE.ConeGeometry(0.11, 0.12, 6), 0x34344e, at(x, y - 0.35, z)).add(new THREE.CylinderGeometry(0.085, 0.07, 0.03, 6), 0x34344e, at(x, y - 0.58, z));
     };
     for (const light of [false, true]) {
-      piece(B.Chest, light ? burning : metal, (w) => { hang(w, 0.42, 1.7, 0.05, light); hang(w, -0.38, 1.66, 0.12, light); hang(w, 0.1, 1.5, 0.3, light); });
-      piece(B.LegRF, light ? burning : metal, (w) => hang(w, 0.6, 1.25, -0.2, light));
-      piece(B.LegLF + 1, light ? burning : metal, (w) => hang(w, -0.54, 0.8, -0.4, light));
+      piece(B.Chest, light ? burning : metal, (w) => { hang(w, 0.42, 1.7, 0.05, light); hang(w, -0.38, 1.66, 0.12, light); hang(w, 0.1, 1.5, 0.3, light); }, light);
+      piece(B.LegRF, light ? burning : metal, (w) => hang(w, 0.6, 1.25, -0.2, light), light);
+      piece(B.LegLF + 1, light ? burning : metal, (w) => hang(w, -0.54, 0.8, -0.4, light), light);
     }
   } else if (kind === 'hart') {
     eyes(new THREE.Color(0xffc070), 0.024, 0.66, 0.2);
@@ -328,7 +357,7 @@ export class Animal {
   private readonly joints: P3[];
   private readonly mesh: THREE.SkinnedMesh;
   private readonly near: THREE.BufferGeometry;
-  private readonly trim: THREE.Mesh[] = [];
+  private readonly lamps: THREE.Mesh[] = [];
   private readonly material: THREE.MeshStandardMaterial;
   private readonly now: Stance = { ...REST };
   private phase = Math.random();
@@ -353,15 +382,18 @@ export class Animal {
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.4);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.group.add(this.mesh);
-    for (const [bone, g, material] of trimOf(kind)) {
+    for (const [bone, g, material, lamp] of trimOf(kind)) {
       const m = new THREE.Mesh(g, material);
       const [x, y, z] = this.joints[bone];
       m.position.set(-x, -y, -z);
       m.castShadow = material !== burning;
       this.bones[bone].add(m);
-      this.trim.push(m);
+      if (lamp) this.lamps.push(m);
     }
   }
+
+  /** The lanterns it carries, for as long as it wants them. */
+  light(on: boolean) { for (const m of this.lamps) m.visible = on; }
 
   afar(far: boolean) { this.mesh.geometry = far ? rough(this.near, this.plan.cell * 2.4) : this.near; }
 
@@ -492,6 +524,14 @@ const BLOW_STANCES: Record<number, [Stance, Stance, Stance]> = {
   [Action.Slam]: [st({ pitch: 0.72, drop: -0.24, neck: 0.1, head: -0.3, jaw: -0.6, paw: 1.1, reach: 1 }), st({ pitch: -0.24, drop: 0.24, neck: -0.45, jaw: -0.3 }), st({ pitch: -0.12, drop: 0.16, neck: -0.2 })],
   [Action.Charge]: [st({ pitch: -0.1, drop: 0.14, neck: -0.45, head: -0.25, paw: 0.24 }), st({ pitch: -0.08, drop: 0.08, neck: -0.62, head: -0.3 }), st({ neck: -0.1, drop: 0.05 })],
 };
+/** Quake is a slam with the whole body behind it, and Dive a leap that comes down where it likes. */
+BLOW_STANCES[Action.Quake] = [st({ pitch: 0.86, drop: -0.3, neck: 0.35, head: -0.4, jaw: -0.8, paw: 1.25, reach: 1 }), st({ pitch: -0.34, drop: 0.4, neck: -0.5, jaw: -0.3 }), st({ pitch: -0.2, drop: 0.3, neck: -0.3 })];
+BLOW_STANCES[Action.Dive] = [st({ pitch: -0.12, drop: 0.46, neck: 0.3, head: -0.1, jaw: -0.3 }), st({ pitch: 0.24, neck: -0.2, jaw: -0.85, paw: 0.8, reach: 1 }), st({ pitch: -0.26, drop: 0.36, neck: -0.2 })];
+/** The boar does with its head what the rest do with a paw. */
+const TUSKS: typeof BLOW_STANCES = {
+  [Action.Swipe]: [st({ pitch: -0.12, drop: 0.06, neck: -0.42, head: -0.1, sway: -0.5 }), st({ pitch: 0.1, neck: 0.5, head: 0.1, jaw: -0.4, sway: 0.62 }), st({ neck: 0.1, sway: 0.2 })],
+  [Action.Charge]: [st({ pitch: 0.02, drop: 0.12, neck: -0.12, head: -0.22, paw: 0.42 }), st({ pitch: 0.02, drop: 0.04, neck: -0.16, head: -0.24 }), st({ neck: -0.1, drop: 0.05 })],
+};
 const STUNNED = st({ pitch: -0.24, drop: 0.32, neck: -0.62, head: -0.1, jaw: -0.3 });
 const KNELT = st({ pitch: -0.34, drop: 0.44, neck: -0.5, head: -0.35 });
 
@@ -506,7 +546,9 @@ export class Creature {
   /** On its knees, with nothing left. */
   down = false;
   readonly look = -1;
-  private readonly body: Animal;
+  /** How it feels about you. */
+  mood: Mood = CALM;
+  private readonly body: Animal | Bird | Statue;
   private readonly tag: THREE.Sprite;
   private readonly canvas = document.createElement('canvas');
   private taggedHp = -1;
@@ -517,13 +559,18 @@ export class Creature {
   private hurt = 0;
   private readonly tall: boolean;
 
-  constructor(readonly name: string, readonly color: number, kind: BeastKind, private readonly size: number) {
+  /** From the ground to where you'd look it in the eye. */
+  readonly height: number;
+
+  constructor(readonly name: string, readonly color: number, readonly kind: BeastKind, private readonly size: number) {
     this.tall = kind !== 'hound' && kind !== 'alpha';
-    this.body = new Animal(kind);
+    this.height = { hound: 1.1, alpha: 1.1, fenbull: 2, glassback: 1.9, lantern: 2.3, boar: 1.6, heron: 3.3, saint: 3.9 }[kind] * size;
+    this.body = kind === 'heron' ? new Bird() : kind === 'saint' ? new Statue() : new Animal(kind);
     this.body.group.scale.setScalar(size);
     this.root.add(this.body.group);
     this.light = new THREE.PointLight(PALETTE[color].glow, kind === 'hound' ? 2.5 : 7, kind === 'hound' ? 5 : 9, 1.6);
-    this.light.position.set(0, (kind === 'hound' ? 1 : 1.9) * size, 0);
+    this.light.position.set(0, kind === 'hound' ? size : Math.max(1.9 * size, this.height * 0.7), kind === 'heron' ? -1.9 : kind === 'saint' ? -2.6 : 0);
+    if (kind === 'saint') [this.light.distance, this.light.decay] = [15, 1.3];
     this.root.add(this.light);
     this.canvas.width = 512;
     this.canvas.height = 128;
@@ -531,7 +578,7 @@ export class Creature {
     map.colorSpace = THREE.SRGBColorSpace;
     this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false, fog: false }));
     this.tag.scale.set(2.2, 0.55, 1);
-    this.tag.position.y = { hound: 1.65, alpha: 1.65, fenbull: 3, glassback: 2.9, lantern: 3 }[kind] * size;
+    this.tag.position.y = this.height + 0.9;
     this.root.add(this.tag);
   }
 
@@ -558,15 +605,22 @@ export class Creature {
     this.turn += (clamp(turned, -3, 3) - this.turn) * (1 - Math.exp(-6 * dt));
     this.air += ((p.grounded ? 0 : 1) - this.air) * (1 - Math.exp(-(p.grounded ? 20 : 12) * dt));
     const speed = Math.hypot(p.vx, p.vz) / this.size;
-    const { stance, quick } = this.stanceOf(p);
-    this.body.move(dt, t + p.id, { speed: p.grounded ? Math.max(speed, Math.abs(this.turn) * 0.35) : speed, turn: this.turn, slope: 0, air: this.air, stance, quick, breath: this.down ? 3.4 : 2.1 });
+    const pace = p.grounded ? Math.max(speed, Math.abs(this.turn) * 0.35) : speed;
+    if (this.body instanceof Animal) {
+      const { stance, quick } = this.stanceOf(p);
+      this.body.move(dt, t + p.id, { speed: pace, turn: this.turn, slope: 0, air: this.air, stance, quick, breath: this.down ? 3.4 : 2.1 });
+      if (this.kind === 'lantern') this.body.light(this.mood.phase === 0 || (this.down && Math.sin(t * 23) > 0.6));
+    } else this.body.act(p, dt, t, this.mood, { speed: pace, turn: this.turn, air: this.air });
     if (Math.round(p.hp) !== this.taggedHp) {
       if (this.taggedHp > p.hp) this.hurt = 1;
       this.drawTag(Math.round(p.hp), p.maxHp);
     }
     this.hurt *= Math.exp(-6 * dt);
     this.body.group.position.set((Math.random() - 0.5) * this.hurt * 0.09, 0, (Math.random() - 0.5) * this.hurt * 0.09);
-    this.light.intensity = this.down ? 5 + Math.sin(t * 2.4) * 3 : this.tall ? 5 : 1.5;
+    this.light.intensity = this.down ? 5 + Math.sin(t * 2.4) * 3
+      : this.kind === 'saint' ? (this.mood.awake ? 9 + this.mood.phase * 6 : 1.5)
+      : this.kind === 'heron' ? 2.6
+      : this.kind === 'lantern' && this.mood.phase > 0 ? 2.2 : this.tall ? 5 : 1.5;
     this.tip.set(p.x, p.y + 1, p.z);
   }
 
@@ -574,9 +628,10 @@ export class Creature {
     if (this.down) return { stance: KNELT, quick: 3 };
     if (p.action === Action.Stun) return { stance: STUNNED, quick: 7 };
     const blow = BLOWS[p.action];
-    const three = BLOW_STANCES[p.action];
+    const three = (this.kind === 'boar' && TUSKS[p.action]) || BLOW_STANCES[p.action];
     if (!blow || !three) return { stance: REST, quick: 7 };
     if (p.actionT < blow.windup) return { stance: three[0], quick: blow.heavy ? 6 : 9 };
+    if (p.action === Action.Dive && !p.grounded) return { stance: three[1], quick: 12 };
     if (p.actionT < blow.windup + blow.active) return { stance: three[1], quick: 30 };
     return { stance: three[2], quick: 8 };
   }

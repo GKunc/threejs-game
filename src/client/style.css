@@ -205,6 +205,10 @@ kbd {
 #boss { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 50%; width: min(520px, 60vw); transform: translateX(-50%); text-align: center; }
 #boss-name { font: 600 30px/1 var(--display); }
 #boss-health { display: block; width: 100%; margin-top: 4px; filter: drop-shadow(0 2px 6px rgb(10 12 30 / 0.6)); }
+/* Where it's going to change its mind. */
+#boss-turns path { fill: #ffcf4a; stroke: var(--lead); stroke-width: 2; }
+#boss-says { min-height: 1.2em; margin: -2px auto 0; font-size: 20px; line-height: 1.2; font-weight: 600; text-wrap: balance; opacity: 0; transition: opacity 0.5s; }
+#boss-says.on { opacity: 1; }
 #lesson {
   position: absolute; top: max(16px, env(safe-area-inset-top)); left: 50%; width: min(600px, calc(100vw - 32px)); transform: translateX(-50%);
   padding: 12px 24px 14px; background: rgb(20 26 58 / 0.78); text-shadow: none;
@@ -315,6 +319,8 @@ body:has(#talk:not([hidden])) :is(#compass, #quest, #purse, #powers, #vitals, #c
 #journal p { margin-top: 5px; text-wrap: pretty; }
 #journal .goal { font-weight: 600; }
 #journal .over { opacity: 0.62; }
+#journal .kept { display: grid; gap: 6px; padding-top: 14px; border-top: 2px solid rgb(245 234 212 / 0.25); }
+#journal .kept b { font-weight: 600; color: #ffd98c; }
 
 /* Panels over the game */
 #board, #pause {
@@ -433,6 +439,7 @@ body:has(#talk:not([hidden])) #touch { visibility: hidden !important; }
   .touch #lesson { left: calc(max(12px, env(safe-area-inset-left)) + 176px); right: 112px; width: auto; transform: none; padding: 6px 16px 8px; }
   #boss { width: 48vw; }
   #boss-name { font-size: 24px; }
+  #boss-says { font-size: 16px; }
   #school { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; align-items: center; }
   #window { width: auto; height: calc(100dvh - 40px); }
   #pane { position: static; margin: 0; padding: 0; background: none; }
