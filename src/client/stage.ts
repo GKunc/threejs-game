@@ -80,6 +80,13 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Moves what the camera's looking at to one side, as a share of the screen, and brightens everything. With nothing, puts it all back. */
+  look(x = 0, y = 0, bright = 1) {
+    this.renderer.toneMappingExposure = 1.05 * bright;
+    if (x || y) this.camera.setViewOffset(innerWidth, innerHeight, x * innerWidth, y * innerHeight, innerWidth, innerHeight);
+    else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+  }
+
   /** Takes a picture of something with nothing behind it, to be used as a texture. */
   bake = (object: THREE.Object3D, camera: THREE.Camera, width: number, height: number) => {
     const target = new THREE.WebGLRenderTarget(width, height, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 });

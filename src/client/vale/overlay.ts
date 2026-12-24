@@ -116,13 +116,13 @@ export class Overlay {
       g.fillStyle = '#f5ead4';
       g.fillText(name, s.x, 19);
     }
-    const mark = (x: number, w: number, h: number, color: string, a: number) => {
+    const mark = (x: number, w: number, h: number, color: string, a: number, rim = '#161a33') => {
       const path = new Path2D(`M${x} ${27 - h / 2}L${x + w / 2} 27L${x} ${27 + h / 2}L${x - w / 2} 27Z`);
       g.globalAlpha = a;
       g.fillStyle = color;
       g.fill(path);
       g.lineWidth = 2.5;
-      g.strokeStyle = '#161a33';
+      g.strokeStyle = rim;
       g.stroke(path);
     };
     for (const h of HEARTHS) {
@@ -138,6 +138,12 @@ export class Overlay {
     if (h.state === 'stand' && Math.hypot(h.x - p.x, h.z - p.z) > 12) {
       const s = to(h.x, h.z);
       if (s) mark(s.x, 10, 13, '#c98f4e', s.a);
+    }
+    // Hollow: somebody close by has work, but you haven't said yes to it.
+    for (const o of saga.offers) {
+      if (Math.hypot(o.at[0] - p.x, o.at[1] - p.z) > 90) continue;
+      const s = to(o.at[0], o.at[1]);
+      if (s) mark(s.x, 13, 18, '#161a33', s.a, '#f5b32e');
     }
     const goal = saga.tracked?.at;
     if (goal) {

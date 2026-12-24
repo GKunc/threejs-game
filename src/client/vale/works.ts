@@ -88,6 +88,7 @@ export class Works {
   readonly smoke: Array<{ x: number; y: number; z: number; s: number }> = [];
   readonly lids = new Map<string, THREE.Object3D>();
   private readonly stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, flatShading: true });
+  private readonly wicks = new Map<string, THREE.Mesh>();
   private readonly ember = glowing(air.night, 0.9, 0.9);
   private readonly home = glowing(air.night, 0.06, 1.7);
   private readonly lamp = glowing(air.lamps, 0.25, 2.6);
@@ -137,7 +138,14 @@ export class Works {
         s.box(0.42, 0.3, 0.42, 0, 0.1, 0, OLD, 0.3, 0.03);
         s.rod([0, 0, 0], [0, 3.25, 0], 0.085, 0.06, BEAM);
         s.rod([0, 3.12, 0], [0, 3.3, 0.46], 0.045, 0.035, IRON, 5);
-        this.lantern(s, 0, 2.62, 0.44, 1);
+        this.lantern(s, 0, 2.62, 0.44, 1, f.id ? 'body' : 'lamp', f.id ? 0x2c2a30 : AMBER);
+        if (!f.id) return;
+        // Dark until somebody comes along with a light.
+        const wick = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.105, 0.29, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(AMBER).multiplyScalar(1.7) }));
+        wick.position.set(f.x + Math.sin(f.turn) * 0.44, f.y + 2.62, f.z + Math.cos(f.turn) * 0.44);
+        wick.visible = false;
+        this.wicks.set(f.id, wick);
+        this.root.add(wick);
         return;
       }
       case 'well': {
@@ -281,7 +289,7 @@ export class Works {
     }
   }
 
-  private lantern(s: Site, x: number, y: number, z: number, k: number, where: 'lamp' | 'home' = 'lamp', color: THREE.ColorRepresentation = AMBER) {
+  private lantern(s: Site, x: number, y: number, z: number, k: number, where: Stuff = 'lamp', color: THREE.ColorRepresentation = AMBER) {
     s.put(new THREE.CylinderGeometry(0.13 * k, 0.1 * k, 0.3 * k, 6), color, at(x, y, z), 0, 0.05, where);
     s.put(new THREE.ConeGeometry(0.2 * k, 0.22 * k, 6), IRON, at(x, y + 0.26 * k, z));
     s.put(new THREE.CylinderGeometry(0.15 * k, 0.12 * k, 0.06 * k, 6), IRON, at(x, y - 0.17 * k, z));
@@ -768,6 +776,8 @@ export class Works {
   }
 
   /** What changes as things happen: the mill, the boom, the well, and what's been opened. */
+  kindle(lit: (id: string) => boolean) { for (const [id, m] of this.wicks) m.visible = lit(id); }
+
   update(dt: number, now: { turning: boolean; open: boolean; well: boolean; chests: (id: string) => boolean }) {
     const ease = 1 - Math.exp(-3 * dt);
     this.spin += ((now.turning ? 0.55 : 0) - this.spin) * (1 - Math.exp(-0.5 * dt));

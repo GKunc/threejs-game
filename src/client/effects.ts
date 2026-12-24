@@ -102,6 +102,32 @@ export class Effects {
     }
   }
 
+  /** A palm on the ground: the air goes out in rings along it, and everything loose jumps. */
+  heave(at: { x: number; y: number; z: number }, color: number) {
+    for (let i = 0; i < 4; i++) {
+      const mesh = new THREE.Mesh(hoopGeometry, hoopMaterial.clone());
+      (mesh.material as THREE.MeshBasicMaterial).color.set(i ? 0xe8dcc8 : PALETTE[color].glow);
+      mesh.position.set(at.x, at.y + 0.1 + i * 0.34, at.z);
+      this.scene.add(mesh);
+      this.waves.push({ mesh, v: new THREE.Vector3(0, 1.4 * i, 0), age: -i * 0.03, life: 0.46, grow: 12.5 - i * 1.6, strength: 0.7 - i * 0.14 });
+    }
+    const grit = new THREE.Color(0x8c8478);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      const r = 1.2 + Math.random() * 4.4;
+      const n = this.nextCinder;
+      this.nextCinder = (n + 1) % CINDERS;
+      const s = this.cinders[n];
+      s.p.set(at.x + Math.cos(a) * r, at.y + 0.1, at.z + Math.sin(a) * r);
+      s.v.set(Math.cos(a) * 0.8, 5 + Math.random() * 4.5, Math.sin(a) * 0.8);
+      s.axis.randomDirection();
+      s.spin = 3 + Math.random() * 9;
+      s.size = 0.06 + Math.random() * 0.13;
+      s.life = s.max = 1 + Math.random() * 0.5;
+      s.hot.copy(grit).multiplyScalar(0.5 + Math.random() * 0.6);
+    }
+  }
+
   /** Embers left hanging where somebody dashed through. */
   embers(at: { x: number; y: number; z: number }, color: number, count: number) {
     const c = new THREE.Color(PALETTE[color].glow).lerp(new THREE.Color(1, 1, 1), 0.3);
@@ -176,7 +202,7 @@ export class Effects {
       const w = this.waves[i];
       w.age += dt;
       w.mesh.position.addScaledVector(w.v, dt);
-      w.mesh.scale.setScalar(0.5 + w.age * w.grow);
+      w.mesh.scale.setScalar(Math.max(0.01, 0.5 + w.age * w.grow));
       (w.mesh.material as THREE.MeshBasicMaterial).opacity = w.strength * Math.max(0, 1 - w.age / w.life);
       if (w.age >= w.life) {
         w.mesh.removeFromParent();

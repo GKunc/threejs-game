@@ -241,17 +241,39 @@ export class Beast implements Brain {
   }
 }
 
-/** The last monk the isles sent down. She fights the way you do, only she has been at it longer. */
+/** Somebody who fights the way you do, only they have been at it longer. */
+export interface Style {
+  name: string; title?: string; maxHp: number; might: number; skill: number;
+  traits: number; slotA: number; slotB: number;
+  phases?: Array<{ below: number; says: string; pace?: number }>;
+  /** What they have left when they give in. Without it they fight to the end. */
+  spent?: number;
+}
 export const AVERIL = {
-  name: 'Averil', title: 'The last monk. She is still listening.', maxHp: 430, might: 0.6,
+  name: 'Averil', title: 'The last monk. She is still listening.', maxHp: 430, might: 0.6, skill: 0.72,
+  traits: Trait.FourthCut | Trait.LongReach, slotA: Special.Whirl, slotB: Special.Flash,
   phases: [{ below: 0.66, says: 'The stones are singing. Stay off the lines.' }, { below: 0.36, says: 'All of them, now.' }],
-  /** What she has left when she goes down on her knees. */
   spent: 0.13,
-  /** The stand she takes before the big ones, so that you can see them coming. */
-  poised: { flash: 17, whirl: 12 },
+} satisfies Style;
+/** What the stones remember of her doesn't give in. */
+const ECHO: Style = { ...AVERIL, title: 'The stones have kept her exactly as she was.', spent: undefined };
+/** Three bouts, and each time they've been practising. */
+export const PIKE: Style[] = [
+  { name: 'Rowan Pike', maxHp: 175, might: 0.42, skill: 0.42, traits: 0, slotA: Special.None, slotB: Special.None, spent: 0.1 },
+  { name: 'Rowan Pike', maxHp: 235, might: 0.48, skill: 0.56, traits: Trait.FourthCut, slotA: Special.None, slotB: Special.Flash, spent: 0.1 },
+  { name: 'Rowan Pike', maxHp: 300, might: 0.54, skill: 0.7, traits: Trait.FourthCut | Trait.QuickHands, slotA: Special.Whirl, slotB: Special.Flash, spent: 0.1 },
+];
+const CAPTAIN: Style = {
+  name: 'The Captain of the Candour', title: 'Still at the wheel. There has not been a wheel for years.', maxHp: 520, might: 0.58, skill: 0.62,
+  traits: Trait.FourthCut | Trait.LongReach, slotA: Special.Whirl, slotB: Special.Flash,
 };
+export const DUELLISTS = { averil: AVERIL as Style, echo: ECHO, pike: PIKE[0], captain: CAPTAIN };
+export type DuelSort = keyof typeof DUELLISTS;
+export const styled = (s: Style): Partial<Build> => ({ side: 2, fallCost: 0, maxHp: s.maxHp, might: s.might, least: s.spent ? 1 : 0, traits: s.traits, slotA: s.slotA, slotB: s.slotB });
+/** The stand they take before the big ones, so that you can see them coming. */
+const POISED = { flash: 17, whirl: 12 };
 
-export class Averil extends Bot {
+export class Duellist extends Bot {
   awake = false;
   still = false;
   phase = 0;
@@ -260,16 +282,9 @@ export class Averil extends Bot {
   ready?: { left: number; of: number; key: number; reach?: number };
   private cool = 60;
 
-  constructor(id: number, ring: Circle, private readonly prey: number, yaw: number) {
-    super(id, 0.72, { push: true, pull: true, throw: true }, ring);
+  constructor(id: number, readonly sort: DuelSort, readonly style: Style, ring: Circle, private readonly prey: number, yaw: number) {
+    super(id, style.skill, { push: true, pull: true, throw: true }, ring);
     this.yaw = yaw;
-  }
-
-  static build(): Partial<Build> {
-    return {
-      side: 2, fallCost: 0, maxHp: AVERIL.maxHp, might: AVERIL.might, least: 1,
-      traits: Trait.FourthCut | Trait.LongReach, slotA: Special.Whirl, slotB: Special.Flash,
-    };
   }
 
   change(ticks: number) {
@@ -304,8 +319,8 @@ export class Averil extends Bot {
       }
     }
     if (--this.cool < 0 && me.action === Action.None && me.blade && me.grounded && foe.shield === 0) {
-      if (gap > 4 && gap < 9 && me.focus > C.COST.flash) this.ready = { left: AVERIL.poised.flash, of: AVERIL.poised.flash, key: Key.SpecialB };
-      else if (gap < 3.2 && me.focus > C.COST.whirl) this.ready = { left: AVERIL.poised.whirl, of: AVERIL.poised.whirl, key: Key.SpecialA, reach: C.WHIRL.range + C.PLAYER_RADIUS };
+      if (me.slotB && gap > 4 && gap < 9 && me.focus > C.COST.flash) this.ready = { left: POISED.flash, of: POISED.flash, key: Key.SpecialB };
+      else if (me.slotA && gap < 3.2 && me.focus > C.COST.whirl) this.ready = { left: POISED.whirl, of: POISED.whirl, key: Key.SpecialA, reach: C.WHIRL.range + C.PLAYER_RADIUS };
       if (this.ready) return idle;
     }
     return super.think(world, crowd);

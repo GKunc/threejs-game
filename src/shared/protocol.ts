@@ -19,6 +19,9 @@ export interface RosterEntry {
   dress?: Dress;
   /** How big, next to anybody else of the kind. */
   size?: number;
+  /** Which robe, if it isn't a plain one, and how many times it has been quilted. */
+  garb?: string;
+  quilt?: number;
 }
 
 /** Browser to room: a run of consecutive inputs, flattened as keys, yaw, pitch, keys, yaw, pitch… */

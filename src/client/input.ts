@@ -6,7 +6,7 @@ const CODES: Record<string, number> = {
   KeyA: Key.Left, ArrowLeft: Key.Left, KeyD: Key.Right, ArrowRight: Key.Right,
   Space: Key.Jump, ShiftLeft: Key.Dash, ShiftRight: Key.Dash,
   KeyQ: Key.Push, KeyE: Key.Pull, KeyF: Key.Throw,
-  KeyR: Key.SpecialA, KeyC: Key.SpecialB,
+  KeyR: Key.SpecialA, KeyC: Key.SpecialB, KeyG: Key.SpecialC,
 };
 const BUTTONS: Record<number, number> = { 0: Key.Attack, 1: Key.Throw, 2: Key.Guard };
 
@@ -16,8 +16,8 @@ export const isTouch = matchMedia('(hover: none) and (pointer: coarse)').matches
 const THUMBS: Array<[string, number, number, number, number]> = [
   ['Swing', Key.Attack, 88, 26, 26], ['Guard', Key.Guard, 66, 126, 22], ['Jump', Key.Jump, 62, 34, 126],
   ['Dash', Key.Dash, 58, 112, 100], ['Push', Key.Push, 56, 186, 78], ['Pull', Key.Pull, 56, 172, 144], ['Throw', Key.Throw, 56, 106, 170],
-  // These two get their names, and appear, once there's something to put in them.
-  ['', Key.SpecialA, 60, 30, 200], ['', Key.SpecialB, 60, 98, 236],
+  // These three get their names, and appear, once there's something to put in them.
+  ['', Key.SpecialA, 60, 30, 200], ['', Key.SpecialB, 60, 98, 236], ['', Key.SpecialC, 60, 170, 212],
 ];
 
 /** Turns keyboard, mouse and touch into the one Input shape the game understands. */

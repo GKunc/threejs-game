@@ -32,6 +32,9 @@ export interface Build {
   traits: number;
   slotA: number;
   slotB: number;
+  slotC: number;
+  /** Which blade they carry, from `HILTS`. */
+  hilt: number;
   maxHp: number;
   /** Multiplies the damage they do. */
   might: number;
@@ -56,7 +59,7 @@ export interface Build {
 }
 /** The side of people nobody fights with. */
 export const NEUTRAL = -1;
-export const PLAIN: Build = { traits: 0, slotA: 0, slotB: 0, maxHp: C.MAX_HP, might: 1, side: 0, fallCost: Infinity, locked: 0, armour: 1, pace: 1, bulk: 0, poise: 0, front: 1, least: 0 };
+export const PLAIN: Build = { traits: 0, slotA: 0, slotB: 0, slotC: 0, hilt: 0, maxHp: C.MAX_HP, might: 1, side: 0, fallCost: Infinity, locked: 0, armour: 1, pace: 1, bulk: 0, poise: 0, front: 1, least: 0 };
 
 interface Extra {
   build: Build;
@@ -132,6 +135,8 @@ export class World {
       this.resolvePush(p, viewTick);
     } else if (p.action === Action.Pull && p.actionT === C.PULL.fire) {
       this.resolvePull(p, viewTick);
+    } else if (p.action === Action.Heave && p.actionT === C.HEAVE.windup) {
+      this.resolveHeave(p, viewTick);
     } else if (p.action === Action.Throw && p.actionT === C.THROW.fire && p.blade) {
       p.blade = 0;
       const cp = Math.cos(p.pitch);
@@ -214,8 +219,8 @@ export class World {
   rebuild(id: number, change: Partial<Build>) {
     const { build } = this.extra.get(id)!;
     Object.assign(build, change);
-    const { traits, slotA, slotB, maxHp, locked, pace, bulk } = build;
-    Object.assign(this.players.get(id)!, { traits, slotA, slotB, maxHp, locked, pace, bulk });
+    const { traits, slotA, slotB, slotC, hilt, maxHp, locked, pace, bulk } = build;
+    Object.assign(this.players.get(id)!, { traits, slotA, slotB, slotC, hilt, maxHp, locked, pace, bulk });
   }
 
   private climbBack(p: PlayerState, cost: number, by: number) {
@@ -248,8 +253,8 @@ export class World {
     }
     const { id, kills, deaths, ack, prevKeys } = p;
     const e = this.extra.get(id)!;
-    const { traits, slotA, slotB, maxHp, locked, pace, bulk } = e.build;
-    Object.assign(p, newPlayer(id), { kills, deaths, ack, prevKeys, traits, slotA, slotB, maxHp, locked, pace, bulk, hp: maxHp });
+    const { traits, slotA, slotB, slotC, hilt, maxHp, locked, pace, bulk } = e.build;
+    Object.assign(p, newPlayer(id), { kills, deaths, ack, prevKeys, traits, slotA, slotB, slotC, hilt, maxHp, locked, pace, bulk, hp: maxHp });
     e.shaken = 0;
     p.x = best.x;
     p.z = best.z;
@@ -330,31 +335,56 @@ export class World {
 
   private resolvePush(p: PlayerState, viewTick: number) {
     this.events.push(['push', p.id]);
-    for (const { t, dist } of this.targets(p, viewTick, C.PUSH.range, C.PUSH.arc, 3)) {
+    const wide = has(p, Trait.WidePush);
+    const range = C.PUSH.range + (wide ? C.WIDE.range : 0);
+    for (const { t, dist } of [...this.targets(p, viewTick, range, C.PUSH.arc + (wide ? C.WIDE.arc : 0), 3)]) {
       this.markHurt(t, p);
-      if (this.sturdy(t)) {
-        this.shake(t, C.PUSH_POISE);
-        continue;
-      }
+      if (this.lean(p, t, C.DEAD_WEIGHT.push)) continue;
       stun(t, C.PUSH.stun);
       const launch = C.PUSH.speed + C.PUSH.hurtBonus * (1 - t.hp / t.maxHp);
-      const power = launch * (1 - 0.3 * (dist / C.PUSH.range));
+      const power = launch * (1 - 0.3 * (dist / range));
       this.shove(t, -Math.sin(p.yaw), -Math.cos(p.yaw), power, C.PUSH.lift, 14);
     }
   }
 
   private resolvePull(p: PlayerState, viewTick: number) {
-    let best: { t: PlayerState; dist: number; off: number } | undefined;
-    for (const c of this.targets(p, viewTick, C.PULL.range, C.PULL.arc, 5)) {
-      if (!this.sturdy(c.t) && (!best || c.off < best.off)) best = c;
+    const gathers = has(p, Trait.Gather);
+    // Whoever they're looking at most directly comes first.
+    const found = [...this.targets(p, viewTick, C.PULL.range, gathers ? C.GATHER.arc : C.PULL.arc, 5)]
+      .filter((c) => gathers || !this.sturdy(c.t)).sort((a, b) => a.off - b.off).slice(0, gathers ? C.GATHER.most : 1);
+    if (!found.length) this.events.push(['pull', p.id, 0]);
+    for (const { t, dist } of found) {
+      this.events.push(['pull', p.id, t.id]);
+      this.markHurt(t, p);
+      if (this.lean(p, t, C.DEAD_WEIGHT.pull)) continue;
+      stun(t, C.PULL.stun);
+      // Close targets need less speed, or they'd sail straight past.
+      this.shove(t, p.x - t.x, p.z - t.z, Math.min(C.PULL.speed, 3 + dist * 1.6), C.PULL.lift, 10);
     }
-    this.events.push(['pull', p.id, best?.t.id ?? 0]);
-    if (!best) return;
-    const { t, dist } = best;
-    this.markHurt(t, p);
-    stun(t, C.PULL.stun);
-    // Close targets need less speed, or they'd sail straight past.
-    this.shove(t, p.x - t.x, p.z - t.z, Math.min(C.PULL.speed, 3 + dist * 1.6), C.PULL.lift, 10);
+  }
+
+  /** What a push or a pull does before it moves anybody. True if there's nobody left to move: too big, or too late. */
+  private lean(p: PlayerState, t: PlayerState, harm: number) {
+    const weight = has(p, Trait.DeadWeight);
+    if (weight) this.damage(t, p, harm, 'blade');
+    if (!isAlive(t)) return true;
+    if (!this.sturdy(t)) return false;
+    this.shake(t, C.PUSH_POISE * (weight ? C.DEAD_WEIGHT.poise : 1));
+    return true;
+  }
+
+  private resolveHeave(p: PlayerState, viewTick: number) {
+    const power = C.HEAVE.damage * this.extra.get(p.id)!.build.might;
+    for (const { t } of [...this.targets(p, viewTick, C.HEAVE.range, Math.PI, C.HEAVE.height)]) {
+      this.damage(t, p, power, 'blade');
+      if (!isAlive(t)) continue;
+      if (this.sturdy(t)) {
+        this.shake(t, C.HEAVE.poise);
+        continue;
+      }
+      stun(t, C.HEAVE.stun);
+      this.shove(t, t.x - p.x, t.z - p.z, C.HEAVE.speed, C.HEAVE.lift, 24);
+    }
   }
 
   private shove(t: PlayerState, dx: number, dz: number, speed: number, lift: number, ticks: number) {
@@ -465,7 +495,8 @@ export class World {
     for (const b of [...this.blades]) {
       const owner = this.players.get(b.owner);
       if (!owner) continue;
-      const power = C.THROW.damage * this.extra.get(owner.id)!.build.might;
+      const long = has(owner, Trait.LongThrow);
+      const power = (C.THROW.damage + (long ? C.LONG_THROW.damage : 0)) * this.extra.get(owner.id)!.build.might;
       if (b.returning) {
         const dx = owner.x - b.x;
         const dy = owner.y + 1.3 - b.y;
@@ -484,7 +515,7 @@ export class World {
       b.travelled += step;
       if (!b.returning) {
         const stone = this.land.near(b.x, b.z).some((s) => inSolid(s, b.x, b.y, b.z, 0));
-        if (stone || b.y < this.land.groundAt(b.x, b.z, b.y + 1) + 0.2 || b.travelled >= C.THROW.range) this.turnBack(b);
+        if (stone || b.y < this.land.groundAt(b.x, b.z, b.y + 1) + 0.2 || b.travelled >= C.THROW.range + (long ? C.LONG_THROW.range : 0)) this.turnBack(b);
       }
       for (const t of this.players.values()) {
         if (!this.hostile(owner.id, t.id) || !isAlive(t) || t.shield > 0 || isDodging(t) || b.hit.has(t.id)) continue;

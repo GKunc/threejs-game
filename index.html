@@ -32,28 +32,38 @@
     </form>
   </main>
 
-  <section id="path" aria-labelledby="path-title">
-    <div id="path-main">
-      <header><h2 id="path-title">The Isles</h2><button type="button" id="path-back">Back to the isles</button></header>
-      <p id="path-standing"><span id="path-level"></span> <button type="button" id="path-points"></button></p>
+  <section id="path" data-tab="map" aria-label="Map, skills, blades and robes">
+    <header>
+      <div id="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-map" aria-controls="path-map">Map</button>
+        <button type="button" role="tab" id="tab-skills" aria-controls="path-skills">Skills</button>
+        <button type="button" role="tab" id="tab-wear" aria-controls="path-wear">Blades and robes</button>
+      </div>
+      <button type="button" id="path-back">Back<span id="path-where"> to the isles</span></button>
+    </header>
+    <p id="path-standing"><span id="path-level"></span> <button type="button" id="path-points"></button></p>
+    <div id="path-map" role="tabpanel" aria-labelledby="tab-map">
       <div id="undervale" hidden>
         <svg id="chart" role="group" aria-label="Map of the Undervale"></svg>
         <p id="chart-line"><span id="chart-hearth" aria-live="polite"></span> <button type="button" id="chart-go">Travel there</button></p>
         <ul id="journal"></ul>
       </div>
-      <svg id="map" role="group" aria-label="Map of the isles"></svg>
-      <div id="isle" aria-live="polite">
-        <h3 id="isle-name"></h3>
-        <p id="isle-about"></p>
-        <ul id="isle-facts"></ul>
-        <p id="isle-bell"></p>
-        <div class="actions"><button type="button" id="travel">Travel to the bell</button></div>
-        <button type="button" id="down">Take the ferry down to the Undervale</button>
+      <div id="the-isles">
+        <svg id="map" role="group" aria-label="Map of the isles"></svg>
+        <div id="isle" aria-live="polite">
+          <h3 id="isle-name"></h3>
+          <p id="isle-about"></p>
+          <ul id="isle-facts"></ul>
+          <p id="isle-bell"></p>
+          <div class="actions"><button type="button" id="travel">Travel to the bell</button></div>
+          <button type="button" id="down">Take the ferry down to the Undervale</button>
+        </div>
       </div>
       <p id="path-saving" hidden>This browser won't let the game save anything, so your progress lasts until you close the page.</p>
     </div>
-    <div id="school">
-      <div id="skills" role="group" aria-label="Skills"></div>
+    <div id="path-skills" role="tabpanel" aria-labelledby="tab-skills" hidden>
+      <div id="skill-level"><div class="bar"><i class="now" id="skill-xp"></i></div><p id="skill-points" role="status"></p></div>
+      <div id="schools"></div>
       <div id="skill" aria-live="polite">
         <h3 id="skill-name"></h3>
         <p id="skill-text"></p>
@@ -63,6 +73,10 @@
           <button type="button" id="take-back">Take back all points</button>
         </div>
       </div>
+    </div>
+    <div id="path-wear" role="tabpanel" aria-labelledby="tab-wear" hidden>
+      <div id="blades" role="group" aria-label="Blades"><h3>Blades</h3></div>
+      <div id="robes" role="group" aria-label="Robes"><h3>Robes</h3></div>
     </div>
   </section>
 

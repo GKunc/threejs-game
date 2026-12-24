@@ -10,7 +10,9 @@ import { Journey, type Note } from '../solo/journey';
 import { EMBERS, MOVES, WHIRL_FROM, buildOf, levelOf, pointsOf, specialsOf } from '../solo/progress';
 import { Sound } from './audio';
 import { Effects } from './effects';
-import { Fighter, makeSword, pickLook } from './fighter';
+import { hiltOf } from '../solo/outfit';
+import { Fighter, pickLook } from './fighter';
+import { makeSword } from './swords';
 import { Guides } from './guides';
 import { prepareLooks } from './human';
 import { $, HOW, Hud } from './hud';
@@ -167,6 +169,7 @@ const path = new PathScreen(progress, () => raise().land, {
   travel: (bell) => { closeMap(); journey?.travel(bell); },
   changed: () => { journey?.refit(); vale?.saga?.refit(); learnedMoves(); },
   lit: () => { sound.unlock(); sound.chime(0.9, true); },
+  worn: () => { sound.unlock(); sound.page(); },
 });
 
 // ---------- The land underneath ----------
@@ -252,6 +255,8 @@ function openMap() {
   return true;
 }
 function closeMap() {
+  mirror = undefined;
+  stage.look();
   document.body.dataset.screen = 'game';
   controls.capture();
 }
@@ -379,7 +384,9 @@ function begin(next: Mode, s = new Session()) {
   session.onEvents = onEvents;
   session.onRoster = () => {
     for (const [id, f] of fighters) {
-      if (session.roster.has(id)) continue;
+      const r = session.roster.get(id);
+      // Somebody who has changed their clothes is drawn afresh.
+      if (r && (!(f instanceof Fighter) || (f.garb === (r.garb ?? '') && f.quilt === (r.quilt ?? 0)))) continue;
       f.dispose();
       fighters.delete(id);
       seen.delete(id);
@@ -513,16 +520,22 @@ function actionSounds(p: PlayerState) {
     if (p.action !== was.action) {
       if (p.action === Action.Whirl) sound.whirl(v);
       else if (p.action === Action.Flash) sound.flash(v);
-      else if (p.action === Action.Throw) sound.swing(v, true);
+      else if (p.action === Action.Throw || p.action === Action.Heave) sound.swing(v, true);
       else if (strikeOf(p)) sound.swing(v, p.action === Action.Swing3 || p.action === Action.Swing4);
     }
     // The hoop goes out as the blade starts to turn, not as they draw it back.
     if (p.action === Action.Whirl && p.actionT >= C.WHIRL.windup && !was.hoop) effects.whirl(p, fighters.get(p.id)?.color ?? 0);
+    if (p.action === Action.Heave && p.actionT >= C.HEAVE.windup && !was.hoop) {
+      effects.heave(p, fighters.get(p.id)?.color ?? 0);
+      sound.crumble(v);
+      sound.push(v);
+      if (p.id === session.id) shake = Math.max(shake, 0.4);
+    }
     if (p.action === Action.Flash && p.dashT > 0) effects.embers(p, fighters.get(p.id)?.color ?? 0, 3);
     if (p.dashT > 0 && !was.dash) sound.dash(v);
     if ((!p.grounded && !was.airborne && p.vy > 4) || p.leaps > was.leaps) sound.jump(v);
   }
-  const hoop = p.action === Action.Whirl && p.actionT >= C.WHIRL.windup;
+  const hoop = (p.action === Action.Whirl && p.actionT >= C.WHIRL.windup) || (p.action === Action.Heave && p.actionT >= C.HEAVE.windup);
   seen.set(p.id, { action: p.action, dash: p.dashT > 0, airborne: !p.grounded, leaps: p.leaps, hoop });
 }
 
@@ -566,6 +579,33 @@ function follow(me: PlayerState, dt: number) {
   cam.rotation.set(pitch, yaw, 0, 'YXZ');
 }
 
+let mirror: { yaw: number; far: number } | undefined;
+/** In front of the monk, while they're trying things on. */
+function reflect(me: PlayerState, dt: number) {
+  const mounted = !!vale?.saga?.riding;
+  const tall = innerWidth < innerHeight;
+  const want = mounted ? 5 : tall ? 3.5 : 3.1;
+  const y = me.y + (mounted ? 1.5 : 1);
+  if (!mirror) {
+    // From whichever side of the front there's room to stand on.
+    const front = (mounted ? vale!.view.hartYaw : me.yaw) + Math.PI;
+    let best = { yaw: front, far: 0 };
+    for (const turn of [0.5, -0.5, 0, 0.9, -0.9, 1.4, -1.4]) {
+      let far = 0.8;
+      while (far < want && !session.land.blocked(me.x + Math.sin(front + turn) * far, y + 0.4, me.z + Math.cos(front + turn) * far, 0.3)) far += 0.15;
+      if (far > best.far + 0.4) best = { yaw: front + turn, far: Math.min(far, want) };
+    }
+    mirror = best;
+  }
+  // Round to the back and home again, slowly, so that a cloak can be seen as well.
+  mirror.yaw += dt * 0.35;
+  const cam = stage.camera;
+  cam.position.set(me.x + Math.sin(mirror.yaw) * mirror.far, y + 0.35, me.z + Math.cos(mirror.yaw) * mirror.far);
+  cam.position.y = Math.max(cam.position.y, session.land.groundAt(cam.position.x, cam.position.z, y + 1) + 0.3);
+  cam.lookAt(me.x, y, me.z);
+  stage.look(tall ? 0 : -0.23, tall ? 0.24 : 0, vale?.saga ? 1 + vale.view.dark * 1.3 : 1.35);
+}
+
 const heightOf = (f: Fighter | Creature) => (f instanceof Creature ? f.height : (f.down ? 1.2 : 1.72) * (session.roster.get(f.state.id)?.size ?? 1));
 
 // ---------- Every frame ----------
@@ -584,27 +624,30 @@ function frame(now: number) {
   const view = session.view(now);
   const saga = vale?.saga;
   vale?.before(view.players.find((p) => p.id === session.id), dt, t);
-  for (const p of view.players) {
+  const fitting = alone() && path.fitting;
+  for (let p of view.players) {
     let f = fighters.get(p.id);
+    // The game stands still behind the map, but what they pick up has to be in their hand.
+    if (fitting && p.id === session.id) p = { ...p, hilt: hiltOf(progress.wears.blade).hilt, blade: 1 };
     const r = session.roster.get(p.id);
     if (!f) {
       if (!r) continue;
       // Only earlier arrivals count as taken, so everyone in the room sees the same faces.
       const taken = new Set([...fighters].filter(([id]) => id < p.id).map(([, other]) => other.look));
       const look = r.look ?? pickLook(r.name, p.id, taken);
-      f = r.kind ? new Creature(r.name, r.color, r.kind as BeastKind, r.size ?? 1) : new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm, r.size, r.dress);
+      f = r.kind ? new Creature(r.name, r.color, r.kind as BeastKind, r.size ?? 1) : new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm, r.size, r.dress, r.garb, r.quilt);
       fighters.set(p.id, f);
       stage.scene.add(f.root, f.trail);
     }
     if (saga && p.id !== session.id) {
-      f.down = saga.kneeler === p.id;
+      f.down = saga.isDown(p.id);
       f.mood = saga.moodOf(p.id);
     }
     if (f instanceof Creature) {
       f.update(p, dt, t);
       beasts.set(p.id, { action: p.action, struck: vale!.beastSounds(p, beasts.get(p.id), f, loudness(p)) });
     } else if (saga && p.id === session.id) {
-      f.armed = vale!.drawn(p, dt);
+      f.armed = vale!.drawn(p, dt) || fitting;
       f.seat = saga.riding ? vale!.view.hartSeat : undefined;
       // In the saddle you face the way the hart does, whichever way you're looking.
       f.update(f.seat ? { ...p, yaw: vale!.view.hartYaw } : p, dt, t);
@@ -623,7 +666,7 @@ function frame(now: number) {
   for (const [owner, x, y, z] of view.blades) {
     let b = thrown.get(owner);
     if (!b) {
-      b = makeSword(PALETTE[session.roster.get(owner)?.color ?? 0].glow);
+      b = makeSword(PALETTE[session.roster.get(owner)?.color ?? 0].glow, view.players.find((p) => p.id === owner)?.hilt);
       b.children.forEach((c) => { c.position.y -= 0.7; });
       thrown.set(owner, b);
       stage.scene.add(b);
@@ -642,7 +685,12 @@ function frame(now: number) {
   if (mode !== 'menu' && mine?.state) {
     const me = view.players.find((p) => p.id === session.id) ?? mine.state;
     const speaker = saga?.talk && fighters.get(saga.talk.id);
-    if (!vale?.camera(me, speaker && { x: speaker.root.position.x, y: speaker.root.position.y, z: speaker.root.position.z, h: heightOf(speaker) }, stage.camera, dt)) follow(me, dt);
+    if (mirror && !fitting) {
+      mirror = undefined;
+      stage.look();
+    }
+    if (fitting) reflect(me, dt);
+    else if (!vale?.camera(me, speaker && { x: speaker.root.position.x, y: speaker.root.position.y, z: speaker.root.position.z, h: heightOf(speaker) }, stage.camera, dt)) follow(me, dt);
     focus = focusAt.set(me.x, me.y, me.z);
     const moved = lastTip.distanceTo(mine.tip) / Math.max(dt, 0.001);
     lastTip.copy(mine.tip);

@@ -8,6 +8,10 @@ export const GEAR = {
   flask: { name: 'Another flask', does: 'Carry one more draught.', price: [30, 60] },
 } as const;
 export type Gear = keyof typeof GEAR;
+/** Blades and robes that somebody sells, and for how much. */
+export const WARES = { 'blade:reed': 70, 'blade:bell': 110, 'robe:marsh': 60 } as const;
+export type Ware = keyof typeof WARES;
+export const SPRIG_PRICE = 5;
 /** Things worth carrying, and what each does for you. Ids are what saves hold, so they outlive the names. */
 export const KEEPSAKES = {
   'patience-feather': { name: "Patience's feather", does: 'You are a little quicker on your feet in a fight.' },
@@ -16,6 +20,7 @@ export const KEEPSAKES = {
   'saint-lead': { name: "Iron from Vorrel's hem", does: 'You take 8% less damage.' },
   'averil-breath': { name: "Averil's way of breathing", does: 'Your focus comes back faster in a fight.' },
   'sedge-set': { name: 'A blade set straight', does: 'Your blade does 8% more damage.' },
+  'pike-ribbon': { name: "Rowan Pike's ribbon", does: 'You take 5% less damage.' },
 } as const;
 export type Keepsake = keyof typeof KEEPSAKES;
 export const DRAUGHT_HEAL = 55;
@@ -55,6 +60,10 @@ export const VALE_WORTH: Array<readonly [string, number]> = [
   ['quest:miller', 120], ['quest:teeth', 45], ['quest:toll', 45], ['quest:reeds', 60], ['quest:monk', 150],
   ['fight:olddens', 30], ['fight:wreck', 40], ['fight:glassfall', 45], ['fight:listeners', 35],
   ['fight:patience', 35], ['fight:snuffer', 45], ['fight:saint', 60],
+  ['quest:fire', 50], ['quest:letters', 45], ['quest:lamps', 50], ['quest:verses', 50], ['quest:list', 60],
+  ['fight:hunt-twins', 35], ['fight:hunt-slough', 35], ['fight:hunt-kindling', 35], ['fight:hunt-captain', 40], ['fight:hunt-penance', 40],
+  ['road:robbers', 20], ['road:patrol', 25], ['road:hounds', 15], ['road:pedlar', 10], ['road:hurt', 20], ['road:duel1', 30], ['road:duel2', 30], ['road:duel3', 30],
+  ['echo:heron', 25], ['echo:boar', 25], ['echo:saint', 25], ['echo:averil', 25],
 ];
 
 const HEARTH_IDS = new Set(HEARTHS.map((h) => h.id));

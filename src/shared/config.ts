@@ -55,7 +55,7 @@ export const HP_REGEN = 8 * DT;
 export const HP_REGEN_DELAY = 6 * TICK_RATE;
 export const KILL_HEAL = 40;
 
-export const COST = { leap: 12, dash: 18, push: 40, pull: 30, throw: 25, whirl: 45, flash: 40 } as const;
+export const COST = { leap: 12, dash: 18, push: 40, pull: 30, throw: 25, whirl: 45, flash: 40, heave: 50 } as const;
 
 export interface Swing { windup: number; active: number; total: number; damage: number; arc: number; range: number; shove?: number }
 export const SWINGS: Swing[] = [
@@ -78,6 +78,32 @@ export const QUICK = { windup: 1, total: 3 };
 /** Opening: extra damage against someone who is stunned. */
 export const OPENING = 1.5;
 export const SECOND_WIND = { heal: 70, focus: 40 };
+/** The open hand. Wide Push: how much farther and wider it goes. */
+export const WIDE = { range: 1.5, arc: 0.55 };
+/** Light Touch: what's left of the cost of a push, a pull or a throw. */
+export const LIGHT_TOUCH = 2 / 3;
+/** Gather: how many a pull brings at once, and how far to the sides it looks for them. */
+export const GATHER = { most: 3, arc: 0.6 };
+/** Dead Weight: what a push and a pull do by themselves, and how much harder they are on the footing of anything big. */
+export const DEAD_WEIGHT = { push: 14, pull: 10, poise: 2 };
+/** Long Throw: added to how far the blade flies, and how hard it hits. */
+export const LONG_THROW = { range: 7, damage: 9 };
+/** Everybody round you goes up in the air and stays there a moment. */
+export const HEAVE = { windup: 9, total: 26, damage: 18, range: 6, height: 3, lift: 10.5, speed: 3, stun: 32, poise: 90 };
+/** How much faster focus comes back to somebody dressed for it. */
+export const CALM = 1.35;
+
+/** What a blade changes about a cut. The first is what everybody carries online. */
+export interface Hilt { reach: number; arc: number; windup: number; total: number; damage: number }
+export const HILTS: Hilt[] = [
+  { reach: 0, arc: 0, windup: 0, total: 0, damage: 1 },
+  // Thin and short.
+  { reach: -0.3, arc: 0, windup: -1, total: -3, damage: 0.84 },
+  // Broad and heavy.
+  { reach: 0.15, arc: 0.1, windup: 2, total: 5, damage: 1.45 },
+  // A short blade on a long haft.
+  { reach: 0.75, arc: 0.4, windup: 1, total: 2, damage: 0.92 },
+];
 /** Gliding: how fast you sink, how fast you travel, and how fast rising air carries you up. */
 export const GLIDE = { sink: 1.7, speed: 10.5, lift: 8 };
 /** Running with nobody to fight nearby. */

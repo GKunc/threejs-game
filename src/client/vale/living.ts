@@ -32,8 +32,9 @@ function sprites(places: Array<[x: number, y: number, z: number, size: number, m
 /** The small things that move by themselves: fire, smoke, lamplight, fireflies and birds. */
 export class Living {
   readonly root = new THREE.Group();
+  private readonly halos: THREE.Mesh;
 
-  constructor(land: Vale, fires: Array<{ x: number; y: number; z: number; s: number }>, smoke: Array<{ x: number; y: number; z: number; s: number }>) {
+  constructor(private readonly land: Vale, fires: Array<{ x: number; y: number; z: number; s: number }>, smoke: Array<{ x: number; y: number; z: number; s: number }>) {
     const rnd = seeded(808);
     const flames = sprites(fires.flatMap((f) => [0, 1, 2].map((i) => [f.x + (i - 1) * 0.16 * f.s, f.y, f.z + (i % 2) * 0.12, f.s * (0.62 + (i % 2) * 0.24), i * 3.7 + f.x] as [number, number, number, number, number])), `
         vec3 up = vec3(0.0, 1.0, 0.0);
@@ -59,17 +60,18 @@ export class Living {
         float a = smoothstep(1.0, 0.15, d + n * 0.45) * k * 0.4;
         gl_FragColor = vec4(mix(mid, low, 0.5) * 0.85 + glow * 0.07 * (1.0 - night), a);`);
     // Lamplight in the air. The village ones go out together; the others are ordinary oil.
-    const halos = sprites(land.lamps.map((l) => [l.x, l.y, l.z, 1, l.village ? 1 : 0]), `
+    const halos = sprites(land.lamps.map((l) => [l.x, l.y, l.z, l.id ? 0 : 1, l.village ? 1 : 0]), `
         float on = mix(1.0, lamps, more) * night;
         vec4 at = viewMatrix * vec4(spot.xyz, 1.0);
         float far = -at.z;
         at.xy += q * (1.35 + far * 0.012);
         at.z += 0.5;
-        k = on * (0.94 + 0.06 * sin(time * 7.0 + spot.x * 3.0)) * smoothstep(620.0, 200.0, far);
+        k = on * spot.w * (0.94 + 0.06 * sin(time * 7.0 + spot.x * 3.0)) * smoothstep(620.0, 200.0, far);
         gl_Position = projectionMatrix * at;`, `
         float d = length(q);
         float a = pow(max(0.0, 1.0 - d), 2.4) * 0.62 + pow(max(0.0, 1.0 - d * 3.2), 2.0) * 0.8;
         gl_FragColor = vec4(vec3(1.0, 0.68, 0.32) * a * k, a);`, { blending: THREE.AdditiveBlending });
+    this.halos = halos;
     const swarm = sprites(Array.from({ length: 150 }, () => [rnd() * 60, rnd() * 3.4, rnd() * 60, 0.05 + rnd() * 0.05, rnd() * 10]), `
         vec3 box = vec3(60.0, 3.4, 60.0);
         vec3 p = spot.xyz + vec3(sin(time * 0.31 + more), sin(time * 0.5 + more * 2.0) * 0.4, cos(time * 0.27 + more * 3.0)) * 1.6;
@@ -124,5 +126,12 @@ export class Living {
     }));
     mesh.frustumCulled = false;
     return mesh;
+  }
+
+  /** Puts a glow round the road lamps that are lit, and takes it away from the ones that aren't. */
+  kindle(lit: (id: string) => boolean) {
+    const spot = this.halos.geometry.attributes.spot as THREE.InstancedBufferAttribute;
+    this.land.lamps.forEach((l, i) => { if (l.id) spot.setW(i, lit(l.id) ? 1 : 0); });
+    spot.needsUpdate = true;
   }
 }

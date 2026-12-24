@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { Action, BLOWS, type PlayerState, isGalloping, newPlayer } from '../../shared/player';
 import { type Progress, buildOf, levelOf } from '../../solo/progress';
 import { Vale } from '../../vale/land';
-import { Saga, type ValeNote } from '../../vale/saga';
-import { DRAUGHT_HEAL, GEAR, type Gear, type ValeSave, maxDraughts, parseVale } from '../../vale/state';
+import { Saga, type Shop, type ValeNote } from '../../vale/saga';
+import { DRAUGHT_HEAL, GEAR, type Gear, SPRIG_PRICE, type ValeSave, WARES, type Ware, maxDraughts, parseVale } from '../../vale/state';
+import { hiltOf, robeOf } from '../../solo/outfit';
 import { NOTICES, OLD_NOTICE, STAGES } from '../../vale/tale';
 import type { Sound } from '../audio';
 import type { Effects } from '../effects';
@@ -37,7 +38,7 @@ export class ValePlay {
   saga?: Saga;
   private readonly speech: Speech;
   private readonly overlay = new Overlay();
-  private panel: 'board' | 'edda' | 'maud' | '' = '';
+  private panel: 'board' | Shop | '' = '';
   private listenTap = false;
   private lastSave = 0;
   private hoof = 0;
@@ -153,12 +154,16 @@ export class ValePlay {
     camera.rotation.set(wide ? 0.13 : 0.02, turn, 0, 'YXZ');
     view.placeHart({ ...at(wide ? 4.3 : 1.1, wide ? 6.2 : 7), yaw: 0.75, speed: 0, state: 'stand' }, undefined, dt, t);
     const look = pickLook(who.name, 1, new Set());
-    if (this.monk && (this.monk.color !== who.color || this.monk.look !== look)) this.dismissMonk();
+    // Dressed the way they were left.
+    const { blade, robe } = this.a.progress.wears;
+    const quilt = this.save.gear.robe;
+    const m = this.monk;
+    if (m && (m.color !== who.color || m.look !== look || m.garb !== robe || m.quilt !== quilt)) this.dismissMonk();
     if (!this.monk && isReady(look)) {
-      this.monk = new Fighter('', who.color, 1, true, look);
+      this.monk = new Fighter('', who.color, 1, true, look, undefined, false, 1, undefined, robe, quilt);
       this.a.stage.scene.add(this.monk.root, this.monk.trail);
     }
-    this.monk?.update({ ...newPlayer(1), ...at(wide ? 2.1 : -0.7, wide ? 4.9 : 5.2), yaw: -0.5, grounded: 1 }, dt, t);
+    this.monk?.update({ ...newPlayer(1), ...at(wide ? 2.1 : -0.7, wide ? 4.9 : 5.2), yaw: -0.5, grounded: 1, hilt: hiltOf(blade).hilt }, dt, t);
     view.update(t, dt, camera, this.from.copy(at(2, 5) as THREE.Vector3), undefined, this.a.stage.level, 19.1, 1);
   }
   private dismissMonk() {
@@ -278,7 +283,7 @@ export class ValePlay {
 
   // ---------- The board, the shops and the endings
 
-  private openPanel(which: 'board' | 'edda' | 'maud') {
+  private openPanel(which: 'board' | Shop) {
     this.panel = which;
     this.fillPanel();
   }
@@ -287,12 +292,20 @@ export class ValePlay {
     this.speech.hide();
   }
 
-  private readonly goods: Record<'edda' | 'maud', Array<Gear | 'draught'>> = { edda: ['edge', 'robe', 'tack'], maud: ['draught', 'flask'] };
+  /** What each of them has out. Blades and robes go off the table once they're yours. */
+  private stock(who: Shop): Good[] {
+    const saga = this.saga!;
+    const wares = (Object.keys(WARES) as Ware[]).filter((w) => !saga.owns(w));
+    if (who === 'maud') return ['draught', 'flask'];
+    if (who === 'pedlar') return ['draught', 'sprig', ...wares.filter((w) => w === 'robe:marsh')];
+    return ['edge', 'robe', 'tack', ...wares.filter((w) => w === 'blade:reed' || (w === 'blade:bell' && saga.at('toll') === 'done'))];
+  }
+  private get notices() { return NOTICES.filter((n) => !this.saga!.at(n.quest) && (!n.if || n.if(this.saga!))); }
 
   private fillPanel() {
     const saga = this.saga!;
     if (this.panel === 'board') {
-      const open = NOTICES.filter((n) => !saga.at(n.quest));
+      const open = this.notices;
       const list: Option[] = [
         ...open.map((n) => ({ text: n.by, detail: `${n.coin} coin`, about: n.text })),
         { text: 'An old notice', about: OLD_NOTICE },
@@ -303,37 +316,45 @@ export class ValePlay {
     }
     if (!this.panel) return;
     const { coin } = saga.save;
-    const list: Option[] = this.goods[this.panel].map((g) => {
+    const list: Option[] = this.stock(this.panel).map((g) => {
+      if (g === 'sprig') return { text: 'A sprig of emberwort', about: `Two make a draught, when you rest by a fire. You carry ${saga.save.herbs}, and you have ${coin} coin.`, detail: `${SPRIG_PRICE} coin`, bar: coin < SPRIG_PRICE ? `${SPRIG_PRICE} coin, more than you have` : undefined };
+      if (g in WARES) {
+        const [kind, id] = g.split(':');
+        const thing = kind === 'blade' ? hiltOf(id) : robeOf(id);
+        const cost = WARES[g as Ware];
+        return { text: thing.name, about: `${kind === 'blade' ? 'A blade' : 'A robe'}. ${thing.text} You have ${coin} coin.`, detail: `${cost} coin`, bar: coin < cost ? `${cost} coin, more than you have` : undefined };
+      }
       if (g === 'draught') {
         const full = saga.save.draughts >= maxDraughts(saga.save);
         return { text: 'A draught', about: `Gives back ${DRAUGHT_HEAL} health. You carry ${saga.save.draughts} of ${maxDraughts(saga.save)}, and you have ${coin} coin.`, detail: `${saga.draughtPrice} coin`, bar: full ? 'You can carry no more' : coin < saga.draughtPrice ? `${saga.draughtPrice} coin, more than you have` : undefined };
       }
-      const price = saga.price(g);
-      const have = saga.save.gear[g];
-      const of = GEAR[g].price.length;
+      const gear = g as Gear;
+      const price = saga.price(gear);
+      const have = saga.save.gear[gear];
+      const of = GEAR[gear].price.length;
       return {
-        text: of > 1 && have ? `${GEAR[g].name} (you have ${have} of ${of})` : GEAR[g].name, about: `${GEAR[g].does} You have ${coin} coin.`,
+        text: of > 1 && have ? `${GEAR[gear].name} (you have ${have} of ${of})` : GEAR[gear].name, about: `${GEAR[gear].does} You have ${coin} coin.`,
         detail: `${price} coin`, bar: price === undefined ? 'Nothing better to be had' : coin < price ? `${price} coin, more than you have` : undefined,
       };
     });
-    this.speech.show(this.panel === 'edda' ? 'Edda Voss' : 'Maud Thistle', `You have ${coin} coin.`, [...list, { text: "That's all." }]);
+    this.speech.show({ edda: 'Edda Voss', maud: 'Maud Thistle', pedlar: 'Tansy Fob' }[this.panel], `You have ${coin} coin.`, [...list, { text: "That's all." }]);
   }
 
   private pick(i: number) {
     const saga = this.saga!;
     if (!this.panel) return saga.pick(i);
     if (this.panel === 'board') {
-      const open = NOTICES.filter((n) => !saga.at(n.quest));
+      const open = this.notices;
       if (i < open.length) saga.takeNotice(open[i].quest);
       else if (i === open.length) return;
       else return this.closePanel();
       this.a.sound.page();
       return this.fillPanel();
     }
-    const goods = this.goods[this.panel];
+    const goods = this.stock(this.panel);
     if (i >= goods.length) return this.closePanel();
     const g = goods[i];
-    if (g === 'draught' ? saga.buyDraught() : saga.buy(g)) this.a.sound.coin();
+    if (g === 'draught' ? saga.buyDraught() : g === 'sprig' || g in WARES ? saga.buyWare(g as Ware | 'sprig') : saga.buy(g as Gear)) this.a.sound.coin();
     this.fillPanel();
   }
 
@@ -427,7 +448,9 @@ export class ValePlay {
       this.beat = { step: 0, wait: 0.9 };
       if (n.who === 'heron') sound.croak(1);
       else if (n.who === 'saint') sound.waking(1);
-      else if (n.who === 'averil') sound.stone(1, 4);
+      else if (n.who === 'averil' || n.who === 'echo') sound.stone(1, 4);
+      else if (n.who === 'captain') sound.gong(0.7);
+      else if (n.who === 'pike') sound.chime(0.5);
       else sound.growl(1, 0.4);
       if (n.who === 'boar' || n.who === 'lantern') this.a.shake(0.35);
     } else if (n.kind === 'phase') {
@@ -466,7 +489,23 @@ export class ValePlay {
     else if (n.kind === 'shop') this.openPanel(n.who);
     else if (n.kind === 'board') this.openPanel('board');
     else if (n.kind === 'ferry') this.a.ferry();
-    else if (n.kind === 'refused') hud.note(n.text);
+    else if (n.kind === 'did') {
+      hud.tell(n.text, xpText(n.xp));
+      sound.chime(0.7, true);
+    } else if (n.kind === 'fed') {
+      effects.spark(at!, 0xff8a34, 46, 5);
+      sound.crumble(0.4);
+    } else if (n.kind === 'letter') {
+      hud.note(`A letter for ${n.name}`);
+      sound.page();
+    } else if (n.kind === 'lit') {
+      effects.spark(at!, 0xffc46a, 40, 4);
+      sound.chime(0.8, true);
+      hud.note(n.left ? `Lit. ${n.left} to go` : 'All five are lit');
+    } else if (n.kind === 'owned') {
+      hud.tell(n.name, `${n.text} ${isTouch ? 'Tap Map' : 'Press Tab'} to try it on.`);
+      sound.chime(0.8, true);
+    } else if (n.kind === 'refused') hud.note(n.text);
     else if (n.kind === 'tip') hud.tell('', n.text);
   }
 
@@ -493,4 +532,5 @@ export class ValePlay {
     return struck;
   }
 }
+type Good = Gear | Ware | 'draught' | 'sprig';
 export const RIDE_ZOOM = { back: 7.4, up: 1.05 };

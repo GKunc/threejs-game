@@ -2,7 +2,7 @@ import { type Circle, type Land, type Solid, distanceTo, inSolid, pillar } from 
 import { Hue, seeded } from '../solo/isles';
 import { fbm, mix, noise, smooth } from './noise';
 import {
-  BASKET, BRIDGE, BUILDINGS, type Building, CART, CHESTS, EAST_CART, FIELDS, HEARTHS, KNEELER, MERE, PADS, PLACES, RIDGE, RIVER, ROADS, type Spot, TRAILS,
+  BASKET, BRIDGE, BUILDINGS, type Building, CART, CHESTS, EAST_CART, FIELDS, HEARTHS, KNEELER, MERE, PADS, PLACES, RIDGE, RIVER, ROADS, type Spot, TRAILS, WAYSIDE,
 } from './places';
 
 /** The terrain is a grid of heights, this many cells across and this wide each. */
@@ -103,7 +103,8 @@ export class Vale implements Land {
   readonly fixtures: Fixture[] = [];
   readonly herbs: Herb[] = [];
   /** Lamps in the village, and whatever else shines at night. */
-  readonly lamps: Array<{ x: number; y: number; z: number; village: boolean }> = [];
+  /** The ones with an id are dark until somebody lights them. */
+  readonly lamps: Array<{ x: number; y: number; z: number; village: boolean; id?: string }> = [];
   readonly roads = ROADS.map((r) => curve(r));
   readonly river = curve(RIVER, 8);
   /** The keepers' boom across the road at the Bulkhead. */
@@ -391,6 +392,7 @@ export class Vale implements Land {
       this.lamp(x, z, true);
     }
     for (const [x, z] of [[52, 45], [66, 33], [47, 27], [70, 58], [-14, 16], [-60, 10], [28, -80]]) this.lamp(x, z, true);
+    for (const l of WAYSIDE) this.lamp(l.x, l.z, false, l.id);
     for (const h of HEARTHS) post('hearth', h.x, h.z, Math.atan2(h.x, h.z), 0.75, 0.5, h.id);
     for (const c of CHESTS) post('chest', c.x, c.z, c.turn, 0.6, 0.8, c.id);
     add({ kind: 'cart', ...CART, y: y(CART.x, CART.z), id: 'mere' });
@@ -487,11 +489,11 @@ export class Vale implements Land {
     }
   }
 
-  private lamp(x: number, z: number, village: boolean) {
+  private lamp(x: number, z: number, village: boolean, id?: string) {
     const y = this.heightAt(x, z);
-    this.fixtures.push({ kind: 'lamp', x, y, z, turn: Math.atan2(58 - x, 38 - z) });
+    this.fixtures.push({ kind: 'lamp', x, y, z, turn: Math.atan2(58 - x, 38 - z), id });
     this.solid({ ...pillar(x, z, 0.14, y - 1, y + 3), slim: true });
-    this.lamps.push({ x, y: y + 2.95, z, village });
+    this.lamps.push({ x, y: y + 2.95, z, village, id });
   }
 
   private wall(x: number, z: number, turn: number, long: number, h: number) {

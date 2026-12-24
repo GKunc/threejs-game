@@ -66,6 +66,19 @@ export const LISTENERS = { x: 300, z: -70, ring: 12 };
 /** Where the Snuffer comes from: the south road, just past the lamps. */
 export const SOUTH_GATE: Spot = [72, 80];
 
+/** Five lamps on the open road that nobody has kept lit. */
+export interface Wayside { id: string; x: number; z: number; name: string }
+export const WAYSIDE: Wayside[] = [
+  { id: 'hag', x: -171, z: -80, name: 'the Hagwood road' },
+  { id: 'mere', x: -99.8, z: 20.9, name: 'the mere road' },
+  { id: 'north', x: 88, z: -178, name: 'the north road' },
+  { id: 'east', x: 184, z: 9, name: 'the East Road' },
+  { id: 'down', x: 58, z: 236, name: 'the road to Lambdown' },
+];
+/** Where the charcoal burns, and the loose stone behind Saint Orra. */
+export const KILNS: Spot[] = [[-244, -207], [-236, -211]];
+export const ORRA_STONE = { x: -132.2, z: -271.4 };
+
 /** Level ground, `r` across, easing back into the hills over `ease`. Without a height it takes that of the land around it. */
 export const PADS: Array<{ x: number; z: number; r: number; ease: number; h?: number }> = [
   { x: 60, z: 38, r: 46, ease: 46, h: 5.4 },

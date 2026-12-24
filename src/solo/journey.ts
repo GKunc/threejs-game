@@ -143,6 +143,7 @@ export class Journey implements Script {
   /** Call when points have been spent, so they count at once. */
   refit() {
     this.world.rebuild(this.me, { ...buildOf(this.progress, this.trying()), ...this.stride() });
+    this.room.dress(this.me, { garb: this.progress.wears.robe });
     const p = this.player;
     p.hp = Math.min(p.hp, p.maxHp);
   }

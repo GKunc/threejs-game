@@ -3,6 +3,7 @@ import {
   type Job, type Shape, type Skin, type Weights, ball, blend, both, carve, chain, ellipsoid, limb, polygonise, rough, pushWeights,
   skinned, slab, smax, smin,
 } from './sdf';
+import { dress, woolOf } from './garb';
 
 /*
  * The people. Everybody shares one skeleton and one set of robes; heads, hair and beards differ.
@@ -49,7 +50,7 @@ export const LOOKS: Look[] = [
 ];
 
 const cache = new Map<string, unknown>();
-function once<T>(key: string, make: () => T): T {
+export function once<T>(key: string, make: () => T): T {
   if (!cache.has(key)) cache.set(key, make());
   return cache.get(key) as T;
 }
@@ -496,7 +497,7 @@ const tailGeometry = () => once('tails', () => {
 });
 
 /** A band round the waist. The profile lists height and how far it stands out, bottom to top. */
-const bandGeometry = (key: string, y: number, profile: Array<[number, number]>) => once(key, () => {
+export const bandGeometry = (key: string, y: number, profile: Array<[number, number]>) => once(key, () => {
   const around = 48;
   const pos: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [], tris: number[] = [];
   profile.forEach(([dy, out], j) => {
@@ -578,8 +579,9 @@ export interface Person {
 /** Around anybody, whatever they're doing. */
 const REACH = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.4);
 
-/** `covered` leaves out the hair, for people with something over it. */
-export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepresentation, covered = false): Person {
+/** `covered` leaves out the hair, for people with something over it. `garb` is what goes over the plain robe, and `quilt` how well it's padded. */
+export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRepresentation, covered = false, garb?: string, quilt = 0): Person {
+  const wool = woolOf(garb, plain);
   const look = LOOKS[lookIndex];
   const group = new THREE.Group();
   const bones = JOINTS.map(([x, y, z]) => {
@@ -590,7 +592,7 @@ export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepr
   });
   const skeleton = new THREE.Skeleton(bones, JOINTS.map(([x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z)));
   const made: THREE.Material[] = [];
-  const material = (color: THREE.ColorRepresentation, roughness: number, extra: THREE.MeshStandardMaterialParameters = {}) => {
+  const material = (color: THREE.ColorRepresentation, roughness = 0.95, extra: THREE.MeshStandardMaterialParameters = {}) => {
     const m = new THREE.MeshStandardMaterial({ color, roughness, vertexColors: true, ...extra });
     made.push(m);
     return m;
@@ -640,6 +642,12 @@ export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepr
   wear(sashGeometry(), dyed);
   wear(beltGeometry(), leather);
   small.push(wear(bucklePiece, brass));
+  dress(garb, quilt, wool, { wear, cloth: material, overLegs: (m, gap) => overLegs(m as THREE.MeshStandardMaterial, legs, gap), dye: cord, glow: () => {
+    const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    m.color.setScalar(1.6);
+    made.push(m);
+    return m;
+  } });
 
   // Eyes are little balls that sit in the sockets and turn with the head.
   const white = new THREE.MeshStandardMaterial({ color: 0xe9e1d6, roughness: 0.6 });

@@ -3,26 +3,30 @@ import { ARENA, type Land, distanceTo, inTheWay, near } from './land';
 
 export const Key = {
   Forward: 1, Back: 2, Left: 4, Right: 8, Jump: 16, Dash: 32,
-  Attack: 64, Guard: 128, Push: 256, Pull: 512, Throw: 1024, SpecialA: 2048, SpecialB: 4096,
+  Attack: 64, Guard: 128, Push: 256, Pull: 512, Throw: 1024, SpecialA: 2048, SpecialB: 4096, SpecialC: 8192,
 } as const;
-export const ALL_KEYS = 8191;
+export const ALL_KEYS = 16383;
 /** The jump in mid-air has no key of its own, so it gets a bit of its own among the locks. */
-export const LEAP_LOCK = 8192;
+export const LEAP_LOCK = 16384;
 /** Presses of these are sent straight away instead of waiting for the next batch. */
 export const URGENT_KEYS = Key.Jump | Key.Dash | Key.Attack | Key.Guard | Key.Push | Key.Pull | Key.Throw
-  | Key.SpecialA | Key.SpecialB;
+  | Key.SpecialA | Key.SpecialB | Key.SpecialC;
 
 export const Action = {
   None: 0, Swing1: 1, Swing2: 2, Swing3: 3, Push: 4, Pull: 5, Throw: 6, Stun: 7, Dead: 8,
   Swing4: 9, Whirl: 10, Flash: 11,
   Bite: 12, Pounce: 13, Swipe: 14, Slam: 15, Charge: 16,
   Stab: 17, Gust: 18, Dive: 19, Reap: 20, Quake: 21, Call: 22,
+  Heave: 23,
 } as const;
 
 /** Improvements a fighter can have, as bits of `traits`. */
-export const Trait = { LongReach: 1, SecondWind: 2, Opening: 4, QuickHands: 8, FourthCut: 16, Glide: 32, Stride: 64, Ride: 128 } as const;
-/** What can go in the two special slots. */
-export const Special = { None: 0, Whirl: 1, Flash: 2 } as const;
+export const Trait = {
+  LongReach: 1, SecondWind: 2, Opening: 4, QuickHands: 8, FourthCut: 16, Glide: 32, Stride: 64, Ride: 128,
+  WidePush: 256, LightTouch: 512, Gather: 1024, DeadWeight: 2048, LongThrow: 4096, Calm: 8192,
+} as const;
+/** What can go in the three special slots. */
+export const Special = { None: 0, Whirl: 1, Flash: 2, Heave: 3 } as const;
 
 export interface Input { keys: number; yaw: number; pitch: number }
 
@@ -35,7 +39,7 @@ export const FIELDS = [
   'action', 'actionT', 'grounded', 'leaps', 'combo', 'comboT', 'queued',
   'guardT', 'parryOk', 'parryCd', 'dashT', 'dashCd', 'knockT', 'stunT',
   'blade', 'shield', 'prevKeys', 'ack', 'kills', 'deaths',
-  'maxHp', 'traits', 'slotA', 'slotB', 'locked', 'airT', 'flungT', 'pace', 'bulk',
+  'maxHp', 'traits', 'slotA', 'slotB', 'slotC', 'hilt', 'locked', 'airT', 'flungT', 'pace', 'bulk',
 ] as const;
 export type PlayerState = { [K in (typeof FIELDS)[number]]: number };
 
@@ -54,17 +58,23 @@ export const has = (p: PlayerState, trait: number) => (p.traits & trait) !== 0;
 
 /** The combo in order. The last one needs Fourth Cut. */
 const COMBO: number[] = [Action.Swing1, Action.Swing2, Action.Swing3, Action.Swing4];
-/** Every swing, worked out once for each mix of Long Reach (1) and Quick Hands (2). */
-const SWINGS = [0, 1, 2, 3].map((mix) => [...C.SWINGS, C.FOURTH].map((s): C.Swing => ({
+/** Every swing, worked out once for each blade, and for each mix of Long Reach (1) and Quick Hands (2). */
+const SWINGS = C.HILTS.map((h) => [0, 1, 2, 3].map((mix) => [...C.SWINGS, C.FOURTH].map((s): C.Swing => ({
   ...s,
-  range: s.range + (mix & 1 ? C.LONG_REACH : 0),
-  windup: s.windup - (mix & 2 ? C.QUICK.windup : 0),
-  total: s.total - (mix & 2 ? C.QUICK.total : 0),
-})));
+  damage: s.damage * h.damage,
+  arc: s.arc + h.arc,
+  range: s.range + h.reach + (mix & 1 ? C.LONG_REACH : 0),
+  windup: s.windup + h.windup - (mix & 2 ? C.QUICK.windup : 0),
+  total: s.total + h.total - (mix & 2 ? C.QUICK.total : 0),
+}))));
+const WHIRLS = C.HILTS.map((h): C.Swing => ({ ...C.WHIRL, range: C.WHIRL.range + h.reach }));
 
 /** The combo swing in progress, if any. */
 export const swingOf = (p: PlayerState): C.Swing | undefined =>
-  SWINGS[(has(p, Trait.LongReach) ? 1 : 0) + (has(p, Trait.QuickHands) ? 2 : 0)][COMBO.indexOf(p.action)];
+  SWINGS[p.hilt][(has(p, Trait.LongReach) ? 1 : 0) + (has(p, Trait.QuickHands) ? 2 : 0)][COMBO.indexOf(p.action)];
+/** What a move costs this fighter in focus. */
+export const costOf = (p: PlayerState, move: keyof typeof C.COST) =>
+  has(p, Trait.LightTouch) && (move === 'push' || move === 'pull' || move === 'throw') ? Math.round(C.COST[move] * C.LIGHT_TOUCH) : C.COST[move];
 /** What creatures do, by action. */
 export const BLOWS: Partial<Record<number, C.Blow>> = {
   [Action.Bite]: C.BITE, [Action.Pounce]: C.POUNCE, [Action.Swipe]: C.SWIPE, [Action.Slam]: C.SLAM, [Action.Charge]: C.CHARGE,
@@ -72,7 +82,7 @@ export const BLOWS: Partial<Record<number, C.Blow>> = {
 };
 /** Any cut or blow in progress, specials included. */
 export const strikeOf = (p: PlayerState): C.Blow | undefined =>
-  p.action === Action.Whirl ? C.WHIRL : p.action === Action.Flash ? C.FLASH : swingOf(p) ?? BLOWS[p.action];
+  p.action === Action.Whirl ? WHIRLS[p.hilt] : p.action === Action.Flash ? C.FLASH : swingOf(p) ?? BLOWS[p.action];
 export const isAlive = (p: PlayerState) => p.action !== Action.Dead;
 export const isGuarding = (p: PlayerState) => p.guardT > 0;
 export const isDodging = (p: PlayerState) => p.dashT > 0;
@@ -135,7 +145,7 @@ export function stepPlayer(p: PlayerState, input: Input, land: Land = ARENA) {
   if (p.parryCd > 0) p.parryCd--;
   if (p.dashCd > 0) p.dashCd--;
   if (p.knockT > 0) p.knockT--;
-  if (p.guardT === 0) p.focus = Math.min(C.MAX_FOCUS, p.focus + C.FOCUS_REGEN);
+  if (p.guardT === 0) p.focus = Math.min(C.MAX_FOCUS, p.focus + C.FOCUS_REGEN * (has(p, Trait.Calm) ? C.CALM : 1));
 
   // Hands are for the reins up there. Drawing a sword means getting down first.
   const riding = isRiding(p);
@@ -180,7 +190,7 @@ export function stepPlayer(p: PlayerState, input: Input, land: Land = ARENA) {
 
   const blow = BLOWS[p.action];
   const speed = isGliding(p) ? C.GLIDE.speed : riding ? (isGalloping(p) ? C.RIDE.gallop : C.RIDE.trot) : p.guardT > 0 ? C.GUARD_SPEED
-    : blow ? 0 : strikeOf(p) ? C.SWING_SPEED : has(p, Trait.Stride) ? C.STRIDE_SPEED : C.RUN_SPEED * p.pace;
+    : blow || p.action === Action.Heave ? 0 : strikeOf(p) ? C.SWING_SPEED : has(p, Trait.Stride) ? C.STRIDE_SPEED : C.RUN_SPEED * p.pace;
   if (blow?.rush && p.actionT >= blow.windup && p.actionT < blow.windup + blow.active) {
     p.vx = -sin * blow.rush;
     p.vz = -cos * blow.rush;
@@ -206,6 +216,7 @@ function stepAction(p: PlayerState, keys: number, pressed: number) {
       (p.action === Action.Push && p.actionT >= C.PUSH.total) ||
       (p.action === Action.Pull && p.actionT >= C.PULL.total) ||
       (p.action === Action.Throw && p.actionT >= C.THROW.total) ||
+      (p.action === Action.Heave && p.actionT >= C.HEAVE.total) ||
       p.actionT >= (strikeOf(p)?.total ?? Infinity) ||
       (p.action === Action.Stun && p.actionT >= p.stunT)
     ) {
@@ -216,11 +227,11 @@ function stepAction(p: PlayerState, keys: number, pressed: number) {
   }
 
   if (p.action === Action.None) {
-    const special = pressed & Key.SpecialA ? p.slotA : pressed & Key.SpecialB ? p.slotB : Special.None;
-    if (special && p.blade) startSpecial(p, special);
-    else if (pressed & Key.Push && spend(p, C.COST.push)) setAction(p, Action.Push);
-    else if (pressed & Key.Pull && spend(p, C.COST.pull)) setAction(p, Action.Pull);
-    else if (pressed & Key.Throw && p.blade && spend(p, C.COST.throw)) setAction(p, Action.Throw);
+    const special = pressed & Key.SpecialA ? p.slotA : pressed & Key.SpecialB ? p.slotB : pressed & Key.SpecialC ? p.slotC : Special.None;
+    if (special && (p.blade || special === Special.Heave)) startSpecial(p, special);
+    else if (pressed & Key.Push && spend(p, costOf(p, 'push'))) setAction(p, Action.Push);
+    else if (pressed & Key.Pull && spend(p, costOf(p, 'pull'))) setAction(p, Action.Pull);
+    else if (pressed & Key.Throw && p.blade && spend(p, costOf(p, 'throw'))) setAction(p, Action.Throw);
     // Holding the button keeps cutting, also after something else got in the way, but never stops a guard going up.
     else if ((pressed & Key.Attack || (keys & Key.Attack && !(keys & Key.Guard))) && p.blade) startSwing(p);
   }
@@ -236,6 +247,7 @@ function stepAction(p: PlayerState, keys: number, pressed: number) {
 
 function startSpecial(p: PlayerState, special: number) {
   if (special === Special.Whirl && spend(p, C.COST.whirl)) setAction(p, Action.Whirl);
+  else if (special === Special.Heave && spend(p, C.COST.heave)) setAction(p, Action.Heave);
   else if (special === Special.Flash && spend(p, C.COST.flash)) {
     setAction(p, Action.Flash);
     // It rides on the dash, so nothing can touch you until you come out the other side.

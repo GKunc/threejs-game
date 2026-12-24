@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FLASH, THROW, WHIRL } from '../shared/config';
+import { FLASH, HEAVE, THROW, WHIRL } from '../shared/config';
 import { Action, type PlayerState, isGliding, strikeOf, swingOf } from '../shared/player';
 import type { Dress } from '../shared/protocol';
 import { Masonry, at } from './masonry';
@@ -8,9 +8,10 @@ import { seeded } from '../solo/isles';
 import { Bone, GRIP, JOINTS, LENGTHS, LID_OPEN, LID_SHUT, LOOKS, type Person, makePerson } from './human';
 import { PALETTE } from './palette';
 import { bendLimb, frame } from './rig';
+import { isCloaked } from './garb';
+import { type Edge, dropSword, edgeOf, makeSword } from './swords';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const BLADE = 1.25;
 const TRAIL = 16;
 
 interface Pose {
@@ -70,23 +71,16 @@ const PUSH_POSES = [
   pose([0.36, 1.06, 0.02], [0.2, 0.8, 0.4], [-0.24, 1.38, -0.12], -0.1, 0.5),
   pose([0.38, 1.04, 0.06], [0.3, 0.8, 0.35], [-0.08, 1.46, -0.66], 0.2, -0.45),
 ];
+// Up with an open hand, and down with it on the ground.
+const HEAVE_POSES = [
+  pose([0.4, 1.02, 0.08], [0.35, 0.75, 0.4], [-0.2, 1.98, -0.2], -0.24, 0.15),
+  pose([0.46, 1.2, 0.14], [0.45, 0.72, 0.45], [-0.04, 0.72, -0.62], 0.82, -0.3),
+];
 const PULL_POSES = [
   pose([0.38, 1.04, 0.06], [0.3, 0.8, 0.35], [-0.08, 1.46, -0.66], 0.15, -0.45),
   pose([0.36, 1.06, 0.02], [0.2, 0.8, 0.4], [-0.32, 1.14, -0.02], -0.18, 0.5),
 ];
 
-const geo = {
-  hilt: new THREE.CylinderGeometry(0.0165, 0.019, 0.27, 10).translate(0, -0.01, 0),
-  guard: new THREE.CylinderGeometry(0.026, 0.021, 0.035, 10).translate(0, 0.118, 0),
-  pommel: new THREE.SphereGeometry(0.024, 10, 8).translate(0, -0.15, 0),
-  core: new THREE.CapsuleGeometry(0.017, BLADE, 4, 8).translate(0, BLADE / 2 + 0.15, 0),
-  halo: new THREE.CapsuleGeometry(0.042, BLADE + 0.02, 4, 10).translate(0, BLADE / 2 + 0.15, 0),
-  aura: new THREE.CapsuleGeometry(0.1, BLADE + 0.02, 4, 12).translate(0, BLADE / 2 + 0.15, 0),
-};
-const mats = {
-  metal: new THREE.MeshStandardMaterial({ color: 0xcdb170, metalness: 0.7, roughness: 0.35 }),
-  grip: new THREE.MeshStandardMaterial({ color: 0x2b2024, roughness: 0.8 }),
-};
 // Undyed wool and earth pigments, so the blades own all the bright colour.
 const WOOL = [0xc9b79a, 0x8a6f5a, 0xa8a5a0, 0x6d5a63, 0xb58b6b, 0x7c8274];
 
@@ -97,22 +91,6 @@ export function pickLook(name: string, id: number, taken: Set<number>) {
   const from = (id * 3) % fits.length;
   const order = [...fits.slice(from), ...fits.slice(0, from)];
   return order.find((i) => !taken.has(i)) ?? order[0];
-}
-
-export function makeSword(color: number) {
-  const sword = new THREE.Group();
-  // Three nested layers: a pale core, a solid coloured sheath, and a faint aura for the bloom to catch.
-  const tint = new THREE.Color(color);
-  const core = new THREE.MeshBasicMaterial({ color: tint.clone().lerp(new THREE.Color(1, 1, 1), 0.72) });
-  const halo = new THREE.MeshBasicMaterial({ color: tint.clone().multiplyScalar(1.5), transparent: true, opacity: 0.8, depthWrite: false });
-  const aura = new THREE.MeshBasicMaterial({
-    color: tint, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false,
-  });
-  sword.add(
-    new THREE.Mesh(geo.hilt, mats.grip), new THREE.Mesh(geo.guard, mats.metal), new THREE.Mesh(geo.pommel, mats.metal),
-    new THREE.Mesh(geo.core, core), new THREE.Mesh(geo.halo, halo), new THREE.Mesh(geo.aura, aura),
-  );
-  return sword;
 }
 
 const UP = V(0, 1, 0);
@@ -139,7 +117,9 @@ export class Fighter {
   mood: Mood = CALM_MOOD;
 
   private readonly person: Person;
-  private readonly sword: THREE.Group;
+  private sword: THREE.Group;
+  private hilt = 0;
+  private edge: Edge = edgeOf(0);
   private readonly shield: THREE.Mesh;
   private readonly tag?: THREE.Sprite;
   private readonly tagCanvas = document.createElement('canvas');
@@ -162,10 +142,10 @@ export class Fighter {
   private readonly cloth: THREE.Mesh;
   private nextBlink = 1;
 
-  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length], private readonly calm = false, size = 1, dress?: Dress) {
+  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length], private readonly calm = false, size = 1, dress?: Dress, readonly garb = '', readonly quilt = 0) {
     const glow = PALETTE[color].glow;
     const quenched = dress === 'quenched' || dress === 'warden';
-    this.person = makePerson(look, robe, quenched ? 0x6a4a3e : PALETTE[color].tint, quenched);
+    this.person = makePerson(look, robe, quenched ? 0x6a4a3e : PALETTE[color].tint, quenched, garb, quilt);
     this.person.group.scale.multiplyScalar(size);
     this.sword = makeSword(glow);
     this.person.group.add(this.sword);
@@ -269,6 +249,15 @@ export class Fighter {
     grow(Bone.Head, (w) => { for (let i = 0; i < 8; i++) { const a = -0.5 - (i / 7) * 2; spike(w, rnd, Math.sin(a) * 0.088, 1.725 + Math.cos(i) * 0.014, Math.cos(a) * -0.088 + 0.03, 0.1 + Math.sin((i / 7) * Math.PI) * 0.16, Math.cos(a) * -0.3 + 0.1, -Math.sin(a) * 0.5, 0.14); } });
   }
 
+  /** Changes blades. */
+  private take(hilt: number) {
+    dropSword(this.sword);
+    this.hilt = hilt;
+    this.edge = edgeOf(hilt);
+    this.sword = makeSword(PALETTE[this.color].glow, hilt);
+    this.person.group.add(this.sword);
+  }
+
   /** How far they are from whoever is looking. */
   seenFrom(distance: number) {
     this.person.group.visible = distance < 130;
@@ -300,13 +289,14 @@ export class Fighter {
     this.root.updateMatrixWorld();
     this.animate(p, dt, t);
 
+    if (p.hilt !== this.hilt) this.take(p.hilt);
     this.sword.visible = this.light.visible = p.blade === 1 && this.armed && !this.seat && !this.down;
     this.shield.visible = p.shield > 0 && !this.down;
     this.shield.scale.setScalar(1 + Math.sin(t * 9) * 0.03);
 
     this.person.group.updateMatrixWorld(true);
-    this.base.set(0, 0.3, 0).applyMatrix4(this.sword.matrixWorld);
-    this.tip.set(0, BLADE + 0.17, 0).applyMatrix4(this.sword.matrixWorld);
+    this.base.set(0, this.edge.from + 0.15, 0).applyMatrix4(this.sword.matrixWorld);
+    this.tip.set(0, this.edge.to, 0).applyMatrix4(this.sword.matrixWorld);
     // Out near the tip, so it lights the floor and opponents without dyeing its owner.
     this.light.position.copy(this.base).lerp(this.tip, 0.85);
     this.root.worldToLocal(this.light.position);
@@ -342,7 +332,7 @@ export class Fighter {
     if (p.grounded && this.wasFalling < -3) this.crouchSpeed += clamp(-this.wasFalling * 0.13, 0, 1.7);
     this.wasFalling = p.grounded ? 0 : p.vy;
     const stance = 0.035 + (p.guardT > 0 ? 0.07 : 0) + dash * 0.17 + run * 0.035 + (p.action === Action.Swing3 && p.actionT > 7 ? 0.09 : 0)
-      + (p.action === Action.Swing4 || p.action === Action.Whirl ? 0.1 : 0);
+      + (p.action === Action.Swing4 || p.action === Action.Whirl ? 0.1 : 0) + (p.action === Action.Heave && p.actionT > HEAVE.windup - 3 ? 0.27 : 0);
     this.crouchSpeed += ((stance - this.crouch) * 190 - this.crouchSpeed * 22) * Math.min(dt, 0.03);
     this.crouch = clamp(this.crouch + this.crouchSpeed * Math.min(dt, 0.03), 0, 0.34);
     this.drift.x += (side - this.drift.x) * ease(7);
@@ -381,6 +371,8 @@ export class Fighter {
     if (this.knelt > 0.01) hips.lerp(v10.set(0, 0.31, 0.16), this.knelt);
     // Sitting on their heels, with the robe in a heap round them.
     bones[Bone.Hem].scale.set(1 + this.knelt * 0.22, 1 - this.knelt * 0.66, 1 + this.knelt * 0.3);
+    // A cloak spreads out over the hart behind them.
+    if (this.seat && isCloaked(this.garb)) bones[Bone.Hem].scale.set(1, 1 - this.seated * 0.62, 1 + this.seated * 0.75);
     const hipsQ = q2.copy(body).multiply(yawQ(this.hipYaw + Math.sin(wave) * 0.12 * run));
     const chestQ = q3.copy(body).multiply(yawQ(n.twist - Math.sin(wave) * 0.1 * run)).multiply(pitchQ(-n.lean + breathe * 0.012));
     const spineQ = q4.copy(hipsQ).slerp(chestQ, 0.5);
@@ -409,8 +401,8 @@ export class Fighter {
     this.sword.quaternion.setFromUnitVectors(UP, dir);
 
     const offRest = toChest(v9.copy(n.off).add(v7.set(0, -sway * 0.04, -sway * 0.2)));
-    const onHilt = v10.copy(dir).multiplyScalar(-0.085).add(right.fist);
-    const gesture = p.action === Action.Push || p.action === Action.Pull;
+    const onHilt = v10.copy(dir).multiplyScalar(-this.edge.off).add(right.fist);
+    const gesture = p.action === Action.Push || p.action === Action.Pull || p.action === Action.Heave;
     this.arm(-1, offRest.lerp(onHilt, n.both), n.both > 0.5 ? dir : null, chest, chestQ, gesture ? 'palm' : null);
     const calling = p.action === Action.Throw || p.action === Action.Stun;
     show(hands.right, p.blade === 1 && this.armed ? 'fist' : calling ? 'open' : 'loose');
@@ -571,6 +563,7 @@ export class Fighter {
     if (p.action === Action.Flash) return { target: FLASH_POSES[t < FLASH.windup + 1 ? 0 : 1], snap: true };
     if (p.action === Action.Push) return { target: PUSH_POSES[p.actionT < 3 ? 0 : 1], snap: p.actionT >= 3 };
     if (p.action === Action.Pull) return { target: PULL_POSES[p.actionT < 4 ? 0 : 1], snap: false };
+    if (p.action === Action.Heave) return { target: HEAVE_POSES[t < HEAVE.windup - 2 ? 0 : 1], snap: t >= HEAVE.windup - 2 && t < HEAVE.windup + 4 };
     if (p.action === Action.Throw) return { target: p.actionT < THROW.fire ? SWING_POSES[0][0] : EMPTY, snap: p.actionT >= THROW.fire };
     if (this.seat) return { target: RIDING, snap: false };
     if (p.action === Action.Stun) return { target: STUN, snap: false };
@@ -633,6 +626,7 @@ export class Fighter {
     this.cloth.geometry.dispose();
     (this.cloth.material as THREE.Material).dispose();
     this.person.dispose();
+    dropSword(this.sword);
     this.tag?.material.map?.dispose();
     this.tag?.material.dispose();
   }

@@ -1,6 +1,7 @@
 import type { Dress } from '../shared/protocol';
 import { Hue } from '../solo/isles';
-import { BASKET, CART, EAST_CART, KNEELER, LISTENERS, SHALLOWS, SOUTH_GATE, type Spot } from './places';
+import { HUNTS } from './hunts';
+import { BASKET, CART, EAST_CART, KNEELER, LISTENERS, SHALLOWS, SOUTH_GATE, type Spot, WAYSIDE } from './places';
 import type { ValeSave } from './state';
 
 /*
@@ -21,6 +22,11 @@ export interface Tale {
   pay(coin: number): void;
   /** Something the world has to do. */
   act(what: string): void;
+  /** How things stand with whoever has been met on the road. */
+  readonly meeting: string;
+  /** The monk's own things: `blade:reed`, `robe:ferry`. */
+  owns(what: string): boolean;
+  readonly spot: { x: number; z: number };
 }
 
 export interface Choice {
@@ -42,12 +48,27 @@ export interface Scene {
 
 // ---------- Quests
 
-export type QuestId = 'miller' | 'monk' | 'teeth' | 'toll' | 'reeds';
+export type QuestId = 'miller' | 'monk' | 'teeth' | 'toll' | 'reeds' | 'fire' | 'letters' | 'lamps' | 'verses' | 'list';
 export interface Stage { goal: string; at?: Spot | ((t: Tale) => Spot | undefined); note: string }
 export interface Quest { name: string; kind: 'story' | 'notice'; stages: Record<string, Stage>; ends: readonly string[] }
 
 const ALDITH: Spot = [55, 42];
 const CHAPEL: Spot = [-226, 146];
+const NAN: Spot = [124, 229];
+const BRAM: Spot = [76.5, 48.5];
+const JOSS: Spot = [-233, -203];
+/** Whichever of these is closest, out of those still to do. */
+const nearest = (t: Tale, list: Array<{ at: Spot; done: boolean }>): Spot | undefined =>
+  list.filter((o) => !o.done).map((o) => o.at).sort((a, b) => Math.hypot(a[0] - t.spot.x, a[1] - t.spot.z) - Math.hypot(b[0] - t.spot.x, b[1] - t.spot.z))[0];
+/** Who Nan's letters are for. None of them is ever in bed. */
+export const LETTERS: Array<{ id: string; name: string; at: Spot; says: string }> = [
+  { id: 'hale', name: 'Hale', at: [12, 285], says: '"For me? Nobody writes to me. Hold it up, so the sheep can see."' },
+  { id: 'bram', name: 'Bram', at: BRAM, says: '"It\'s the brewery. It\'s always the brewery. Mind the step, that hart\'s got no idea."' },
+  { id: 'osric', name: 'Osric', at: [29.5, -83], says: '"Put it on the sack. ...No. Give it here."' },
+];
+export const lettersLeft = (t: Tale) => LETTERS.filter((l) => !t.has(`letter:${l.id}`));
+export const huntsLeft = (t: Tale) => HUNTS.filter((h) => !t.has(`clear:${h.id}`));
+export const lampsLeft = (t: Tale) => WAYSIDE.filter((l) => !t.has(`lit:${l.id}`));
 export const QUESTS: Record<QuestId, Quest> = {
   miller: {
     name: "The Miller's Son", kind: 'story', ends: ['done'],
@@ -110,16 +131,74 @@ export const QUESTS: Record<QuestId, Quest> = {
       done: { goal: '', note: 'Maud goes to the marsh every other day. She has a new basket.' },
     },
   },
+  fire: {
+    name: 'Keep the Fire In', kind: 'notice', ends: ['done'],
+    stages: {
+      dusk: { goal: "Talk to Joss at Burners' Clearing after nine", at: JOSS, note: 'Charcoal takes three nights to burn, and twice now something has come out of the Hagwood on the third and put it out. Joss wants somebody to sit up with it.' },
+      watch: { goal: 'Keep the charcoal burning until they stop coming', at: [-240, -208], note: 'It sinks all the time. Feed it before it goes out, whatever else is going on.' },
+      paid: { goal: 'Tell Joss it held', at: JOSS, note: 'It burned through.' },
+      done: { goal: '', note: 'Forty sacks. Edda has bought all of it, and complained about the price of every one.' },
+    },
+  },
+  letters: {
+    name: 'Late Letters', kind: 'notice', ends: ['done'],
+    stages: {
+      ride: { goal: "Ride past Hale, Bram and Osric with Nan's letters", at: (t) => nearest(t, LETTERS.map((l) => ({ at: l.at, done: t.has(`letter:${l.id}`) }))), note: 'The post is late, and it has never been late. You need not even get down: hold them out, and somebody will take them.' },
+      late: { goal: 'Go back to Nan Tallow for the letters', at: NAN, note: 'Not fast enough. She will let you have another go.' },
+      back: { goal: 'Tell Nan Tallow the post is in', at: NAN, note: 'All three delivered, and nobody can say it was late.' },
+      done: { goal: '', note: 'The post in the vale has still never been late. There is a coat to prove it.' },
+    },
+  },
+  lamps: {
+    name: 'Five Lamps', kind: 'notice', ends: ['done'],
+    stages: {
+      light: { goal: 'Light the five lamps on the open roads, after dark', at: (t) => nearest(t, WAYSIDE.map((l) => ({ at: [l.x, l.z] as Spot, done: t.has(`lit:${l.id}`) }))), note: 'Every time somebody lights one, the Quenched walk out of the dark and put it out again. So it needs somebody who can stay for that part.' },
+      paid: { goal: 'Tell Aldith Crane the roads are lit', at: ALDITH, note: 'Five lamps, all burning. You can see them from one another.' },
+      done: { goal: '', note: 'People walk home after dark again. They do not go far, but they go.' },
+    },
+  },
+  verses: {
+    name: 'What Orra Was the Saint Of', kind: 'notice', ends: ['done'],
+    stages: {
+      three: { goal: 'Find the three places in the verses', note: '"She counted them in where the road gives out, forty, and all of one mind. She washed her feet where the bell went down, and left one lantern behind. She knocked on a door with no house at its back, and went through it to look for the last."' },
+      shrine: { goal: 'Look properly at Saint Orra in the Wood', at: [-128, -268], note: 'A shepherd, then. Three marks, three crooks cut in stone, and all of them lean towards the wood.' },
+      told: { goal: 'Tell Bram Oatley', at: BRAM, note: 'It was never a beam. It was her crook, and somebody had whitewashed it.' },
+      done: { goal: '', note: 'The saint of lost sheep, and of whoever goes out after dark to look for them.' },
+    },
+  },
+  list: {
+    name: "The Reeve's List", kind: 'notice', ends: ['done'],
+    stages: {
+      hunt: { goal: 'Strike all five names off the list', at: (t) => nearest(t, HUNTS.map((h) => ({ at: h.at, done: t.has(`clear:${h.id}`) }))), note: 'Five things that got bigger while everybody was looking at the mere.' },
+      paid: { goal: 'Give Aldith Crane her list back', at: ALDITH, note: 'All five names have a line through them.' },
+      done: { goal: '', note: 'The list is nailed up in the hall, with the lines through it, where the children can read it.' },
+    },
+  },
 };
 export const QUEST_IDS = Object.keys(QUESTS) as QuestId[];
+/** Both of the vale's stories, told to the end. */
+export const storyOver = (t: Pick<Tale, 'at'>) => t.at('miller') === 'done' && t.at('monk') === 'done';
+/** Nobody gives work to a stranger. */
+const settledIn = (t: Tale) => !['', 'nan', 'reeve'].includes(t.at('miller'));
 export const STAGES = Object.fromEntries(QUEST_IDS.map((q) => [q, Object.keys(QUESTS[q].stages)])) as Record<QuestId, string[]>;
 
-export interface Notice { quest: QuestId; text: string; by: string; coin: number }
+export interface Notice { quest: QuestId; text: string; by: string; coin: number; if?: (t: Tale) => boolean }
 export const NOTICES: Notice[] = [
   { quest: 'teeth', coin: 60, by: 'Wilkin, carter. Ask at the stall', text: 'Something on the East Road took my second-best horse, and ate the harness as well. Sixty to whoever makes it stop.' },
   { quest: 'toll', coin: 50, by: 'E. Voss, at the smithy', text: 'The old door on the north road is shut and four men are sitting behind it. I need iron. Fifty, and I will sharpen whatever you did it with.' },
   { quest: 'reeds', coin: 80, by: 'Maud Thistle, by the well', text: 'Would whoever goes past the withies in the west marsh please not. There is a very big animal and it has my basket. Eighty, and you may keep the basket.' },
+  { quest: 'lamps', coin: 70, by: 'A. Crane, reeve', if: settledIn, text: 'Five lamps on the open roads want lighting after dark. Lighting them is easy. It is what comes to put them out again that I am paying for. Seventy.' },
+  { quest: 'fire', coin: 45, by: "Joss, Burners' Clearing", if: settledIn, text: 'Wanted, one night, somebody to sit up with a fire. It is not as restful as it sounds. Forty-five.' },
+  { quest: 'list', coin: 150, by: 'A. Crane, reeve', if: storyOver, text: 'I have a list. There are five names on it, and none of them is anybody. A hundred and fifty for all five, and something Edda has been making.' },
 ];
+/** Who has work for you, besides whatever is on the board. */
+export const OFFERS: Array<{ quest: QuestId; who: string; at: Spot; if: (t: Tale) => boolean }> = [
+  { quest: 'fire', who: 'joss', at: JOSS, if: settledIn },
+  { quest: 'letters', who: 'nan', at: NAN, if: (t) => settledIn(t) && t.has('hart') },
+  { quest: 'verses', who: 'bram', at: BRAM, if: settledIn },
+  { quest: 'list', who: 'aldith', at: ALDITH, if: storyOver },
+];
+export const offered = (t: Tale, quest: QuestId) => !t.at(quest) && OFFERS.some((o) => o.quest === quest && o.if(t));
 export const OLD_NOTICE = 'Lost: one monk. Went up to the Listeners one evening in spring. Owes me for a hat.';
 
 // ---------- Things to look at closely
@@ -139,6 +218,10 @@ export const CLUES: Clue[] = [
   { id: 'prints', quest: 'teeth', stage: 'cart', ...beside(EAST_CART, -0.8, 3), y: 0.1, think: 'Five of them, side by side. One is a good deal bigger than the others.' },
   { id: 'basket', quest: 'reeds', stage: 'basket', x: BASKET.x, z: BASKET.z, y: 0.2, think: 'One basket. It has been sat on.' },
   { id: 'nest', quest: 'reeds', stage: 'basket', ...beside(BASKET, -4.5, 3.6), y: 0.2, think: 'The reeds are pressed flat in a circle, nine paces across. Something sleeps here when it rains.' },
+  { id: 'fold', quest: 'verses', stage: 'three', x: 21.5, z: 299, y: 0.5, think: 'Where the road gives out, and forty of one mind. There is a stone in the corner of the fold with a shepherd\'s crook cut in it, very old. It leans north-west.' },
+  { id: 'lantern', quest: 'verses', stage: 'three', x: -219.4, z: 143.6, y: 0.4, think: 'Where the bell went down. Somebody has cut a crook into the step, under the weed, and a lantern hanging on it. It leans north.' },
+  { id: 'door', quest: 'verses', stage: 'three', x: 111, z: -209.5, y: 1.3, think: 'A door with no house at its back. The crook is scratched into the iron at the height of a hand, where somebody would knock. It leans west.' },
+  { id: 'beam', quest: 'verses', stage: 'shrine', x: -126, z: -273.6, y: 1.5, think: 'The beam over the niche is not holding anything up. It has a grip worn into it. Under the whitewash there is brass.' },
 ];
 /** What the monk makes of it all once every clue at a spot has been seen. */
 export const CONCLUSIONS: Record<string, { to: string; think: string }> = {
@@ -146,6 +229,8 @@ export const CONCLUSIONS: Record<string, { to: string; think: string }> = {
   'miller:chapel': { to: 'osric', think: 'The miller told the reeve his son was staying with an aunt.' },
   'monk:stones': { to: 'trail', think: 'Something comes up here to her at night. The prints are as deep as a cart sinks. South, by the sound of it.' },
   'teeth:cart': { to: 'trail', think: 'They went south off the road. I can hear where.' },
+  'verses:three': { to: 'shrine', think: 'North-west, north and west. There is only one place where those three cross: Saint Orra in the Wood.' },
+  'verses:shrine': { to: 'told', think: 'She left it here for the next one to go looking. That is me, apparently.' },
   'reeds:basket': { to: 'trail', think: 'It went off towards the mountains, slowly. Nothing that size needs to hurry.' },
 };
 export const TRAIL_ENDS: Partial<Record<QuestId, { trail: string; to: string }>> = {
@@ -164,11 +249,15 @@ export interface Villager {
   if?: (t: Tale) => boolean;
   /** What has happened to them that has happened to nobody else. */
   dress?: Dress;
+  /** What they wear over it. */
+  garb?: string;
+  /** Sitting in the road, and not getting up. */
+  hurt?: boolean;
 }
 const healed = (t: Tale) => t.has('tam-home');
 const killed = (t: Tale) => t.has('tam-dead');
 export const VILLAGERS: Villager[] = [
-  { id: 'nan', name: 'Nan Tallow', color: Hue.amber, look: 1, robe: 0x6d7f96, day: [124, 229, 0.5], sleeps: false, r: 4.6 },
+  { id: 'nan', name: 'Nan Tallow', color: Hue.amber, look: 1, robe: 0x6d7f96, garb: 'ferry', day: [124, 229, 0.5], sleeps: false, r: 4.6 },
   { id: 'aldith', name: 'Aldith Crane', color: Hue.sapphire, look: 3, robe: 0x4d4668, day: [55, 42, -2.4], evening: [72, 44, 0.9], sleeps: true, r: 4 },
   { id: 'edda', name: 'Edda Voss', color: Hue.ruby, look: 7, robe: 0x7a4b3a, day: [77, 24, 1], evening: [74, 47.5, -0.4], sleeps: true, r: 4 },
   { id: 'maud', name: 'Maud Thistle', color: Hue.emerald, look: 5, robe: 0x7f8f6a, day: [70, 30.5, 2.2], sleeps: true, r: 3.8 },
@@ -182,7 +271,7 @@ export const VILLAGERS: Villager[] = [
   { id: 'hale', name: 'Hale', color: Hue.emerald, look: 0, robe: 0x9a9468, day: [12, 285, 2.4], sleeps: false, r: 4.6 },
   { id: 'gant', name: 'Gant', color: Hue.ruby, look: 4, robe: 0x5b3f3a, day: [115.5, -200, -2.6], sleeps: false, r: 5, if: (t) => !t.has('toll-over') },
   { id: 'listener', name: 'Averil', color: Hue.amethyst, look: 8, robe: 0x8f8aa6, day: [LISTENERS.x, LISTENERS.z, 0.6], sleeps: false, r: 6, dress: 'charred', if: (t) => t.at('monk') === 'night' && t.night },
-  { id: 'averil', name: 'Averil', color: Hue.amethyst, look: 8, robe: 0x8f8aa6, day: [130.6, 226.4, -0.5], sleeps: false, r: 4.2, if: (t) => t.has('averil-home') },
+  { id: 'averil', name: 'Averil', color: Hue.amethyst, look: 8, robe: 0x8f8aa6, garb: 'pilgrim', day: [130.6, 226.4, -0.5], sleeps: false, r: 4.2, if: (t) => t.has('averil-home') },
 ];
 
 const leave: Choice = { text: 'I should go.' };
@@ -234,10 +323,22 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
         say: (t) => [healed(t) ? "I hear the Penn boy walked home. I hear all sorts, but I hear that one from everybody." : t.has('lamps-out') ? "It's dark over Sallowford at night now. I can see it from here. Or I can't." : 'Still in one piece. Good. Going up, or staying down?'],
         ask: [
           { text: 'Take me up to the isles.', do: (t) => t.act('ferry') },
+          { text: 'Those letters look old.', if: (t) => offered(t, 'letters'), go: 'letters' },
+          { text: "I'll try the letters again.", if: (t) => t.at('letters') === 'late', go: 'ready' },
+          { text: 'The post is in.', if: (t) => t.at('letters') === 'back', go: 'coat' },
           { text: 'What happened to the last monk?', if: (t) => !t.at('monk'), go: 'last' },
           { text: "What's over at Cinderfall?", if: (t) => t.at('monk') === 'saint', go: 'fall' },
           { text: 'I was only passing.' },
         ],
+      },
+      letters: {
+        say: ['They came down with the noon ferry, and then I sat and talked to you.', "Hale, Bram and Osric. The post has never been late in this vale. Not once. I'd have to tell people why.", "Take the hart. You needn't get down. Go past, hold it out, and somebody'll have it off you. I'd say two minutes, if you don't stop to look at anything."],
+        ask: [{ text: 'Give them here.', do: (t) => t.act('letters') }, { text: 'Not just now.' }],
+      },
+      ready: { say: ["I've told them it's coming. I didn't say which day."], ask: [{ text: 'Give them here.', do: (t) => t.act('letters') }, { text: 'Not just now.' }] },
+      coat: {
+        say: ["I know. Hale's waved. He only waves for post.", "This was the last carrier's. Two layers of felt. She was a good deal faster than you, but she's eighty now, and you're here.", "Forty for the ride. And if anybody asks, it was never late."],
+        do: (t) => { t.pay(40); t.act('own:robe:ferry'); t.go('letters', 'done'); },
       },
       last: { say: ['Went to see the Nine Listeners one night in spring, and sent the hart back on its own.', 'I always thought that was considerate.'], then: 'hub' },
       fall: { say: ["The biggest piece of the cage that ever landed. There's a suit of armour under it, on its knees. I used to take my dinner there.", "I stopped when it turned its head. I told myself it was the light."], then: 'hub' },
@@ -269,6 +370,7 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
           { text: "I found Tam Penn's lantern at the chapel.", if: (t) => ['osric', 'sedge', 'glass', 'ready'].includes(t.at('miller')) && !t.has('told-aldith'), go: 'tam' },
           { text: 'I need the ember out of your well.', if: wellNeeded, go: (t) => (nightsAreSafer(t) ? 'yes' : 'no') },
           { text: 'Tell me about the lamps again.', if: (t) => !wellNeeded(t), go: 'lamps2' },
+          { text: 'The five on the road are lit.', if: (t) => t.at('lamps') === 'paid', go: 'five' },
           { text: 'Not yet.' },
         ],
       },
@@ -296,7 +398,24 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
       },
       after: {
         say: (t) => [killed(t) ? "Quiet nights. It's what I asked for." : t.has('cold') ? 'I have nothing for you, monk.' : "Wilkin fell asleep on watch again. We're all still here, so I've decided it doesn't matter."],
-        ask: [{ text: 'Look after them.' }],
+        ask: [
+          { text: 'The five on the road are lit.', if: (t) => t.at('lamps') === 'paid', go: 'five' },
+          { text: 'Is that a list?', if: (t) => offered(t, 'list'), go: 'list' },
+          { text: "That's all five.", if: (t) => t.at('list') === 'paid', go: 'struck' },
+          { text: 'Look after them.' },
+        ],
+      },
+      five: {
+        say: (t) => [t.has('cold') ? "You put one lot of lamps out, and you've lit another. I can count. It comes to less than you'd think." : "I walked out to the first one last night, to look. Then I could see the second from there. So I kept walking.", 'Seventy. I had it ready.'],
+        do: (t) => { t.pay(70); t.go('lamps', 'done'); },
+      },
+      list: {
+        say: (t) => [t.has('cold') ? "It is. I'd sooner ask anybody else, and I have." : "It is. I've been writing it since spring, and I kept thinking somebody else would find it.", 'We all watched the mere for so long that nobody watched anything else. Five of them. They have had a very good year.', "Don't bring me anything back. I only want the names crossed out."],
+        ask: [{ text: "I'll take the list.", do: (t) => t.go('list', 'hunt') }, { text: 'Another day.' }],
+      },
+      struck: {
+        say: ['...', "I didn't think I would ever get this back. I'd stopped leaving room at the bottom.", "A hundred and fifty. And Edda made this. She says the seams are out of the forge, and not to stand near hay."],
+        do: (t) => { t.pay(150); t.act('own:robe:ember'); t.go('list', 'done'); },
       },
     },
   },
@@ -455,9 +574,21 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
         say: ["Beds are two coins. The soup's free, because I don't like to charge for it."],
         ask: [
           { text: 'A bed for the night.', bar: (t) => (t.save.coin < 2 ? 'You have no coin' : undefined), do: (t) => { t.pay(-2); t.act('rest:7'); } },
+          { text: 'What was Orra the saint of?', if: (t) => offered(t, 'verses'), go: 'orra' },
+          { text: 'Read me those verses again.', if: (t) => t.at('verses') === 'three', go: 'verses' },
+          { text: 'Lost sheep.', if: (t) => t.at('verses') === 'told', go: 'sheep' },
           { text: 'Heard anything?', go: (t) => ['rumour1', 'rumour2', 'rumour3', 'rumour4'][['wreck', 'glassfall', 'hollowoak', 'listeners'].findIndex((p) => !t.has(`rumour:${p}`))] ?? 'rumour5' },
           leave,
         ],
+      },
+      orra: { say: ["Nobody knows. That's what's written up on the shrine, more or less.", "But I had a hymn book left here once, against a bill. There's a page in it about her. I've read it to every carter who's come through, and all I ever get is an opinion."], then: 'verses' },
+      verses: {
+        say: ['"She counted them in where the road gives out, forty, and all of one mind."', '"She washed her feet where the bell went down, and left one lantern behind."', '"She knocked on a door with no house at its back, and went through it to look for the last."', "That's all three. I think it's directions. I've never had the legs to find out."],
+        do: (t) => { if (!t.at('verses')) t.go('verses', 'three'); }, then: 'hub',
+      },
+      sheep: {
+        say: ['Sheep. All this time I had her down for something to do with weather.', "And she left it there, up on the wall, for the next one. Well. I'm not going to be the next one. It suits you.", "Here's thirty. It's what the hymn book was worth, and I've been meaning to give it to somebody."],
+        do: (t) => { t.pay(30); t.go('verses', 'done'); },
       },
       rumour1: { say: ['Edda swears the wreck on the north road still has a crew. Not alive. Just punctual.'], do: (t) => t.act('rumour:wreck'), then: 'hub' },
       rumour2: { say: ["South-east there's a piece of the Beacon's cage as tall as this inn, standing in a hole it made. People go to warm their hands at it. Something else moved in."], do: (t) => t.act('rumour:glassfall'), then: 'hub' },
@@ -495,8 +626,22 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
     scenes: {
       hub: {
         say: ["Keep to the path. The trees don't mind you on the path."],
-        ask: [{ text: "What's west of here?", go: 'west' }, { text: 'Do you live out here alone?', go: 'alone' }, leave],
+        ask: [
+          { text: 'You look tired.', if: (t) => offered(t, 'fire'), go: 'tired' },
+          { text: "I'll sit up with it.", if: (t) => t.at('fire') === 'dusk', bar: (t) => (t.night ? undefined : 'It is the third night that matters. Come after nine'), go: 'watch' },
+          { text: 'It held.', if: (t) => t.at('fire') === 'paid', go: 'held' },
+          { text: "What's west of here?", go: 'west' }, { text: 'Do you live out here alone?', go: 'alone' }, leave,
+        ],
       },
+      tired: {
+        say: ["It's three nights to make charcoal. You sit by it, and it sulks, and you feed it. If it goes out you've got a very large heap of nothing.", "Twice now they've come out of the wood on the third night, and I've gone up a tree. I'm not proud of the tree.", 'Tonight would be the third.'],
+        ask: [{ text: "I'll come after dark.", do: (t) => t.go('fire', 'dusk') }, { text: 'I would have gone up the tree.' }],
+      },
+      watch: {
+        say: ["Those two heaps. When the glow goes down, open the side and give it a log. Don't let it go all the way.", "They'll come from over there. And over there. I'll be close by, thinking about the tree."],
+        ask: [{ text: 'Go on, then.', do: (t) => t.act('watch') }, { text: 'Give me a minute.' }],
+      },
+      held: { say: ["It rang. Did you hear it? You knock on it when it's done, and good charcoal rings.", "Forty-five. And I never went up the tree. I had one foot on it, but I never went up."], do: (t) => { t.pay(45); t.go('fire', 'done'); } },
       west: { say: ["There's an old hound under a rock. She's the size of a calf, and there's a piece of the cage stuck in her side, still hot.", "I've seen her lick it. I don't go west."], do: (t) => t.act('rumour:hollowoak'), then: 'hub' },
       alone: { say: ['Alone. No. Look up at dusk, when the smoke clears.', "There's somebody's lamp up there on the bottom of an isle. I wave. I like to think they've noticed."], then: 'hub' },
     },
@@ -561,6 +706,63 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
       home: { say: ["You're the one who's been clearing things out. We heard. We hear a lot, sitting here.", "...It's been cold, anyway. Lads. Get your boots."], do: (t) => { t.raise('toll-talked'); t.act('gate'); t.act('tollgone'); } },
       fight: { say: ["I had a feeling. You've got the look of somebody who opens doors."], do: (t) => t.act('tollfight') },
       open: { say: ["Go on through. You've paid."], ask: [{ text: 'Go home, Gant.', bar: (t) => (t.level >= 3 || t.has('clear:eastden') || t.has('clear:reeds') ? undefined : 'They have never heard of you'), go: 'home' }, { text: 'Good day.' }] },
+    },
+  },
+
+  // ---------- Met on the road
+
+  traveller: {
+    start: (t) => (t.meeting === 'held' ? 'held' : t.meeting === 'free' ? 'free' : 'gone'),
+    scenes: {
+      held: { say: ["Not now! They're right behind you!"] },
+      free: { say: ["I had my speech all ready, about how I'd nothing worth taking. They'd heard it.", "Here. It's what I was going to tell them I didn't have."], do: (t) => t.act('road:thanked') },
+      gone: { say: ["I'm just getting my breath. You go on."] },
+    },
+  },
+  hurt: {
+    start: (t) => (t.meeting === 'hurt' ? 'hurt' : 'better'),
+    scenes: {
+      hurt: {
+        say: ["I'm all right. I'm just going to sit here until I'm not.", "Hounds. I threw them my supper and they weren't interested in supper. You wouldn't have a draught on you?"],
+        ask: [
+          { text: 'Take one of mine.', bar: (t) => (t.save.draughts < 1 ? 'You have none left' : undefined), do: (t) => t.act('road:healed'), go: 'better' },
+          { text: "I can't spare one." },
+        ],
+      },
+      better: { say: ['Oh. That goes all the way down, doesn\'t it.', "I come this way often enough. I'll find you."] },
+    },
+  },
+  friend: {
+    start: (t) => (t.meeting === 'owing' ? 'owing' : 'even'),
+    scenes: {
+      owing: { say: ["There you are. I've been asking after you at both ends of this road.", "That's for the draught, and that's because I sat there an hour first, and four people walked round me."], do: (t) => t.act('road:repaid') },
+      even: { say: ['Mind how you go. There are hounds about. I should know.'] },
+    },
+  },
+  pedlar: {
+    start: () => 'hub',
+    scenes: {
+      hub: {
+        say: ["If it isn't in the pack, you don't need it. If it is in the pack, you do, and I'd hate to see you go without."],
+        ask: [{ text: "What's in the pack?", do: (t) => t.act('shop:pedlar') }, { text: 'Anything on the road?', go: 'road' }, leave],
+      },
+      road: { say: (t) => [storyOver(t) ? "Bigger than it was. Everything's bigger than it was. I've started walking on the outside of bends." : t.night ? "Me, and I shouldn't be. I got talking." : "Robbers, when it's dry. Hounds, when it's wet. When it's in between, somebody called Pike, who wants to fight everybody and then shake hands."], then: 'hub' },
+    },
+  },
+  pike: {
+    start: (t) => (t.meeting === 'won' ? `won${[1, 2, 3].findLast((n) => t.has(`duel:${n}`)) ?? 1}` : t.meeting === 'lost' ? 'lost' : t.has('duel:2') ? 'third' : t.has('duel:1') ? 'second' : 'first'),
+    scenes: {
+      first: {
+        say: ['Rowan Pike. I walk about, and I fight people, and I buy them a drink after. Everybody has to have something.', "You're from the isles. I've never lost to anybody from the isles. I've never met one."],
+        ask: [{ text: 'Until somebody yields.', do: (t) => t.act('duel') }, { text: 'What happens if I lose?', go: 'lose' }, { text: 'Not today.' }],
+      },
+      lose: { say: ['You get up again, and I tell people about it. Nobody dies. It would be a very short hobby.'], then: 'first' },
+      second: { say: ["I've been working on something. It starts a good way off, and then it's behind you.", 'I was going to say no hard feelings about last time, but I had some, so I practised.'], ask: [{ text: 'Show me.', do: (t) => t.act('duel') }, { text: 'Not today.' }] },
+      third: { say: ["Third time. I've not slept, I've not eaten, and I've worn out a fence post.", "If I lose this one, I'm going to have to admire you, and I don't know how that's done."], ask: [{ text: 'Come on, Pike.', do: (t) => t.act('duel') }, { text: 'Not today.' }] },
+      won1: { say: ['Ha! No, wait. Ow. Ha!', "Here's the drink. You'll have to turn it into a drink yourself, I've only got the coin. I'll see you again when I'm better."] },
+      won2: { say: ["I had you. I had you, and then you weren't there.", "Same again. I'm going to go away and think about my feet."] },
+      won3: { say: ["That's that, then. I've lost three times to the same person. That isn't losing any more, that's lessons.", "Take the ribbon. I tie it on so I'll know which wrist to watch. You were watching it anyway."] },
+      lost: { say: ["Got you! Oh, that was good. Up you come. Did you see where I came from? No? That's the whole idea.", 'Find me again. I am always on one road or another.'] },
     },
   },
 };

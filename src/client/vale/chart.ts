@@ -132,6 +132,8 @@ export class Chart {
       const at = stage && !QUESTS[q].ends.includes(save.quests[q]) ? (typeof stage.at === 'function' ? stage.at(saga) : stage.at) : undefined;
       return at ? [`<g class="goal${tracked?.quest === q ? ' on' : ''}" transform="translate(${at[0]} ${at[1]})"><path d="M0 -20L13 0L0 20L-13 0Z"/></g>`] : [];
     });
+    // Somebody has something to ask.
+    const asks = saga.offers.map((o) => `<g class="ask" transform="translate(${o.at[0]} ${o.at[1]})"><path d="M0 -17L11 0L0 17L-11 0Z"/></g>`);
     const chests = CHESTS.filter((c) => c.guard && saga.has(`clear:${c.guard}`) && !saga.has(CHEST_FLAG(c.id))).map((c) => `<rect class="chest" x="${c.x - 8}" y="${c.z - 6}" width="16" height="12"/>`);
     const you = saga.spot;
     const turn = (-you.yaw * 180) / Math.PI;
@@ -145,7 +147,7 @@ export class Chart {
       <g mask="url(#been)"><image href="${this.picture}" x="${-RIM}" y="${-RIM}" width="${RIM * 2}" height="${RIM * 2}"/><path class="river" d="${path(RIVER)}"/>${ROADS.map((r) => `<path class="road" d="${path(r)}"/>`).join('')}</g></g>
       <g class="marks">${save.seen.length ? `<path class="ladder" transform="translate(${LADDER.x} ${LADDER.z})" d="M-7 15V-22M7 15V-22M-7 -13H7M-7 -3H7M-7 7H7"/>` : ''}${chests.join('')}</g>
       ${HEARTHS.filter((h) => save.hearths.includes(h.id)).map(hearth).join('')}
-      <g class="goals">${goals.join('')}</g>
+      <g class="goals">${asks.join('')}${goals.join('')}</g>
       <g class="names">${known.map((p) => label(p, p.name)).join('')}${rumours.map((p) => `<circle class="rumour" cx="${p.x}" cy="${p.z}" r="7"/>${label(p, `${p.name}?`, 'rumour')}`).join('')}</g>
       <g class="you" transform="translate(${you.x} ${you.z}) rotate(${turn})"><path d="M0 -24L16 18L0 9L-16 18Z"/></g>`;
 

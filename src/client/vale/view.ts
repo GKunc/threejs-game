@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Vale } from '../../vale/land';
 import type { Hart, Saga } from '../../vale/saga';
+import { WAYSIDE } from '../../vale/places';
 import { CHEST_FLAG } from '../../vale/state';
 import { seeded } from '../../solo/isles';
 import { softDot } from '../paint';
@@ -32,7 +33,10 @@ export class ValeView {
   private readonly ground: Ground;
   private readonly woods: Woods;
   private readonly lamps: THREE.PointLight[] = [];
-  private readonly spots: Array<{ x: number; y: number; z: number; village: boolean; fire: boolean }>;
+  private readonly living: Living;
+  private readonly spots: Array<{ x: number; y: number; z: number; village: boolean; fire: boolean; id?: string }>;
+  /** Lamps on the open road that somebody has seen to. */
+  private lit = '';
   private readonly hart = new Animal('hart');
   private readonly hartLight = new THREE.PointLight(0xffb060, 0, 11, 1.6);
   private readonly flock: Array<{ body: Animal; x: number; z: number; yaw: number; to: number; wait: number }> = [];
@@ -49,7 +53,7 @@ export class ValeView {
     this.quality(level);
     this.woods = new Woods(land, bake);
     this.works = new Works(land);
-    const living = new Living(land, this.works.fires, this.works.smoke);
+    const living = this.living = new Living(land, this.works.fires, this.works.smoke);
     this.root.add(this.heavens.root, this.ground.root, this.woods.root, this.works.root, living.root);
     this.hazards = new Hazards(land);
     this.root.add(this.hazards.root);
@@ -113,6 +117,13 @@ export class ValeView {
     this.works.update(dt, {
       turning: !saga?.has('tam-dead'), open: !!saga?.has('gate-open'), well: lit, chests: (id) => !!saga?.has(CHEST_FLAG(id)),
     });
+    const kept = WAYSIDE.filter((l) => saga?.has(`lit:${l.id}`)).map((l) => l.id).join();
+    if (kept !== this.lit) {
+      this.lit = kept;
+      this.lampTick = 0;
+      this.living.kindle((id) => kept.includes(id));
+      this.works.kindle((id) => kept.includes(id));
+    }
     this.lamplight(camera.position, t);
     this.graze(camera.position, dt, t);
     this.follow(saga, t, camera.position);
@@ -136,7 +147,7 @@ export class ValeView {
   private lamplight(eye: THREE.Vector3, t: number) {
     if (--this.lampTick < 0) {
       this.lampTick = 12;
-      const near = [...this.spots].sort((a, b) => Math.hypot(a.x - eye.x, a.z - eye.z) - Math.hypot(b.x - eye.x, b.z - eye.z)).slice(0, LAMPS);
+      const near = this.spots.filter((s) => !s.id || this.lit.includes(s.id)).sort((a, b) => Math.hypot(a.x - eye.x, a.z - eye.z) - Math.hypot(b.x - eye.x, b.z - eye.z)).slice(0, LAMPS);
       this.lamps.forEach((l, i) => {
         l.position.set(near[i].x, near[i].y - 0.15, near[i].z);
         l.userData = near[i];
@@ -149,6 +160,8 @@ export class ValeView {
     }
   }
 
+  /** From 0 by day to 1 at night. */
+  get dark() { return air.dusk.value; }
   /** Which way the hart faces, as drawn. */
   get hartYaw() { return this.hart.group.rotation.y; }
 

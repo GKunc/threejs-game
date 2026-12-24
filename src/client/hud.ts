@@ -1,5 +1,5 @@
 import { COST, KILL_TARGET, TICK_RATE } from '../shared/config';
-import { Key, type PlayerState, Special } from '../shared/player';
+import { Key, type PlayerState, Special, costOf } from '../shared/player';
 import type { KillKind } from '../shared/world';
 import type { Move } from '../solo/progress';
 import type { Status } from '../solo/scenario';
@@ -9,17 +9,20 @@ import type { Session } from './session';
 
 export const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 
-type Power = [name: string, key: string, cost: number, bit: number];
+type Power = [name: string, key: string, cost: keyof typeof COST, bit: number];
 const POWERS: Power[] = [
-  ['Push', 'Q', COST.push, Key.Push], ['Pull', 'E', COST.pull, Key.Pull],
-  ['Throw blade', 'F', COST.throw, Key.Throw], ['Dash', 'Shift', COST.dash, Key.Dash],
+  ['Push', 'Q', 'push', Key.Push], ['Pull', 'E', 'pull', Key.Pull],
+  ['Throw blade', 'F', 'throw', Key.Throw], ['Dash', 'Shift', 'dash', Key.Dash],
 ];
 
 const BITS = { push: Key.Push, pull: Key.Pull, throw: Key.Throw, dash: Key.Dash };
 
-const SPECIALS: Record<number, { name: string; cost: number; does: string }> = {
-  [Special.Whirl]: { name: 'Whirl', cost: COST.whirl, does: 'Cut everyone around you' },
-  [Special.Flash]: { name: 'Flash', cost: COST.flash, does: 'Dash forward, cutting everyone you pass' },
+/** The keys for special abilities, in the order they're learned. */
+export const SPECIAL_KEYS = 'RCG';
+const SPECIALS: Record<number, { name: string; cost: keyof typeof COST; does: string }> = {
+  [Special.Whirl]: { name: 'Whirl', cost: 'whirl', does: 'Cut everyone around you' },
+  [Special.Flash]: { name: 'Flash', cost: 'flash', does: 'Dash forward, cutting everyone you pass' },
+  [Special.Heave]: { name: 'Heave', cost: 'heave', does: 'Throw everyone around you into the air' },
 };
 /** How to use each move, once somebody has taught it. */
 export const HOW: Record<Move, string> = {
@@ -46,7 +49,7 @@ const CONTROLS: Array<[keys: string[], what: string, move?: Move | 'match' | 'so
     [['Space'], 'Hold while falling to glide', 'glide'], [['Shift'], 'Dash through attacks', 'dash'],
     [['Q'], 'Push: weak on the healthy, sends the hurt flying', 'push'], [['E'], 'Pull someone towards you', 'pull'],
     [['F'], 'Throw your blade; it comes back', 'throw'], [['E'], 'Talk, take, open, sit down', 'vale'], [['X'], 'Call the hart, get on, get off', 'vale'],
-    [['V'], 'Hold to hear where the embers have been', 'vale'], [['H'], 'Drink a draught', 'vale'], [['Tab'], 'Map and skills', 'solo'], [['Tab'], 'Standings', 'match'], [['Esc'], 'Release the mouse']];
+    [['V'], 'Hold to hear where the embers have been', 'vale'], [['H'], 'Drink a draught', 'vale'], [['Tab'], 'Map, skills, blades and robes', 'solo'], [['Tab'], 'Standings', 'match'], [['Esc'], 'Release the mouse']];
 
 const keycap = (name: string) => {
   const kbd = document.createElement('kbd');
@@ -103,7 +106,7 @@ export class Hud {
       $('controls').append(dt, dd);
     };
     for (const [keys, what, move] of CONTROLS) if (can(move)) line(keys, what);
-    const extra = [Key.SpecialA, Key.SpecialB].flatMap((bit, i): Power[] => {
+    const extra = [Key.SpecialA, Key.SpecialB, Key.SpecialC].flatMap((bit, i): Power[] => {
       const special = SPECIALS[slots[i]];
       const thumb = this.thumbs.get(bit);
       if (thumb) {
@@ -111,8 +114,8 @@ export class Hud {
         thumb.textContent = special?.name ?? '';
       }
       if (!special) return [];
-      line([isTouch ? special.name : 'RC'[i]], isTouch ? special.does : `${special.name}. ${special.does}`);
-      return [[special.name, 'RC'[i], special.cost, bit]];
+      line([isTouch ? special.name : SPECIAL_KEYS[i]], isTouch ? special.does : `${special.name}. ${special.does}`);
+      return [[special.name, SPECIAL_KEYS[i], special.cost, bit]];
     });
     const powers = POWERS.filter(([, , , bit]) => {
       const move = Object.entries(BITS).find(([, b]) => b === bit)![0];
@@ -153,7 +156,7 @@ export class Hud {
       ($('focus').firstElementChild as HTMLElement).style.transform = `scaleX(${me.focus / 100})`;
       $('focus').classList.toggle('short', me.focus < COST.dash);
       this.list.forEach(([, , cost, key], i) => {
-        const spent = me.focus < cost || ((key & (Key.Throw | Key.SpecialA | Key.SpecialB)) !== 0 && !me.blade);
+        const spent = me.focus < costOf(me, cost) || ((key & (Key.Throw | Key.SpecialA | Key.SpecialB)) !== 0 && cost !== 'heave' && !me.blade);
         this.powers[i].classList.toggle('spent', spent);
         this.thumbs.get(key)?.classList.toggle('spent', spent);
       });
