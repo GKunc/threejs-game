@@ -4,6 +4,7 @@ import { HALF, type Tree, type TreeKind, type Vale } from '../../vale/land';
 import { FAR_SHADE, MID_SHADE } from '../atmosphere';
 import { Masonry, at } from '../masonry';
 import type { Level } from '../stage';
+import { Stuff, dress } from '../surface';
 import { air } from './air';
 
 const KINDS: TreeKind[] = ['pine', 'broad', 'birch', 'dead'];
@@ -161,7 +162,7 @@ export class Woods {
 
   private boulders() {
     const group = new THREE.Group();
-    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+    const material = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { all: Stuff.rock, moss: 0.8 });
     // One mesh for each quarter of the vale, so that most of them can be skipped.
     const shapes = [3, 11, 29].map((seed) => {
       const g = new Masonry(seed).add(new THREE.IcosahedronGeometry(1, 2), 0x77727f, undefined, 0.13, 0).build();
@@ -211,6 +212,7 @@ const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 const c1 = new THREE.Color();
 const c2 = new THREE.Color();
+const hsl = { h: 0, s: 0, l: 0 };
 
 // ---------- What the wind does, and the light through the leaves
 
@@ -250,7 +252,7 @@ function barkMaterial() {
       #endif`);
     s.fragmentShader = `uniform vec3 feet; varying vec3 seenAs;\n${s.fragmentShader}`.replace('#include <clipping_planes_fragment>', THIN);
   };
-  return m;
+  return dress(m, { moss: 0 });
 }
 
 function leafMaterial(map: THREE.Texture, cut: number) {
@@ -424,6 +426,8 @@ class Foliage {
 
 /** A branch: a bent, tapering tube. */
 function branch(w: Masonry, points: Array<[number, number, number]>, from: number, to: number, color: number, sides = 5) {
+  // Birch and dead wood are smooth. The rest is not.
+  w.stuff = new THREE.Color(color).getHSL(hsl).l > 0.3 ? Stuff.plaster : Stuff.bark;
   for (let i = 1; i < points.length; i++) {
     const [a, b] = [new THREE.Vector3(...points[i - 1]), new THREE.Vector3(...points[i])];
     const long = a.distanceTo(b);

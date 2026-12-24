@@ -9,6 +9,7 @@ import { groundGrain, ringStones, softDot } from './paint';
 import { Masonry, at, banner, lancetFrame, louvre } from './masonry';
 import { PALETTE } from './palette';
 import { BRASS, HULL, IRON, Model, barge, canvas, hour, lit, lush, rod, skiff } from './ships';
+import { Stuff, dress } from './surface';
 import { SkyLife } from './sky-life';
 
 const STONE = 0x9a94a8;
@@ -50,7 +51,7 @@ export interface Standing { progress: Progress; rung: ReadonlySet<string> }
 export class IslesView {
   readonly root = new THREE.Group();
   private readonly time = { value: 0 };
-  private readonly stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+  private readonly stone = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { moss: 0.25 });
   private readonly glow = softDot();
   private readonly tufts: Array<{ mesh: THREE.InstancedMesh; isle: Isle }> = [];
   private readonly sails = new THREE.Group();
@@ -80,8 +81,8 @@ export class IslesView {
       return works.get(id)!;
     };
     const grain = groundGrain();
-    const grass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: grain });
-    const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+    const grass = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: grain }), { all: Stuff.turf, much: 0.8 });
+    const rock = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), { all: Stuff.rock, moss: 0 });
     for (const i of ISLES) {
       if (i.id === 'abbey') continue;
       const top = new THREE.Mesh(this.topOf(i), grass);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from '../solo/isles';
+import { Stuff, type StuffId, likely } from './surface';
 
 /** Bakes everything in a group that never moves into one mesh per material, so that it's drawn in one go. */
 export function fuse(group: THREE.Object3D) {
@@ -24,6 +25,16 @@ export function fuse(group: THREE.Object3D) {
   }
 }
 
+const side = new THREE.Vector3();
+const other = new THREE.Vector3();
+/** Whether something is meant to be round, however few sides it has. */
+function rounded(g: THREE.BufferGeometry) {
+  const p = (g as unknown as { parameters?: { radialSegments?: number; widthSegments?: number; segments?: number; detail?: number } }).parameters;
+  if (!p) return false;
+  if (g.type === 'IcosahedronGeometry' || g.type === 'DodecahedronGeometry') return (p.detail ?? 0) > 0;
+  return /^(Cylinder|Cone|Sphere|Torus|Lathe|Capsule)Geometry$/.test(g.type) && (p.radialSegments ?? p.widthSegments ?? p.segments ?? 0) >= 5;
+}
+
 /** Collects pieces of stone, wood and leaf and turns them into one mesh, so an isle full of ruins costs one draw call. */
 export class Masonry {
   private readonly parts: THREE.BufferGeometry[] = [];
@@ -31,26 +42,79 @@ export class Masonry {
 
   constructor(seed: number) { this.rnd = seeded(Math.abs(Math.round(seed))); }
 
+  /** What the pieces that follow are made of, if their colour wouldn't tell. */
+  stuff?: StuffId;
+
   /** `rough` moves corners about, as a share of nothing in particular: 0.05 is worn, 0.3 is a boulder. */
   add(g: THREE.BufferGeometry, color: THREE.ColorRepresentation, at?: THREE.Matrix4, rough = 0, vary = 0.1) {
+    const stuff = this.stuff ?? likely(color);
+    // Twenty flat faces are enough for a crystal, but not for an apple or a sack.
+    if (g.type === 'IcosahedronGeometry' && (g as THREE.IcosahedronGeometry).parameters.detail === 0) {
+      g = new THREE.IcosahedronGeometry((g as THREE.IcosahedronGeometry).parameters.radius, 2);
+      rough *= 0.5;
+    }
     let part = g.index ? g.toNonIndexed() : g.clone();
-    for (const name of Object.keys(part.attributes)) if (name !== 'position') part.deleteAttribute(name);
+    const round = rounded(g) && rough < 0.06 && stuff !== Stuff.rock;
+    for (const name of Object.keys(part.attributes)) if (name !== 'position' && !(round && name === 'normal')) part.deleteAttribute(name);
+    this.lay(part, g, stuff, at);
     if (rough) part = this.wear(part, rough);
     if (at) part.applyMatrix4(at);
-    part.computeVertexNormals();
+    if (!round) part.computeVertexNormals();
     const c = new THREE.Color(color);
     const k = 1 - vary + this.rnd() * vary * 2;
     const n = part.attributes.position.count;
+    const normal = part.attributes.normal;
     const colors = new Float32Array(n * 3);
+    let f = k;
     for (let i = 0; i < n; i += 3) {
-      // Each face a touch different, or flat stone looks like plastic.
-      const f = k * (0.95 + this.rnd() * 0.1);
+      // Each side a touch different, or flat stone looks like plastic.
+      const turned = !i || Math.abs(normal.getX(i) - normal.getX(i - 1)) + Math.abs(normal.getY(i) - normal.getY(i - 1)) + Math.abs(normal.getZ(i) - normal.getZ(i - 1)) > 0.05;
+      const r = this.rnd();
+      if (turned && !round) f = k * (0.95 + r * 0.1);
       for (let v = 0; v < 3; v++) colors.set([c.r * f, c.g * f, c.b * f], (i + v) * 3);
     }
     part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     this.parts.push(part);
     return this;
   }
+
+  /** How a picture of the stuff lies on it: in metres, with the grain along the longer side. Boxes know where their corners are, too. */
+  private lay(part: THREE.BufferGeometry, g: THREE.BufferGeometry, stuff: StuffId, at?: THREE.Matrix4) {
+    const p = part.attributes.position;
+    const n = p.count;
+    const e = at?.elements;
+    const size = e ? [Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10])] : [1, 1, 1];
+    const box = g.type === 'BoxGeometry' ? (g as THREE.BoxGeometry).parameters : undefined;
+    part.computeBoundingBox();
+    const { min, max } = part.boundingBox!;
+    const long = [(max.x - min.x) * size[0], (max.y - min.y) * size[1], (max.z - min.z) * size[2]];
+    const half = box && [(box.width / 2) * size[0], (box.height / 2) * size[1], (box.depth / 2) * size[2]];
+    const lay = new Float32Array(n * 2);
+    const edge = new Float32Array(n * 4);
+    const [ou, ov] = [this.shift(), this.shift()];
+    const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const scale = new THREE.Vector3(...size);
+    for (let i = 0; i < n; i += 3) {
+      for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(p, i + k).multiply(scale);
+      side.subVectors(v[1], v[0]).cross(other.subVectors(v[2], v[0]));
+      const m = [Math.abs(side.x), Math.abs(side.y), Math.abs(side.z)];
+      const flat = m[0] >= m[1] && m[0] >= m[2] ? 0 : m[1] >= m[2] ? 1 : 2;
+      let [a, b] = [(flat + 1) % 3, (flat + 2) % 3];
+      if (long[b] > long[a]) [a, b] = [b, a];
+      for (let k = 0; k < 3; k++) {
+        const [s, t] = [v[k].getComponent(a), v[k].getComponent(b)];
+        lay.set([s + ou, t + ov], (i + k) * 2);
+        // Centred, because that's how boxes come.
+        if (half) edge.set([s, t, half[a], half[b]], (i + k) * 4);
+      }
+    }
+    part.setAttribute('lay', new THREE.BufferAttribute(lay, 2));
+    part.setAttribute('edge', new THREE.BufferAttribute(edge, 4));
+    part.setAttribute('stuff', new THREE.BufferAttribute(new Float32Array(n).fill(stuff), 1));
+  }
+  private shifts = 0;
+  /** Somewhere else on the picture for every piece, without using up any of the random numbers that decide shapes. */
+  private shift() { return ((this.shifts += 0.6180339887) % 1) * 7; }
 
   box(w: number, h: number, d: number, x: number, y: number, z: number, color: THREE.ColorRepresentation, turn = 0, rough = 0) {
     return this.add(new THREE.BoxGeometry(w, h, d), color, at(x, y, z, turn), rough);

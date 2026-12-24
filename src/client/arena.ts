@@ -3,6 +3,7 @@ import { ARENA_RADIUS as R, PILLARS, PILLAR_COUNT, PLINTHS } from '../shared/con
 import { seeded } from '../solo/isles';
 import { Cascades, airy } from './atmosphere';
 import { fuse } from './masonry';
+import { Stuff, dress } from './surface';
 
 const STONE = 0x8d8aa3;
 const DARK_STONE = 0x4f4e6b;
@@ -12,8 +13,8 @@ export function buildArena(outside: THREE.Scene) {
   // Somewhere else entirely, none of this is there: not even its light.
   const scene = new THREE.Group();
   outside.add(scene);
-  const stone = new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.95, flatShading: true });
-  const dark = new THREE.MeshStandardMaterial({ color: DARK_STONE, roughness: 1, flatShading: true });
+  const stone = dress(new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.95, flatShading: true }), { all: Stuff.stone, moss: 0.2 });
+  const dark = dress(new THREE.MeshStandardMaterial({ color: DARK_STONE, roughness: 1, flatShading: true }), { all: Stuff.rock, moss: 0.2 });
 
   const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 80), floorMaterial());
   floor.rotation.x = -Math.PI / 2;
@@ -196,13 +197,13 @@ function floorMaterial() {
     t.anisotropy = 8;
     return t;
   };
-  return new THREE.MeshStandardMaterial({
+  return dress(new THREE.MeshStandardMaterial({
     map: texture(color.c),
     emissiveMap: texture(glow.c),
     emissive: 0xffffff,
     emissiveIntensity: 1.2,
     roughness: 0.72,
-  });
+  }), { all: Stuff.stone, moss: 0 });
 }
 
 function rockGeometry() {

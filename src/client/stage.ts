@@ -7,6 +7,7 @@ import { buildArena } from './arena';
 import { type Cascades, Mirror, airy, changeTheAir } from './atmosphere';
 import { CRAFT, Lens } from './lens';
 import { store } from './store';
+import { drawSkins } from './surface';
 
 changeTheAir();
 
@@ -81,14 +82,20 @@ export class Stage {
     const known = store.get('managed');
     if (isLevel(known)) return known;
     if (small) return 'medium';
-    const gl = this.renderer.getContext();
-    const names = gl.getExtension('WEBGL_debug_renderer_info');
-    const card = String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    if (/swiftshader|llvmpipe|software|basic render/i.test(card)) return 'low';
+    const { card } = this;
+    if (this.slowly) return 'low';
     if (/RTX|RX ?[5-9]\d{3}|Arc\W+[AB]\d{3}|Apple M\d+ (Pro|Max|Ultra)|Apple M[3-9]/i.test(card)) return 'ultra';
     if (/Intel|Mali|Adreno|PowerVR|HD Graphics/i.test(card)) return 'medium';
     return 'high';
   }
+
+  private get card() {
+    const gl = this.renderer.getContext();
+    const names = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  }
+  /** Whether there's no graphics card at all, only a program pretending to be one. */
+  private get slowly() { return /swiftshader|llvmpipe|software|basic render/i.test(this.card); }
 
   /** A level to stay at, or nothing to go by how fast the machine is. */
   pick(level: Level | null) {
@@ -107,7 +114,10 @@ export class Stage {
     airy.beams = 0;
     this.scene.environment = rich(level) ? this.mirror.texture : null;
     this.scene.environmentIntensity = 0.8;
-    if (rich(level)) this.lens.fit(CRAFT[level as 'high' | 'ultra']);
+    if (rich(level)) {
+      this.lens.fit(CRAFT[level as 'high' | 'ultra']);
+      drawSkins(this.renderer, level === 'ultra' && !this.slowly ? 1024 : 512);
+    }
     this.arena.quality(level !== 'low', rich(level));
     this.onLevel(level);
     this.resize();

@@ -6,6 +6,7 @@ import { FAR_SHADE } from '../atmosphere';
 import { Masonry, at, banner, lancetFrame, lancetShape, louvre } from '../masonry';
 import { PALETTE } from '../palette';
 import { rod } from '../ships';
+import { Stuff as Made, type StuffId, dress } from '../surface';
 import { air } from './air';
 
 const STONE = 0x8f8893;
@@ -48,6 +49,8 @@ class Site {
     this.to[where].add(g, color, m ? this.base.clone().multiply(m) : this.base, rough, vary);
     return this;
   }
+  /** What the next few pieces are made of. With nothing, their colours can say it again. */
+  made(stuff?: StuffId) { this.to.body.stuff = stuff; }
   box(w: number, h: number, d: number, x: number, y: number, z: number, color: THREE.ColorRepresentation, turn = 0, rough = 0, tilt = 0, roll = 0) {
     return this.put(new THREE.BoxGeometry(w, h, d), color, at(x, y, z, turn, tilt, 1, roll), rough);
   }
@@ -88,7 +91,7 @@ export class Works {
   readonly fires: Array<{ x: number; y: number; z: number; s: number; id?: string }> = [];
   readonly smoke: Array<{ x: number; y: number; z: number; s: number }> = [];
   readonly lids = new Map<string, THREE.Object3D>();
-  private readonly stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, flatShading: true });
+  private readonly stone = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 }));
   /** How hot the charcoal is, from 0 to 1. It gets there in its own time. */
   heat = 0.3;
   private readonly coals = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -343,6 +346,7 @@ export class Works {
     const long = Math.hypot(d / 2, rise);
     const tilt = Math.atan2(rise, d / 2);
     const c = new THREE.Color(color);
+    s.made(color === 0x8f7d48 ? Made.turf : Made.slate);
     for (const side of [1, -1]) for (let r = 0; r < rows; r++) {
       const t = (r + 0.5) / rows;
       for (let i = 0; i < across; i++) {
@@ -351,6 +355,7 @@ export class Works {
         s.box(wide * 0.98, 0.09, (long / rows) * 1.32, x0 - w / 2 + (i + 0.5) * wide + (r % 2 ? 0.05 : -0.05), y + rise * (1 - t) + 0.05 + rnd() * 0.03, z0 + side * (d / 2) * t, tone, 0, 0.015, side * (tilt - 0.06), 0);
       }
     }
+    s.made();
     s.box(w + 0.12, 0.16, 0.24, x0, y + rise + 0.07, z0, BEAM, 0, 0.02);
   }
 
@@ -379,11 +384,13 @@ export class Works {
         s.box(0.55 + rnd() * 0.4, 0.3 + rnd() * 0.18, 0.22, (rnd() - 0.5) * w, 0.1 + rnd() * 0.25, side * (hd + 0.12), STONE, 0, 0.05);
       }
     }
+    s.made(b.style === 'hut' ? Made.wood : stony ? Made.stone : Made.plaster);
     s.box(w, h - raised, d, 0, raised + (h - raised) / 2, 0, wall, 0, 0.01);
     // The gables, as one long prism.
     const gable = new THREE.Shape();
     gable.moveTo(-hd, 0); gable.lineTo(hd, 0); gable.lineTo(0, rise); gable.closePath();
     s.put(new THREE.ExtrudeGeometry(gable, { depth: w, bevelEnabled: false }).translate(0, 0, -hw).rotateY(Math.PI / 2), wall, at(0, h, 0), 0.01);
+    s.made();
     this.roof(s, w + 1, d + eave * 2, h - eave * (rise / hd) * 0.55, rise + eave * (rise / hd) * 0.55, tiles, Math.round(d * 1.25), Math.round(w * 0.95));
     for (const k of [-1, 1]) for (const z of [-1, 1]) {
       // Barge boards.
@@ -432,7 +439,9 @@ export class Works {
     // Shutters on every side that has room for them.
     const place = (u: number, yy: number, side: 'z' | 'x', k: number, ww: number, hh: number, color = hue) => {
       const m = side === 'z' ? at(u, yy, k * (hd + 0.06), k > 0 ? 0 : Math.PI) : at(k * (hw + 0.06), yy, u, (k * Math.PI) / 2);
+      s.made(stony ? undefined : Made.wood);
       s.shutters(ww, hh, m, painted(color), stony ? 0xa9a2ad : BEAM);
+      s.made();
       if (b.style === 'cottage' && side === 'z' && k > 0) {
         s.box(ww + 0.5, 0.2, 0.3, u, yy - 0.12, hd + 0.24, PLANK);
         for (let i = 0; i < 6; i++) s.put(new THREE.IcosahedronGeometry(0.1), [0xd9534f, 0xe8b84f, 0x6d8f3f, 0xc77fd0][i % 4], at(u - ww * 0.6 + i * ww * 0.24, yy + 0.06, hd + 0.26));

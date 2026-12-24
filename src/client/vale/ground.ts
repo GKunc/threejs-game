@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { seeded } from '../../solo/isles';
 import { CELL, CELLS, COVER, HALF, type Vale } from '../../vale/land';
-import { FAR_SHADE, MID_SHADE } from '../atmosphere';
+import { FAR_SHADE, MID_SHADE, airy } from '../atmosphere';
+import { SKINS, Stuff, dress, skinUniforms } from '../surface';
 import { SKY, air, skyUniforms } from './air';
 
 /** Cells along the side of one square of ground, and how far off each coarser version takes over. */
@@ -153,13 +154,14 @@ export class Ground {
     // Both sides, so that a skirt can be seen through a join from wherever you look.
     const material = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide });
     material.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms, { wet: air.wet, listen: air.listen });
+      Object.assign(s.uniforms, this.uniforms, { wet: air.wet, listen: air.listen }, skinUniforms);
       s.vertexShader = `${GLSL}\nvarying vec3 spot;\n${s.vertexShader}`
         .replace('#include <begin_vertex>', `vec3 transformed = position;
           vec2 xz = (instanceMatrix * vec4(position, 1.0)).xz;
           transformed.y = heightAt(xz) + position.y;
           spot = vec3(xz.x, transformed.y, xz.y);`);
-      s.fragmentShader = `uniform sampler2D cover, slopes, grain; uniform float wet; varying vec3 spot;\n${s.fragmentShader}`
+      if (airy.rich) s.fragmentShader = richly(s.fragmentShader);
+      else s.fragmentShader = `uniform sampler2D cover, slopes, grain; uniform float wet; varying vec3 spot;\n${s.fragmentShader}`
         .replace('#include <normal_fragment_begin>', `
           vec2 at = (spot.xz + ${HALF.toFixed(1)}) / ${(HALF * 2).toFixed(1)};
           vec4 lie = texture2D(slopes, (at * ${CELLS.toFixed(1)} + 0.5) / ${(CELLS + 1).toFixed(1)});
@@ -197,6 +199,7 @@ export class Ground {
           diffuseColor.rgb = earth;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness - wet * 0.38 * (1.0 - smoothstep(0.86, 0.72, flatness));');
     };
+    material.customProgramCacheKey = () => `earth ${airy.rich}`;
     return material;
   }
 
@@ -336,6 +339,86 @@ export class Ground {
   }
 }
 
+/** The ground as it is close up: turf, leaf litter, dirt, mud, stones, rock and snow, each pushing up through the next. */
+const richly = (shader: string) => `uniform sampler2D cover, slopes, grain; uniform float wet; varying vec3 spot;\n${SKINS}\n${shader}`
+  .replace('#include <color_fragment>', `
+    vec2 here = (spot.xz + ${HALF.toFixed(1)}) / ${(HALF * 2).toFixed(1)};
+    vec4 c = texture2D(cover, here);
+    vec4 lie = texture2D(slopes, (here * ${CELLS.toFixed(1)} + 0.5) / ${(CELLS + 1).toFixed(1)});
+    vec3 up = normalize(lie.xyz * 2.0 - 1.0039);
+    float flatness = up.y;
+    float fine = texture2D(grain, spot.xz * 0.19).r, broad = texture2D(grain, spot.xz * 0.0085).r, mottle = texture2D(grain, spot.xz * 0.045).r, patchy = texture2D(grain, spot.xz * 0.021 + 0.4).g;
+    float cliff = smoothstep(0.83, 0.69, flatness + (mottle - 0.5) * 0.16);
+    float snowy = smoothstep(94.0, 116.0, spot.y + mottle * 34.0) * smoothstep(0.36, 0.7, flatness + (fine - 0.5) * 0.2);
+    // Whatever is laid on last covers what was there before.
+    float left = 1.0, w[7];
+    #define LAY(i, much) { float m_ = clamp(much, 0.0, 1.0); w[i] = left * m_; left *= 1.0 - m_; }
+    LAY(6, snowy)
+    LAY(5, cliff)
+    LAY(4, smoothstep(0.16, -0.12, spot.y + (fine - 0.5) * 0.35))
+    LAY(3, max(smoothstep(0.2, 0.72, c.r + (fine - 0.5) * 0.4), smoothstep(0.9, 0.8, flatness + (patchy - 0.5) * 0.16) * 0.7))
+    LAY(2, smoothstep(0.45, 0.95, c.a + (mottle - 0.5) * 0.3) * 0.9)
+    LAY(1, max(smoothstep(0.15, 0.8, c.g + (mottle - 0.5) * 0.4), 0.0))
+    w[0] = left;
+    const int KIND[7] = int[7](9, 12, 13, 10, 11, 1, 14);
+    vec3 paint[7] = vec3[7](
+      mix(mix(vec3(0.085, 0.118, 0.034), vec3(0.185, 0.198, 0.062), broad * 0.7 + mottle * 0.4), vec3(0.285, 0.225, 0.098), smoothstep(0.5, 0.78, broad) * 0.6),
+      mix(vec3(0.10, 0.066, 0.036), vec3(0.175, 0.105, 0.05), mottle),
+      mix(vec3(0.062, 0.048, 0.031), vec3(0.115, 0.092, 0.06), fine),
+      mix(vec3(0.165, 0.118, 0.078), vec3(0.27, 0.20, 0.135), mottle),
+      mix(vec3(0.15, 0.138, 0.125), vec3(0.25, 0.228, 0.20), mottle),
+      mix(vec3(0.10, 0.094, 0.098), vec3(0.205, 0.188, 0.176), patchy * 0.6 + broad * 0.4),
+      vec3(0.70, 0.73, 0.80));
+    paint[0] = mix(paint[0], mix(vec3(0.30, 0.20, 0.07), vec3(0.44, 0.31, 0.12), fine), c.b);
+    vec2 dx = dFdx(spot.xz), dy = dFdy(spot.xz);
+    vec3 sum = vec3(0.0), lean = vec3(0.0);
+    float all = 0.0, roughSum = 0.0, high = 0.0;
+    for (int i = 0; i < 7; i++) {
+      if (w[i] < 0.012) continue;
+      int k = KIND[i];
+      vec4 a; vec3 l;
+      if (i == 5) {
+        // Cliffs: what you'd see from across the vale, and what you'd see with your nose to them.
+        vec3 l2, l3;
+        vec4 big = wrapped(spot * vec3(1.0, 1.35, 1.0) / 11.0, up, k, l), mid_ = wrapped(spot / 2.7, up, k, l2), small = wrapped(spot, up, k, l3);
+        a = big * 0.5 + mid_ * 0.32 + small * 0.18;
+        a.b = clamp((a.b - 0.36) * 1.9 + 0.36, 0.0, 1.0);
+        l = l * 1.5 + l2 * 0.95 + l3 * 0.55;
+      } else {
+        float s = SPAN[k];
+        a = textureGrad(skins, vec3(spot.xz / s, float(k)), dx / s, dy / s);
+        // The same again, larger and turned, so that nobody sees where it repeats.
+        mat2 turn = mat2(0.8, 0.6, -0.6, 0.8) / (s * 4.7);
+        vec4 b = textureGrad(skins, vec3(turn * spot.xz, float(k)), turn * dx, turn * dy);
+        vec2 q = (a.xy * 2.0 - 1.0) + (b.xy * 2.0 - 1.0) * 0.45;
+        l = vec3(q.x, 0.0, q.y);
+        a.b = a.b * 0.68 + b.b * 0.32;
+      }
+      float m = w[i] * pow(0.25 + a.a, 3.0);
+      vec4 feel = FEEL[k];
+      sum += paint[i] * (0.3 + a.b * 1.4) * (0.62 + 0.38 * smoothstep(0.12, 0.6, a.a)) * m;
+      lean += l * feel.x * m;
+      roughSum += (feel.z + (0.5 - a.b) * feel.w) * m;
+      high += a.a * m;
+      all += m;
+    }
+    all = max(all, 1e-4);
+    vec3 earth = sum / all;
+    lean /= all; high /= all;
+    float roughly = roughSum / all;
+    earth *= 1.0 - smoothstep(0.5, 0.95, lie.a) * 0.4;
+    // Water stands in the low places when it rains, and the edge of the mere never dries.
+    float shore = smoothstep(0.42, 0.04, spot.y);
+    float soaked = max(wet, shore);
+    float pool = max(wet, 0.0) * smoothstep(0.93, 0.985, flatness) * smoothstep(0.5, 0.36, high * 0.5 + patchy * 0.55) * (1.0 - w[0] * 0.7);
+    earth *= 1.0 - soaked * 0.42;
+    earth = mix(earth, earth * 0.55, pool);
+    diffuseColor.rgb = earth;`)
+  .replace('#include <normal_fragment_begin>', `
+    vec3 normal = normalize(mat3(viewMatrix) * normalize(up + lean * mix(0.95, 0.06, pool)));
+    vec3 nonPerturbedNormal = normal;`)
+  .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(roughly * (1.0 - soaked * 0.45 * (1.0 - w[0] * 0.5)), 0.2, 1.0), 0.06, pool);');
+
 /** More mountains behind the mountains, too far off to be anything but a shape and a colour. */
 function beyond() {
   const rnd = seeded(77);
@@ -366,7 +449,7 @@ function beyond() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(g, dress(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { all: Stuff.rock, moss: 0, size: 22 }));
   mesh.frustumCulled = false;
   return mesh;
 }

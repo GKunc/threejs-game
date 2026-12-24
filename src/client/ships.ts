@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BARGE, SKIFF } from '../solo/isles';
 import { Masonry, at, lancetFrame, lancetShape } from './masonry';
 import { PALETTE } from './palette';
+import { dress } from './surface';
 
 // Everything that was built to leave the ground, and the machines that looked after it. The people who made these
 // also built the abbey, so a ship is a chapel lying on its keel: pointed at the front, ribbed, and hung with cloth.
@@ -20,7 +21,7 @@ const selfLit = (m: THREE.MeshStandardMaterial, much: number) => {
   return m;
 };
 /** Sails, awnings and painted boards: nothing shines through them and nothing glints off them. */
-export const canvas = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+export const canvas = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), { moss: 0 });
 /** What a sail looks like once it's been out in the weather. */
 const faded = (color: THREE.ColorRepresentation, k = 0.4) => new THREE.Color(color).lerp(new THREE.Color(0xd8cbb2), k);
 /** For living things with a light of their own. */
@@ -48,7 +49,7 @@ export function rod(from: [number, number, number], to: [number, number, number]
   const b = new THREE.Vector3(...to);
   const dir = b.clone().sub(a);
   const long = dir.length();
-  return new THREE.CylinderGeometry(r2, r, long, sides)
+  return new THREE.CylinderGeometry(r2, r, long, r > 0.045 && sides > 4 ? Math.max(9, sides) : sides)
     .applyMatrix4(new THREE.Matrix4().compose(a.lerp(b, 0.5), new THREE.Quaternion().setFromUnitVectors(up, dir.normalize()), new THREE.Vector3(1, 1, 1)));
 }
 
