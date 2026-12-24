@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { seeded } from '../../solo/isles';
 import { HALF, type Tree, type TreeKind, type Vale } from '../../vale/land';
+import { FAR_SHADE, MID_SHADE } from '../atmosphere';
 import { Masonry, at } from '../masonry';
+import type { Level } from '../stage';
 import { air } from './air';
 
 const KINDS: TreeKind[] = ['pine', 'broad', 'birch', 'dead'];
 /** How far away a tree turns into a picture of itself. */
-const NEAR = { low: 30, medium: 44, high: 56 };
+const NEAR: Record<Level, number> = { low: 30, medium: 44, high: 56, ultra: 72 };
+/** The most whole trees of one kind there can be at once. */
+const MOST = 640;
 const CHUNK = 60;
 const ACROSS = Math.ceil((HALF * 2) / CHUNK);
 /** The box a picture of a tree is taken in: half its width, and its height. */
@@ -42,7 +46,7 @@ export class Woods {
     this.far = {} as typeof this.far;
     for (const kind of KINDS) {
       this.near[kind] = forms[kind].map(([g, material]) => {
-        const mesh = new THREE.InstancedMesh(g, material, 420);
+        const mesh = new THREE.InstancedMesh(g, material, MOST);
         mesh.castShadow = true;
         mesh.receiveShadow = material === bark;
         mesh.frustumCulled = false;
@@ -66,12 +70,12 @@ export class Woods {
       this.places.set(t, at(t.x, t.y - 0.12, t.z, t.turn, 0, [t.size, t.size * (0.94 + (t.turn % 1) * 0.16), t.size]));
     }
     this.chunks.push(...by.values());
-    this.root.add(this.boulders());
+    this.root.add(this.boulders(), this.shades());
     this.herbs = this.emberwort();
     this.root.add(this.herbs);
   }
 
-  update(camera: THREE.Camera, level: 'low' | 'medium' | 'high', picked: (id: string) => boolean, t: number) {
+  update(camera: THREE.Camera, level: Level, picked: (id: string) => boolean, t: number) {
     const eye = camera.position;
     const dir = camera.getWorldDirection(v1);
     // Trees don't move. Only look again once you have.
@@ -109,7 +113,7 @@ export class Woods {
         const d = Math.hypot(t.x - eye.x, t.z - eye.z);
         const place = this.places.get(t)!;
         if (d < near) {
-          if (count[t.kind] >= 420) continue;
+          if (count[t.kind] >= MOST) continue;
           for (const m of this.near[t.kind]) m.setMatrixAt(count[t.kind], place);
           count[t.kind]++;
         } else if (seen) this.far[t.kind].setMatrixAt(afar[t.kind]++, place);
@@ -123,6 +127,36 @@ export class Woods {
       this.far[kind].count = afar[kind];
       this.far[kind].instanceMatrix.needsUpdate = true;
     }
+  }
+
+  /** Every tree's shadow for as far as you can see, thrown by something much simpler than a tree. */
+  private shades() {
+    const group = new THREE.Group();
+    const holes = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+    holes.onBeforeCompile = (s) => {
+      s.vertexShader = `varying vec3 leafAt;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nleafAt = (instanceMatrix * vec4(position, 1.0)).xyz;');
+      s.fragmentShader = `varying vec3 leafAt;\n${s.fragmentShader}`.replace('#include <clipping_planes_fragment>', `
+        vec3 cell = leafAt * 1.7;
+        if (sin(cell.x + sin(cell.y * 1.3) * 1.4) * sin(cell.z * 1.1 + sin(cell.x * 0.9)) * sin(cell.y * 1.2 + cell.z * 0.4) > 0.16) discard;`);
+    };
+    const crown: Record<TreeKind, THREE.BufferGeometry> = {
+      pine: new THREE.ConeGeometry(2.3, 10.4, 7, 1, true).translate(0, 7, 0),
+      broad: new THREE.IcosahedronGeometry(1, 1).scale(3.9, 3.1, 3.9).translate(0, 6.6, 0),
+      birch: new THREE.IcosahedronGeometry(1, 1).scale(2.1, 3.3, 2.1).translate(0, 6.7, 0),
+      dead: new THREE.CylinderGeometry(0.16, 0.24, 5, 4, 1, true).translate(0, 2.5, 0),
+    };
+    for (const kind of KINDS) {
+      const mine = this.land.trees.filter((t) => t.kind === kind);
+      const mesh = new THREE.InstancedMesh(crown[kind], new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), mine.length);
+      mine.forEach((t, i) => mesh.setMatrixAt(i, this.places.get(t)!));
+      mesh.customDepthMaterial = holes;
+      mesh.castShadow = true;
+      mesh.frustumCulled = false;
+      mesh.layers.set(FAR_SHADE);
+      mesh.layers.enable(MID_SHADE);
+      group.add(mesh);
+    }
+    return group;
   }
 
   private boulders() {
@@ -150,6 +184,7 @@ export class Woods {
       mine.forEach((r, i) => mesh.setMatrixAt(i, at(r.x, r.y - r.h * 0.1, r.z, r.seed, 0, [r.r, r.h, r.r * 0.92])));
       mesh.computeBoundingSphere();
       mesh.castShadow = mesh.receiveShadow = true;
+      mesh.layers.enable(FAR_SHADE);
       group.add(mesh);
     });
     return group;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Hue, seeded } from '../../solo/isles';
 import { type Fixture, HALF, type Vale, deckAt } from '../../vale/land';
 import { BRIDGE, type Building } from '../../vale/places';
+import { FAR_SHADE } from '../atmosphere';
 import { Masonry, at, banner, lancetFrame, lancetShape, louvre } from '../masonry';
 import { PALETTE } from '../palette';
 import { rod } from '../ships';
@@ -108,6 +109,7 @@ export class Works {
         if (w[k].empty) continue;
         const m = new THREE.Mesh(w[k].build(), material);
         m.castShadow = m.receiveShadow = k === 'body';
+        m.layers.enable(FAR_SHADE);
         this.root.add(m);
       }
     }

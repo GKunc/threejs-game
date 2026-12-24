@@ -364,13 +364,14 @@ body:has(#talk:not([hidden])) :is(#compass, #quest, #purse, #powers, #vitals, #c
 #controls dt kbd { margin-left: 4px; }
 .slider { display: flex; align-items: center; gap: 14px; }
 .slider input { flex: 1; accent-color: var(--vellum); }
+.slider select { flex: 1; padding: 6px 10px; font: inherit; color: var(--vellum); background: var(--ink); border: 2px solid rgb(245 234 212 / 0.45); }
 
 /* Touch controls */
 .touch [data-screen='game'] #touch { visibility: visible; }
 .touch #crosshair { opacity: 0.8; }
 /* The right side belongs to the thumb. */
 .touch .solo #feed { left: max(14px, env(safe-area-inset-left)); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 58px); text-align: left; }
-.touch #powers, .touch #ping, .touch #hint, .touch .slider { display: none; }
+.touch #powers, .touch #ping, .touch #hint, .touch .slider:not(.choice) { display: none; }
 #stick { position: absolute; width: 120px; height: 120px; margin: -60px; border: 2px solid rgb(245 234 212 / 0.45); border-radius: 50%; opacity: 0; }
 #stick.on { opacity: 1; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgb(245 234 212 / 0.55); }

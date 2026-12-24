@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { airy } from '../atmosphere';
 
 /** What everything outdoors shares: the hour, the light, the wind. One set of values, read by every shader in the vale. */
 export const air = {
@@ -41,12 +42,13 @@ const HOURS: Array<[number, Look]> = [
   [24, { low: 0x33446e, mid: 0x1b2654, top: 0x0a1030, light: 0x9db4ea, power: 1.15, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
 ];
 const scratch = new THREE.Color();
+const soft = new THREE.Color();
 const grey = new THREE.Color(0x7d8694);
 const hush = new THREE.Color(0x16204a);
 /** Where the planet hangs. Its light is what there is at night. */
 export const PLANET = new THREE.Vector3(0.52, 0.42, -0.74).normalize();
 
-export interface Lights { sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; fog: THREE.Fog }
+export interface Lights { hemi: THREE.HemisphereLight; fog: THREE.Fog }
 
 /** Rain comes and goes by itself, the same way every time for the same day and hour. */
 export function rainAt(day: number, hour: number) {
@@ -55,7 +57,7 @@ export function rainAt(day: number, hour: number) {
   return THREE.MathUtils.smoothstep(v, 1.25, 1.75);
 }
 
-/** Sets the light for an hour of the day. */
+/** Sets the light for an hour of the day. Gives back how strong the sun is, or whatever stands in for it. */
 export function shine(hour: number, rain: number, lights: Lights) {
   let i = 1;
   while (HOURS[i][0] < hour) i++;
@@ -86,16 +88,35 @@ export function shine(hour: number, rain: number, lights: Lights) {
     const s = Math.PI * up;
     air.sun.value.set(Math.cos(s), Math.max(0.12, Math.sin(s) * 0.92), 0.42).normalize();
   } else air.sun.value.copy(PLANET);
-  const { sun, hemi, fog } = lights;
-  sun.color.copy(air.glow.value);
-  sun.intensity = num('power') * (1 - rain * 0.62) * (1 - listen * 0.75) * (1 - gloom * 0.5);
+  const { hemi, fog } = lights;
+  // Film can hold a bright sun and a dark shade at once. The plain picture can't.
+  const [bold, dim] = airy.rich ? [1.6, 0.72] : [1, 1];
+  const power = bold * num('power') * (1 - rain * 0.62) * (1 - listen * 0.75) * (1 - gloom * 0.5);
   mix(hemi.color, 'above');
   mix(hemi.groundColor, 'below');
-  hemi.intensity = num('fill') * (1 - rain * 0.18) * (1 - listen * 0.5) * (1 - gloom * 0.5);
+  hemi.intensity = dim * num('fill') * (1 - rain * 0.18) * (1 - listen * 0.5) * (1 - gloom * 0.5);
   fog.color.copy(air.low.value).lerp(air.mid.value, 0.5);
   fog.near = THREE.MathUtils.lerp(80 - rain * 65, 5, gloom);
   fog.far = THREE.MathUtils.lerp(1250, 900, night) * (1 - rain * 0.62);
   fog.far = THREE.MathUtils.lerp(fog.far, 62, gloom ** 0.4 * Math.min(1, gloom * 1.4));
+
+  airy.time = air.time.value;
+  airy.night = night;
+  airy.wet = rain;
+  airy.sun.copy(air.sun.value);
+  airy.glow.copy(air.glow.value).multiplyScalar(Math.min(1, power / 4));
+  airy.low.copy(air.low.value);
+  airy.mid.copy(air.mid.value);
+  airy.top.copy(air.top.value);
+  airy.haze = THREE.MathUtils.lerp(0.85, 3.2, gloom) / fog.far;
+  airy.fall = 0.0045;
+  // Mist gathers in the low places at both ends of the day, and never quite goes when it rains.
+  const early = THREE.MathUtils.smoothstep(hour, 3.5, 5.6) * (1 - THREE.MathUtils.smoothstep(hour, 7.4, 10));
+  const late = THREE.MathUtils.smoothstep(hour, 17.4, 19.6) * (1 - THREE.MathUtils.smoothstep(hour, 22, 24));
+  airy.mist = Math.max(early * 0.006, late * 0.002, rain * 0.003, 0.0006) * (1 - gloom);
+  airy.cloud = (1 - night) * 0.75 * (1 - rain);
+  airy.soil.set(0.125, 0.125, 0.055).multiply(scratch.copy(air.glow.value).multiplyScalar(power * air.sun.value.y * 0.32).add(soft.copy(hemi.color).multiplyScalar(hemi.intensity * 0.3)));
+  return power;
 }
 
 /** How a colour is given in the final picture, since the sky is painted rather than lit. */

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import type { Vale } from '../../vale/land';
+import { HALF, type Vale } from '../../vale/land';
 import type { Hart, Saga } from '../../vale/saga';
 import { KILNS, WAYSIDE } from '../../vale/places';
 import { CHEST_FLAG } from '../../vale/state';
 import { seeded } from '../../solo/isles';
+import { Cascades, FAR_SHADE, MID_SHADE } from '../atmosphere';
 import { softDot } from '../paint';
 import { PALETTE } from '../palette';
+import { type Level, type Outdoors, rich } from '../stage';
 import { air, rainAt, shine } from './air';
 import { Hazards } from './hazards';
 import { Animal, GRAZING, IDLE } from './creature';
@@ -15,11 +17,10 @@ import { Living } from './living';
 import { type Bake, Woods } from './woods';
 import { Works } from './works';
 
-type Level = 'low' | 'medium' | 'high';
-const BLADES = { low: 9000, medium: 20000, high: 34000 };
+const BLADES: Record<Level, number> = { low: 9000, medium: 20000, high: 34000, ultra: 34000 };
 const LAMPS = 4;
-/** Half the width of the ground that gets shadows. */
-const SHADE = 34;
+/** Half the width of the ground that gets sharp shadows, plainly drawn and richly. The rich picture has two wider ones round it. */
+const SHADE = [34, 24];
 const MARKS = 26;
 
 /** Everything you can see of the Undervale. */
@@ -27,7 +28,11 @@ export class ValeView {
   readonly root = new THREE.Group();
   readonly fog = new THREE.Fog(0xb08aa6, 60, 600);
   readonly works: Works;
-  private readonly sun = new THREE.DirectionalLight(0xffffff, 2);
+  readonly sun = new Cascades(this.root, [
+    { half: SHADE[0], size: 2048, every: 1, deep: 200, layers: [] },
+    { half: 92, size: 2048, every: 3, deep: 520, layers: [0, MID_SHADE] },
+    { half: 330, size: 2048, every: 24, deep: 1700, layers: [FAR_SHADE] },
+  ]);
   private readonly hemi = new THREE.HemisphereLight(0xffffff, 0x808080, 1);
   private readonly heavens = new Heavens();
   private readonly ground: Ground;
@@ -50,19 +55,13 @@ export class ValeView {
 
   constructor(private readonly land: Vale, bake: Bake, level: Level) {
     this.ground = new Ground(land, BLADES.high);
-    this.quality(level);
     this.woods = new Woods(land, bake);
     this.works = new Works(land);
     const living = this.living = new Living(land, this.works.fires, this.works.smoke);
     this.root.add(this.heavens.root, this.ground.root, this.woods.root, this.works.root, living.root);
     this.hazards = new Hazards(land);
     this.root.add(this.hazards.root);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.normalBias = 0.05;
-    Object.assign(this.sun.shadow.camera, { left: -SHADE, bottom: -SHADE, right: SHADE, top: SHADE, near: 5, far: 190 });
-    this.root.add(this.sun, this.sun.target, this.hemi);
+    this.root.add(this.hemi);
     this.spots = [...land.lamps.map((l) => ({ ...l, fire: false })), ...this.works.fires.map((f) => ({ x: f.x, y: f.y + 0.9, z: f.z, village: false, fire: true })),
       // In front of each heap, or the light would be inside it.
       ...KILNS.map(([x, z], i) => ({ x: x + [2.6, -1.6][i], y: land.heightAt(x, z) + 1.1, z: z + [1.6, 2.8][i], village: false, fire: true, coal: true }))];
@@ -92,12 +91,16 @@ export class ValeView {
       this.marks.push(m);
       this.root.add(m);
     }
+    this.quality(level);
   }
 
   get hartSeat() { return this.hart.seat; }
+  get outdoors(): Outdoors { return { fog: this.fog, sun: this.sun, water: HALF, ripples: this.ground.ripples }; }
 
   quality(level: Level) {
-    this.sun.castShadow = level !== 'low';
+    this.sun.use(rich(level) ? 3 : 1, level !== 'low');
+    this.sun.reach(0, SHADE[rich(level) ? 1 : 0]);
+    this.ground.quality(rich(level));
     this.ground.thin(BLADES[level] / BLADES.high);
   }
 
@@ -108,11 +111,11 @@ export class ValeView {
     air.feet.value.copy(focus);
     air.gloom.value += ((saga?.gloom ?? 0) - air.gloom.value) * ease(1.4);
     air.listen.value += ((saga?.listening ? 1 : 0) - air.listen.value) * ease(6);
-    shine(hour, saga ? rainAt(day, hour) : 0, { sun: this.sun, hemi: this.hemi, fog: this.fog });
+    const power = shine(hour, saga ? rainAt(day, hour) : 0, { hemi: this.hemi, fog: this.fog });
     const lit = saga ? saga.lampsLit : true;
     // They come on one hour, not one moment: dusk is when lamps are worth looking at.
     air.lamps.value += ((lit ? Math.max(0.12, air.dusk.value) : 0) - air.lamps.value) * ease(1.6);
-    this.shade(focus);
+    this.sun.update(focus, air.sun.value, air.glow.value, power);
     this.heavens.update(camera.position);
     this.ground.update(camera);
     this.woods.update(camera, level, (id) => !!saga?.picked(id), t);
@@ -131,18 +134,6 @@ export class ValeView {
     this.follow(saga, t, camera.position);
     if (saga) this.hazards.update(saga, dt, t);
     this.hazards.root.visible = !!saga;
-  }
-
-  /** The shadows travel with you, in whole steps of the shadow map so that their edges don't crawl. */
-  private shade(focus: THREE.Vector3) {
-    const s = air.sun.value;
-    const texel = (SHADE * 2) / 2048;
-    const right = v1.set(s.z, 0, -s.x).normalize();
-    const up = v2.crossVectors(s, right);
-    const [a, b] = [Math.round(focus.dot(right) / texel) * texel, Math.round(focus.dot(up) / texel) * texel];
-    this.sun.target.position.copy(right).multiplyScalar(a).addScaledVector(up, b).addScaledVector(s, focus.dot(s));
-    this.sun.position.copy(this.sun.target.position).addScaledVector(s, 95);
-    this.sun.target.updateMatrixWorld();
   }
 
   /** Real light from the few lamps and fires close enough to matter. */
@@ -277,7 +268,5 @@ export class ValeView {
   }
 }
 
-const v1 = new THREE.Vector3();
-const v2 = new THREE.Vector3();
 const c1 = new THREE.Color();
 const m1 = new THREE.Matrix4();

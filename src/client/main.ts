@@ -22,7 +22,7 @@ import { PALETTE } from './palette';
 import { PathScreen, loadProgress, saveProgress } from './path';
 import { detail } from './sdf';
 import { Session } from './session';
-import { Stage } from './stage';
+import { Stage, isLevel } from './stage';
 import { store } from './store';
 import { LocalRoom, findQuickRoom, joinRoom } from './transport';
 import type { BeastKind } from '../vale/beasts';
@@ -445,6 +445,9 @@ speed.addEventListener('input', () => {
   controls.sensitivity = Number(speed.value);
   store.set('speed', speed.value);
 });
+const picture = $<HTMLSelectElement>('picture');
+picture.value = stage.picked ?? 'auto';
+picture.addEventListener('change', () => stage.pick(isLevel(picture.value) ? picture.value : null));
 
 // ---------- What happened, as sound and light ----------
 
@@ -692,6 +695,7 @@ function frame(now: number) {
     if (fitting) reflect(me, dt);
     else if (!vale?.camera(me, speaker && { x: speaker.root.position.x, y: speaker.root.position.y, z: speaker.root.position.z, h: heightOf(speaker) }, stage.camera, dt)) follow(me, dt);
     focus = focusAt.set(me.x, me.y, me.z);
+    stage.subject = speaker ? speaker.root.position.distanceTo(stage.camera.position) : 0;
     const moved = lastTip.distanceTo(mine.tip) / Math.max(dt, 0.001);
     lastTip.copy(mine.tip);
     bladeEnergy += (Math.min(1, moved / 28) - bladeEnergy) * 0.25;
@@ -711,6 +715,7 @@ function frame(now: number) {
   } else {
     sound.setHum(0, 0);
     sound.setWind(0, 0);
+    stage.subject = 0;
     vale?.pose({ name: nameBox.value.trim() || 'Novice', color }, stage.camera, dt, t);
   }
 

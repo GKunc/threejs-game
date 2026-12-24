@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARENA_RADIUS as R, PILLARS, PILLAR_COUNT, PLINTHS } from '../shared/config';
 import { seeded } from '../solo/isles';
+import { Cascades, airy } from './atmosphere';
 import { fuse } from './masonry';
 
 const STONE = 0x8d8aa3;
@@ -46,14 +47,7 @@ export function buildArena(outside: THREE.Scene) {
   const fog = new THREE.Fog(0xb08aa6, 60, 330);
   outside.fog = fog;
   scene.add(new THREE.HemisphereLight(0x8095f0, 0xb87468, 1.25));
-  const sun = new THREE.DirectionalLight(0xffb48a, 2.2);
-  sun.position.copy(SUN);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const cam = sun.shadow.camera;
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.03;
-  scene.add(sun, sun.target);
+  const sun = new Cascades(scene, [{ half: R + 3, size: 2048, every: 1, deep: 160, layers: [] }, { half: 96, size: 2048, every: 4, deep: 420, layers: [] }]);
   // What's left of the heat in the middle of the floor.
   const well = new THREE.PointLight(0xff9a52, 9, 10, 1.6);
   well.position.y = 0.7;
@@ -63,9 +57,7 @@ export function buildArena(outside: THREE.Scene) {
   /** Out on the isles the shadows, the sky and the sea of cloud travel with you, and the horizon is farther off. */
   const roam = (on: boolean) => {
     wide = on;
-    const half = on ? 26 : R + 3;
-    Object.assign(cam, { left: -half, bottom: -half, right: half, top: half, near: 5, far: on ? 120 : 70 });
-    cam.updateProjectionMatrix();
+    sun.reach(0, on ? 26 : R + 3);
     fog.near = on ? 70 : 60;
     fog.far = on ? 420 : 330;
     distant.scale.setScalar(on ? 2.5 : 1);
@@ -81,15 +73,25 @@ export function buildArena(outside: THREE.Scene) {
     clouds.material.uniforms.time.value = t;
     clouds.sea.position.set(eye.x, clouds.sea.position.y, eye.z);
     sky.position.set(eye.x, 0, eye.z);
-    // Moving the light in whole texels keeps the edges of shadows from crawling as you walk.
-    const texel = ((cam.right - cam.left) / sun.shadow.mapSize.x) * 8;
-    const snap = (n: number) => (wide ? Math.round(n / texel) * texel : 0);
-    sun.target.position.set(snap(focus.x), snap(focus.y), snap(focus.z));
-    sun.position.copy(SUN).multiplyScalar(wide ? 1.6 : 1).add(sun.target.position);
+    sun.update(wide ? focus : MIDDLE, SUN, WARM, 2.2);
+    Object.assign(airy, { haze: 1.15 / fog.far, fall: 0.006, mist: 0, night: 0, wet: 0, time: t, cloud: 0 });
+    airy.sun.copy(SUN);
+    airy.glow.copy(WARM);
+    airy.low.copy(LOW);
+    airy.mid.copy(MID);
+    airy.top.copy(TOP);
+    airy.soil.copy(CLOUD);
   };
-  return { sun, update, roam, show };
+  const quality = (shadows: boolean, rich: boolean) => sun.use(rich ? 2 : 1, shadows);
+  quality(true, false);
+  return { sun, update, roam, show, quality };
 }
-const SUN = new THREE.Vector3(-26, 17, -20);
+const SUN = new THREE.Vector3(-26, 17, -20).normalize();
+const MIDDLE = new THREE.Vector3();
+const WARM = new THREE.Color(0xffb48a);
+/** The same three colours the sky is painted with below. */
+const ink = (r: number, g: number, b: number) => new THREE.Color(r ** 2.2, g ** 2.2, b ** 2.2);
+const [LOW, MID, TOP, CLOUD] = [ink(0.98, 0.66, 0.5), ink(0.55, 0.45, 0.68), ink(0.075, 0.115, 0.3), ink(0.52, 0.42, 0.56)];
 
 /** Paints the flagstones, and the sun of pale stone and bronze that the Beacon stood on. One canvas is the colour, the other is what glows. */
 function floorMaterial() {
@@ -260,7 +262,7 @@ function addColonnade(scene: THREE.Group, stone: THREE.Material, dark: THREE.Mat
     arch.castShadow = true;
     scene.add(arch);
     if (!broken) {
-      const finial = mesh(new THREE.ConeGeometry(0.22, 1.5, 6), dark, (a.x + b.x) / 2, height + 0.3 + span * 0.62 + 1.1, (a.z + b.z) / 2);
+      const finial = mesh(new THREE.ConeGeometry(0.22, 1.5, 6), dark, (a.x + b.x) / 2, height + 0.3 + span * 0.62 + 0.78, (a.z + b.z) / 2);
       finial.receiveShadow = false;
     }
   }

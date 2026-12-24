@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { seeded } from '../../solo/isles';
 import { CELL, CELLS, COVER, HALF, type Vale } from '../../vale/land';
+import { FAR_SHADE, MID_SHADE } from '../atmosphere';
 import { SKY, air, skyUniforms } from './air';
 
 /** Cells along the side of one square of ground, and how far off each coarser version takes over. */
@@ -33,6 +34,7 @@ export class Ground {
   private readonly tiles: THREE.InstancedMesh[] = [];
   private readonly squares: Array<{ x: number; z: number; low: number; high: number }> = [];
   private readonly lawn: THREE.Mesh;
+  private readonly pond: THREE.Mesh;
   private readonly uniforms: Record<string, THREE.IUniform>;
   private readonly frustum = new THREE.Frustum();
   private readonly sphere = new THREE.Sphere();
@@ -66,9 +68,39 @@ export class Ground {
       this.tiles.push(mesh);
       this.root.add(mesh);
     }
-    this.root.add(this.water(), beyond());
+    this.pond = this.water();
+    this.root.add(this.pond, beyond(), this.caster());
     this.lawn = this.grass(blades);
     this.root.add(this.lawn);
+  }
+
+  /** What water is rippled with. */
+  get ripples() { return this.uniforms.grain.value as THREE.Texture; }
+
+  /** The rich picture draws water through the lens, where it can see what's under it. */
+  quality(rich: boolean) { this.pond.visible = !rich; }
+
+  /** Hills throw shadows too, but not these hills: a rough copy, a little lower, that nobody sees. */
+  private caster() {
+    const step = 2;
+    const n = CELLS / step;
+    const { heights } = this.land;
+    const pos: number[] = [];
+    const index: number[] = [];
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+      let low = Infinity;
+      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) low = Math.min(low, heights[Math.max(0, Math.min(CELLS, j * step + b)) * (CELLS + 1) + Math.max(0, Math.min(CELLS, i * step + a))]);
+      // The mountains all round would put the whole vale in the shade by five o'clock.
+      pos.push(i * step * CELL - HALF, Math.min(low - 0.5, 46), j * step * CELL - HALF);
+    }
+    const at = (i: number, j: number) => j * (n + 1) + i;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setIndex(index);
+    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    mesh.castShadow = true;
+    mesh.layers.set(FAR_SHADE);
+    mesh.layers.enable(MID_SHADE);
+    return mesh;
   }
 
   /** How much of the grass to draw, 0 to 1. */

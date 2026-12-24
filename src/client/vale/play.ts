@@ -77,7 +77,7 @@ export class ValePlay {
     this.saga = new Saga(this.land, progress, this.save);
     this.dismissMonk();
     this.view.root.visible = true;
-    this.a.stage.go('vale', this.view.fog);
+    this.a.stage.go('vale', this.view.outdoors);
     this.overlay.show(true);
     this.listenTap = false;
     return { script: this.saga, build: buildOf(progress), land: this.land };
@@ -86,7 +86,7 @@ export class ValePlay {
   /** In sight, but not being played: behind the menu. */
   show(on: boolean) {
     this.view.root.visible = on;
-    if (on) this.a.stage.go('vale', this.view.fog);
+    if (on) this.a.stage.go('vale', this.view.outdoors);
     else this.dismissMonk();
   }
 
