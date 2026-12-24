@@ -569,7 +569,9 @@ function follow(me: PlayerState, dt: number) {
   const far = 4.3 + (RIDE_ZOOM.back - 4.3) * saddle;
   let room = far;
   for (let d = 0.6; d <= far; d += 0.2) {
-    if (!session.land.blocked(head.x + back.x * d, head.y + back.y * d, head.z + back.z * d, 0.25)) continue;
+    // Nor under the water, where there's nothing to see.
+    const drowned = mode === 'vale' && back.y < 0 && head.y > 0.3 && head.y + back.y * d < 0.3;
+    if (!drowned && !session.land.blocked(head.x + back.x * d, head.y + back.y * d, head.z + back.z * d, 0.25)) continue;
     room = Math.max(0.6, d - 0.2);
     break;
   }

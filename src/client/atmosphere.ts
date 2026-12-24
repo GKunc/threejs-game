@@ -60,7 +60,8 @@ export const AIRY = /* glsl */ `
     vec3 flat_ = normalize(vec3(d.x, max(d.y, 0.0) * 0.6 + 0.03, d.z));
     float s = max(dot(d, airy.sun), 0.0);
     vec3 c = mix(airAt(flat_), airy.mid, 0.18);
-    return c - airy.glow * airy.beams * (pow(s, 5.0) * 0.11) * (1.0 - airy.night * 0.8) * (1.0 - airy.wet * 0.8);
+    // Under a storm, the air is as dark as the storm.
+    return (c - airy.glow * airy.beams * (pow(s, 5.0) * 0.11) * (1.0 - airy.night * 0.8) * (1.0 - airy.wet * 0.8)) * (1.0 - airy.wet * 0.36);
   }
   float pebble(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float dapple(vec2 p) {
@@ -87,6 +88,8 @@ const CASCADES = /* glsl */ `
       for ( int k = 0; k < 7; k ++ ) s += texture( map, vec3( at.xy + vogelDiskSample( k, 7, phi ) * r, at.z ) );
       return s / 7.0;
     }
+    /** Kept, for whatever else wants to know. */
+    float sunHere = 1.0;
     float inTheSun() {
       float shade = 0.0, left = 1.0;
       vec3 at;
@@ -138,7 +141,12 @@ export function changeTheAir() {
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && defined( RE_Direct )
       getDirectionalLightInfo( directionalLights[ 0 ], directLight );
       directLight.color *= underCloud( ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz );
-      if ( receiveShadow && dot( geometryNormal, directLight.direction ) > -0.2 ) directLight.color *= inTheSun();
+      #ifdef LEAVES
+        sunHere = inTheSun();
+      #else
+        if ( receiveShadow && dot( geometryNormal, directLight.direction ) > -0.2 ) sunHere = inTheSun();
+      #endif
+      directLight.color *= sunHere;
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     #else
       ${loop}

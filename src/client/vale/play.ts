@@ -51,8 +51,8 @@ export class ValePlay {
 
   constructor(private readonly a: Around) {
     this.save = parseVale(store.get('vale'), STAGES);
-    this.view = new ValeView(this.land, a.stage.bake, a.stage.level);
-    a.stage.onLevel = (level) => this.view.quality(level);
+    this.view = new ValeView(this.land, a.stage.bake, a.stage.level, a.stage.slowly);
+    a.stage.onLevel = (level) => this.view.quality(level, a.stage.slowly);
     a.stage.scene.add(this.view.root);
     this.view.root.visible = false;
     this.speech = new Speech({

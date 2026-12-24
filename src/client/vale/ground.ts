@@ -14,7 +14,8 @@ const STEPS = [{ step: 1, to: 105 }, { step: 2, to: 230 }, { step: 4, to: Infini
 const NEAR = 38;
 const LAWN = 104;
 
-const GLSL = /* glsl */ `
+/** For a vertex shader that wants to stand something on the ground. */
+export const GLSL = /* glsl */ `
   uniform highp sampler2D heights;
   uniform sampler2D cover;
   float dot_(ivec2 p) { return texelFetch(heights, clamp(p, ivec2(0), ivec2(${CELLS})), 0).r; }
@@ -75,6 +76,8 @@ export class Ground {
     this.root.add(this.lawn);
   }
 
+  /** The maps everything that stands on the ground reads. */
+  get maps() { return this.uniforms; }
   /** What water is rippled with. */
   get ripples() { return this.uniforms.grain.value as THREE.Texture; }
 
@@ -417,7 +420,7 @@ const richly = (shader: string) => `uniform sampler2D cover, slopes, grain; unif
   .replace('#include <normal_fragment_begin>', `
     vec3 normal = normalize(mat3(viewMatrix) * normalize(up + lean * mix(0.95, 0.06, pool)));
     vec3 nonPerturbedNormal = normal;`)
-  .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(roughly * (1.0 - soaked * 0.45 * (1.0 - w[0] * 0.5)), 0.2, 1.0), 0.06, pool);');
+  .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(roughly * (1.0 - soaked * 0.45 * (1.0 - w[0] * 0.5) * (1.0 - w[5] * 0.8)), 0.2, 1.0), 0.06, pool);');
 
 /** More mountains behind the mountains, too far off to be anything but a shape and a colour. */
 function beyond() {

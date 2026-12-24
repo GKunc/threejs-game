@@ -95,7 +95,7 @@ export class Stage {
     return String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   }
   /** Whether there's no graphics card at all, only a program pretending to be one. */
-  private get slowly() { return /swiftshader|llvmpipe|software|basic render/i.test(this.card); }
+  get slowly() { return /swiftshader|llvmpipe|software|basic render/i.test(this.card); }
 
   /** A level to stay at, or nothing to go by how fast the machine is. */
   pick(level: Level | null) {
@@ -164,7 +164,7 @@ export class Stage {
     const target = new THREE.WebGLRenderTarget(width, height, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 });
     const scene = new THREE.Scene();
     scene.add(object);
-    this.renderer.setClearColor(0x3c4a28, 0);
+    this.renderer.setClearColor(0x000000, 0);
     this.renderer.setRenderTarget(target);
     this.renderer.clear();
     this.renderer.render(scene, camera);

@@ -11,13 +11,14 @@ import { type Level, type Outdoors, rich } from '../stage';
 import { air, rainAt, shine } from './air';
 import { Hazards } from './hazards';
 import { Animal, GRAZING, IDLE } from './creature';
-import { Ground } from './ground';
+import { GLSL, Ground } from './ground';
 import { Heavens } from './heavens';
 import { Living } from './living';
+import { Undergrowth } from './undergrowth';
 import { type Bake, Woods } from './woods';
 import { Works } from './works';
 
-const BLADES: Record<Level, number> = { low: 9000, medium: 20000, high: 34000, ultra: 34000 };
+const BLADES: Record<Level, number> = { low: 9000, medium: 20000, high: 34000, ultra: 56000 };
 const LAMPS = 4;
 /** Half the width of the ground that gets sharp shadows, plainly drawn and richly. The rich picture has two wider ones round it. */
 const SHADE = [34, 24];
@@ -37,6 +38,7 @@ export class ValeView {
   private readonly heavens = new Heavens();
   private readonly ground: Ground;
   private readonly woods: Woods;
+  private readonly under: Undergrowth;
   private readonly lamps: THREE.PointLight[] = [];
   private readonly living: Living;
   private readonly spots: Array<{ x: number; y: number; z: number; village: boolean; fire: boolean; id?: string; coal?: boolean }>;
@@ -53,12 +55,13 @@ export class ValeView {
   private lastHartYaw = 0;
   private readonly hazards: Hazards;
 
-  constructor(private readonly land: Vale, bake: Bake, level: Level) {
-    this.ground = new Ground(land, BLADES.high);
+  constructor(private readonly land: Vale, bake: Bake, level: Level, slowly = false) {
+    this.ground = new Ground(land, BLADES.ultra);
     this.woods = new Woods(land, bake);
+    this.under = new Undergrowth(GLSL, this.ground.maps, land);
     this.works = new Works(land);
     const living = this.living = new Living(land, this.works.fires, this.works.smoke);
-    this.root.add(this.heavens.root, this.ground.root, this.woods.root, this.works.root, living.root);
+    this.root.add(this.heavens.root, this.ground.root, this.woods.root, this.under.root, this.works.root, living.root);
     this.hazards = new Hazards(land);
     this.root.add(this.hazards.root);
     this.root.add(this.hemi);
@@ -91,17 +94,20 @@ export class ValeView {
       this.marks.push(m);
       this.root.add(m);
     }
-    this.quality(level);
+    this.quality(level, slowly);
   }
 
   get hartSeat() { return this.hart.seat; }
   get outdoors(): Outdoors { return { fog: this.fog, sun: this.sun, water: HALF, ripples: this.ground.ripples }; }
 
-  quality(level: Level) {
+  quality(level: Level, slowly = false) {
+    this.heavens.quality(level, slowly);
     this.sun.use(rich(level) ? 3 : 1, level !== 'low');
     this.sun.reach(0, SHADE[rich(level) ? 1 : 0]);
     this.ground.quality(rich(level));
-    this.ground.thin(BLADES[level] / BLADES.high);
+    this.woods.quality(level);
+    this.under.quality(level);
+    this.ground.thin(BLADES[level] / BLADES.ultra);
   }
 
   update(t: number, dt: number, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, saga: Saga | undefined, level: Level, hour = saga?.save.hour ?? 17.6, day = saga?.save.day ?? 1) {
@@ -118,6 +124,7 @@ export class ValeView {
     this.sun.update(focus, air.sun.value, air.glow.value, power);
     this.heavens.update(camera.position);
     this.ground.update(camera);
+    this.under.update(camera);
     this.woods.update(camera, level, (id) => !!saga?.picked(id), t);
     this.works.update(dt, {
       turning: !saga?.has('tam-dead'), open: !!saga?.has('gate-open'), well: lit, heat: saga?.watch.on ? saga.watch.heat / 100 : saga?.night ? 0.34 : 0.2, chests: (id) => !!saga?.has(CHEST_FLAG(id)),

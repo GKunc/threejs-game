@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { seeded } from '../../solo/isles';
 import { Masonry, at } from '../masonry';
+import { airy } from '../atmosphere';
+import type { Level } from '../stage';
 import { PLANET, SKY, air, skyUniforms } from './air';
+import { Clouds } from './clouds';
 
 const FINISH = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 const NOISE = /* glsl */ `
@@ -15,6 +18,9 @@ export class Heavens {
   readonly root = new THREE.Group();
   private readonly far = new THREE.Group();
   private readonly rain: THREE.LineSegments;
+  private readonly clouds = new Clouds();
+  /** Whether the sky has the plain clouds painted on it. */
+  private readonly painted = { value: 1 };
 
   constructor() {
     this.root.add(this.far);
@@ -23,6 +29,12 @@ export class Heavens {
     this.ship();
     this.rain = this.streaks();
     this.root.add(this.rain);
+    this.far.add(this.clouds.mesh);
+  }
+
+  quality(level: Level, slowly: boolean) {
+    this.clouds.quality(level, slowly);
+    this.painted.value = airy.rich ? 0 : 1;
   }
 
   update(eye: THREE.Vector3) {
@@ -33,16 +45,16 @@ export class Heavens {
 
   private dome() {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(800, 40, 24), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: skyUniforms(),
+      side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { ...skyUniforms(), painted: this.painted },
       vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 d; ${SKY} ${NOISE}
+      fragmentShader: `varying vec3 d; uniform float painted; ${SKY} ${NOISE}
         void main(){
           vec3 n = normalize(d);
           vec3 c = skyAt(n);
           float s = max(dot(n, sun), 0.0);
           float day = 1.0 - night;
           c += glow * smoothstep(0.9993, 0.9997, s) * 3.0 * day * (1.0 - wet);
-          if (n.y > 0.0) {
+          if (n.y > 0.0 && painted > 0.5) {
             // Cloud on a flat sheet, thinning out towards the horizon.
             vec2 p = n.xz / (n.y + 0.11);
             float drift = time * 0.006;
@@ -173,10 +185,12 @@ export class Heavens {
 
     // Its colour is mostly the air between you and it.
     const mesh = new THREE.Mesh(w.build(), new THREE.ShaderMaterial({
-      vertexColors: true, uniforms: skyUniforms(),
+      vertexColors: true, uniforms: { ...skyUniforms(), painted: this.painted },
       vertexShader: 'varying vec3 c; varying vec3 n; varying vec3 w; void main(){ c = color; n = normal; w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
-      fragmentShader: `varying vec3 c; varying vec3 n; varying vec3 w; ${SKY}
+      fragmentShader: `varying vec3 c; varying vec3 n; varying vec3 w; uniform float painted; ${SKY}
         void main(){
+          // Real clouds come down lower than this when it rains.
+          if (painted < 0.5 && smoothstep(0.12, 0.55, wet) > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
           vec3 d = w - cameraPosition;
           float lit = max(dot(normalize(n), sun), 0.0);
           vec3 stone = c * (mid * 0.75 + glow * lit * (1.0 - wet * 0.8) * (1.0 - night * 0.65) * 1.5);

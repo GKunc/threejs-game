@@ -280,7 +280,7 @@ export function dress<M extends THREE.MeshStandardMaterial | THREE.MeshLambertMa
         }
         float skMoss = ${moss.toFixed(2)} * float(kind == 0 || kind == 1 || kind == 7) * smoothstep(0.3, 0.85, skFace.y) * smoothstep(0.42, 0.62, skBroad * 0.8 + sk.a * 0.25);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.105, 0.028) * (0.5 + sk.b), skMoss);
-        float skWet = airy.wet * (0.35 + 0.65 * max(skFace.y, 0.0)) * float(kind >= 0);
+        float skWet = airy.wet * (0.35 + 0.65 * max(skFace.y, 0.0)) * float(kind >= 0)${size > 2 ? ' * 0.3' : ''};
         diffuseColor.rgb *= 1.0 - skWet * 0.4;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {

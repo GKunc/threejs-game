@@ -3,29 +3,40 @@ import { seeded } from '../../solo/isles';
 import { HALF, type Tree, type TreeKind, type Vale } from '../../vale/land';
 import { FAR_SHADE, MID_SHADE } from '../atmosphere';
 import { Masonry, at } from '../masonry';
-import type { Level } from '../stage';
+import { type Level, rich } from '../stage';
 import { Stuff, dress } from '../surface';
 import { air } from './air';
+import { type Form, type Parts, SWAY, canvas, richTrees } from './trees';
 
 const KINDS: TreeKind[] = ['pine', 'broad', 'birch', 'dead'];
 /** How far away a tree turns into a picture of itself. */
-const NEAR: Record<Level, number> = { low: 30, medium: 44, high: 56, ultra: 72 };
+const NEAR: Record<Level, number> = { low: 30, medium: 44, high: 62, ultra: 88 };
+/** And how far away the rich ones lose most of their leaves and all of their twigs. */
+const FULL: Record<Level, number> = { low: 0, medium: 0, high: 20, ultra: 32 };
 /** The most whole trees of one kind there can be at once. */
 const MOST = 640;
 const CHUNK = 60;
 const ACROSS = Math.ceil((HALF * 2) / CHUNK);
 /** The box a picture of a tree is taken in: half its width, and its height. */
 const BOX: Record<TreeKind, [half: number, high: number]> = { pine: [3.2, 13], broad: [5.2, 10.4], birch: [3.2, 10.6], dead: [3.4, 7.4] };
+const RICH_BOX: typeof BOX = { pine: [3.7, 13], broad: [5.3, 10.8], birch: [3, 11], dead: [3.7, 8] };
 
 export type Bake = (object: THREE.Object3D, camera: THREE.Camera, width: number, height: number) => THREE.Texture;
+
+type Stand = Record<TreeKind, THREE.InstancedMesh[]>;
+const each = <T>(make: (kind: TreeKind) => T) => Object.fromEntries(KINDS.map((k) => [k, make(k)])) as Record<TreeKind, T>;
 
 interface Chunk { x: number; z: number; low: number; high: number; trees: Tree[] }
 
 /** Everything that grows, apart from the grass. */
 export class Woods {
   readonly root = new THREE.Group();
-  private readonly near: Record<TreeKind, THREE.InstancedMesh[]>;
+  /** Whole trees, by how much of them there is. */
+  private readonly plain: Stand;
+  private full?: Stand;
+  private light?: Stand;
   private readonly far: Record<TreeKind, THREE.InstancedMesh>;
+  private readonly pictures: Array<Record<TreeKind, THREE.Material>> = [];
   private readonly chunks: Chunk[] = [];
   private readonly places = new Map<Tree, THREE.Matrix4>();
   private readonly frustum = new THREE.Frustum();
@@ -35,7 +46,7 @@ export class Woods {
   private readonly lastEye = new THREE.Vector3(1e9);
   private readonly lastDir = new THREE.Vector3();
 
-  constructor(private readonly land: Vale, bake: Bake) {
+  constructor(private readonly land: Vale, private readonly bake: Bake) {
     const needles = leafMaterial(needlePicture(), 0.4);
     const leaves = leafMaterial(leafPicture(), 0.42);
     const bark = barkMaterial();
@@ -43,18 +54,11 @@ export class Woods {
       pine: pine(needles, bark), broad: broad(leaves, bark), birch: birch(leaves, bark), dead: dead(leaves, bark),
     };
     const many = (kind: TreeKind) => land.trees.reduce((n, t) => n + (t.kind === kind ? 1 : 0), 0);
-    this.near = {} as typeof this.near;
+    this.plain = this.stand((kind) => forms[kind], (_, m) => m === bark);
     this.far = {} as typeof this.far;
+    this.pictures.push(each((kind) => picture(portrait(BOX[kind], forms[kind], bake))));
     for (const kind of KINDS) {
-      this.near[kind] = forms[kind].map(([g, material]) => {
-        const mesh = new THREE.InstancedMesh(g, material, MOST);
-        mesh.castShadow = true;
-        mesh.receiveShadow = material === bark;
-        mesh.frustumCulled = false;
-        this.root.add(mesh);
-        return mesh;
-      });
-      const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), picture(portrait(kind, forms[kind], bake)), many(kind));
+      const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), this.pictures[0][kind], many(kind));
       mesh.frustumCulled = false;
       this.far[kind] = mesh;
       this.root.add(mesh);
@@ -76,6 +80,36 @@ export class Woods {
     this.root.add(this.herbs);
   }
 
+  /** Room for as many whole trees as there can be round you, of every kind. */
+  private stand(parts: (kind: TreeKind) => Parts, shaded: (kind: TreeKind, m: THREE.Material) => boolean, shade?: (kind: TreeKind) => THREE.Material): Stand {
+    return each((kind) => parts(kind).map(([g, material], i) => {
+      const mesh = new THREE.InstancedMesh(g, material, MOST);
+      mesh.castShadow = true;
+      mesh.receiveShadow = shaded(kind, material);
+      if (shade && i === 0) mesh.customDepthMaterial = shade(kind);
+      mesh.frustumCulled = false;
+      this.root.add(mesh);
+      return mesh;
+    }));
+  }
+
+  /** The good trees take a moment to grow, so they only do it for somebody who'll see them. */
+  quality(level: Level) {
+    const lush = rich(level);
+    if (lush && !this.full) {
+      const forms: Record<TreeKind, Form> = richTrees();
+      this.full = this.stand((k) => forms[k].full, () => true, (k) => forms[k].shade);
+      this.light = this.stand((k) => forms[k].light, () => true, (k) => forms[k].shade);
+      this.pictures.push(each((k) => picture(portrait(RICH_BOX[k], forms[k].full, this.bake, 2), portrait(RICH_BOX[k], forms[k].full, this.bake, 1, true))));
+    }
+    for (const [set, on] of [[this.plain, !lush], [this.full, lush], [this.light, lush]] as const) if (set) for (const kind of KINDS) for (const m of set[kind]) m.visible = on;
+    for (const kind of KINDS) {
+      this.far[kind].material = this.pictures[lush ? 1 : 0][kind];
+      this.far[kind].receiveShadow = lush;
+    }
+    this.lastEye.set(1e9, 0, 0);
+  }
+
   update(camera: THREE.Camera, level: Level, picked: (id: string) => boolean, t: number) {
     const eye = camera.position;
     const dir = camera.getWorldDirection(v1);
@@ -83,7 +117,7 @@ export class Woods {
     if (eye.distanceToSquared(this.lastEye) > 0.25 || dir.dot(this.lastDir) < 0.9998) {
       this.lastEye.copy(eye);
       this.lastDir.copy(dir);
-      this.sort(camera, NEAR[level]);
+      this.sort(camera, NEAR[level], FULL[level]);
     }
     if (Math.floor(t * 2) !== this.herbTick) {
       this.herbTick = Math.floor(t * 2);
@@ -98,11 +132,14 @@ export class Woods {
   }
   private herbTick = -1;
 
-  private sort(camera: THREE.Camera, near: number) {
+  private sort(camera: THREE.Camera, near: number, close: number) {
     const eye = camera.position;
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const count = { pine: 0, broad: 0, birch: 0, dead: 0 };
-    const afar = { pine: 0, broad: 0, birch: 0, dead: 0 };
+    const first = close > 0 ? this.full! : undefined;
+    const second = close > 0 ? this.light! : this.plain;
+    const count = each(() => 0);
+    const fewer = each(() => 0);
+    const afar = each(() => 0);
     for (const c of this.chunks) {
       const away = Math.hypot(c.x - eye.x, c.z - eye.z);
       this.sphere.center.set(c.x, (c.low + c.high) / 2, c.z);
@@ -113,20 +150,24 @@ export class Woods {
       for (const t of c.trees) {
         const d = Math.hypot(t.x - eye.x, t.z - eye.z);
         const place = this.places.get(t)!;
-        if (d < near) {
-          if (count[t.kind] >= MOST) continue;
-          for (const m of this.near[t.kind]) m.setMatrixAt(count[t.kind], place);
+        if (first && d < close && count[t.kind] < MOST) {
+          for (const m of first[t.kind]) m.setMatrixAt(count[t.kind], place);
           count[t.kind]++;
+        } else if (d < near) {
+          if (fewer[t.kind] >= MOST || (!seen && d > 45)) continue;
+          for (const m of second[t.kind]) m.setMatrixAt(fewer[t.kind], place);
+          fewer[t.kind]++;
         } else if (seen) this.far[t.kind].setMatrixAt(afar[t.kind]++, place);
       }
     }
+    const show = (m: THREE.InstancedMesh, n: number) => {
+      m.count = n;
+      m.instanceMatrix.needsUpdate = true;
+    };
     for (const kind of KINDS) {
-      for (const m of this.near[kind]) {
-        m.count = count[kind];
-        m.instanceMatrix.needsUpdate = true;
-      }
-      this.far[kind].count = afar[kind];
-      this.far[kind].instanceMatrix.needsUpdate = true;
+      if (first) for (const m of first[kind]) show(m, count[kind]);
+      for (const m of second[kind]) show(m, fewer[kind]);
+      show(this.far[kind], afar[kind]);
     }
   }
 
@@ -141,9 +182,10 @@ export class Woods {
         if (sin(cell.x + sin(cell.y * 1.3) * 1.4) * sin(cell.z * 1.1 + sin(cell.x * 0.9)) * sin(cell.y * 1.2 + cell.z * 0.4) > 0.16) discard;`);
     };
     const crown: Record<TreeKind, THREE.BufferGeometry> = {
-      pine: new THREE.ConeGeometry(2.3, 10.4, 7, 1, true).translate(0, 7, 0),
-      broad: new THREE.IcosahedronGeometry(1, 1).scale(3.9, 3.1, 3.9).translate(0, 6.6, 0),
-      birch: new THREE.IcosahedronGeometry(1, 1).scale(2.1, 3.3, 2.1).translate(0, 6.7, 0),
+      // A good deal smaller than the crowns they stand for, or whole trees would be in their own shade.
+      pine: new THREE.ConeGeometry(1.8, 9.6, 7, 1, true).translate(0, 6.8, 0),
+      broad: new THREE.IcosahedronGeometry(1, 1).scale(3.1, 2.4, 3.1).translate(0, 6.3, 0),
+      birch: new THREE.IcosahedronGeometry(1, 1).scale(1.5, 2.7, 1.5).translate(0, 6.5, 0),
       dead: new THREE.CylinderGeometry(0.16, 0.24, 5, 4, 1, true).translate(0, 2.5, 0),
     };
     for (const kind of KINDS) {
@@ -216,19 +258,6 @@ const hsl = { h: 0, s: 0, l: 0 };
 
 // ---------- What the wind does, and the light through the leaves
 
-const SWAY = /* glsl */ `
-  #include <begin_vertex>
-  #ifdef USE_INSTANCING
-    vec3 rootAt = instanceMatrix[3].xyz;
-  #else
-    vec3 rootAt = vec3(0.0);
-  #endif
-  float up = max(position.y, 0.0) * 0.1;
-  float gustT = time * 0.9 + rootAt.x * 0.05 + rootAt.z * 0.03;
-  transformed.x += (sin(gustT) * 0.5 + 0.5) * up * up * 0.34 * wind;
-  transformed.z += sin(gustT * 0.8 + 1.0) * up * up * 0.14 * wind;
-  transformed += sin(time * vec3(3.1, 3.7, 2.6) + position.yzx * 3.0 + rootAt.x) * 0.028 * wind * uv.y;`;
-
 /** Whatever comes between the camera and you thins out, in a pattern too fine to notice. */
 const THIN = /* glsl */ `
   {
@@ -281,12 +310,12 @@ function leafMaterial(map: THREE.Texture, cut: number) {
   return m;
 }
 
-/** A flat picture of a tree that turns to face you, shaded as if it were round. */
-function picture(map: THREE.Texture) {
+/** A flat picture of a tree that turns to face you, shaded as if it were round, or if there's a picture of its `shape`, as it really is. */
+function picture(map: THREE.Texture, shape?: THREE.Texture) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.32 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { sunAt: air.sun, glow: air.glow, night: air.night, wet: air.wet });
-    s.vertexShader = `varying vec3 seenAs; varying float shade; varying vec2 on;\n${s.vertexShader}`
+    Object.assign(s.uniforms, { sunAt: air.sun, glow: air.glow, night: air.night, wet: air.wet, shape: { value: shape } });
+    s.vertexShader = `uniform vec3 sunAt; varying vec3 seenAs; varying float shade; varying vec2 on;\n${s.vertexShader}`
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', `
         vec3 rootAt = instanceMatrix[3].xyz;
@@ -298,48 +327,44 @@ function picture(map: THREE.Texture) {
         vec3 transformed = (inverse(instanceMatrix) * vec4(stands, 1.0)).xyz;
         seenAs = stands; on = uv;
         shade = 0.86 + fract(sin(dot(rootAt.xz, vec2(12.9, 78.2))) * 437.5) * 0.28;`)
+      // Shaded by hills and by other trees, but not by itself.
+      .replace('#include <shadowmap_vertex>', '#ifdef USE_SHADOWMAP\n worldPosition.xyz += sunAt * 7.0;\n#endif\n#include <shadowmap_vertex>')
       .replace('void main() {', `const vec2 SIZE = vec2(${(map.userData.half as number).toFixed(2)}, ${(map.userData.high as number).toFixed(2)});\nvoid main() {`);
-    s.fragmentShader = `uniform vec3 sunAt, glow; uniform float night, wet; varying vec3 seenAs; varying float shade; varying vec2 on;\n${s.fragmentShader}`
+    s.fragmentShader = `uniform vec3 sunAt, glow; uniform float night, wet; uniform sampler2D shape; varying vec3 seenAs; varying float shade; varying vec2 on;\n${s.fragmentShader}`
       .replace('#include <normal_fragment_begin>', `
         vec2 off = on * 2.0 - 1.0;
-        vec3 normal = normalize(vec3(off.x * 1.1, off.y * 0.8 + 0.35, 0.75));
+        vec3 normal = normalize(${shape ? 'texture2D(shape, on).xyz / max(texture2D(shape, on).a, 0.05) * 2.0 - 1.0' : 'vec3(off.x * 1.1, off.y * 0.8 + 0.35, 0.75)'});
         // From the way the picture faces, which is towards you, to the way the camera sees it.
         vec3 nonPerturbedNormal = normal;`)
+      // Where there's no tree the picture is black, and that mustn't creep into the edges of what is.
+      .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb /= max(diffuseColor.a, 0.05);')
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= vec3(shade * 1.04, shade, shade * 0.92) * (1.0 - wet * 0.25);')
       .replace('#include <opaque_fragment>', `
         float through = pow(max(dot(normalize(seenAs - cameraPosition), sunAt), 0.0), 5.0);
-        outgoingLight += diffuseColor.rgb * glow * through * 0.75 * (1.0 - night * 0.9) * (1.0 - wet);
+        outgoingLight += diffuseColor.rgb * glow * ${shape ? '(through + 0.12)' : 'through'} * 0.75 * (1.0 - night * 0.9) * (1.0 - wet);
         #include <opaque_fragment>`);
   };
+  m.customProgramCacheKey = () => `picture ${!!shape} ${map.userData.half} ${map.userData.high}`;
   return m;
 }
 
 /** Takes the picture: the tree's own colours, without any light on it. */
-function portrait(kind: TreeKind, parts: Array<[THREE.BufferGeometry, THREE.Material]>, bake: Bake) {
-  const [half, high] = BOX[kind];
+function portrait([half, high]: [number, number], parts: Parts, bake: Bake, fine = 1, shape = false) {
   const g = new THREE.Group();
   for (const [geometry, m] of parts) {
     const { map } = m as THREE.MeshLambertMaterial;
-    g.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, map, alphaTest: map ? 0.4 : 0, side: THREE.DoubleSide })));
+    g.add(new THREE.Mesh(geometry, shape ? new THREE.ShaderMaterial({
+      uniforms: { map: { value: map } }, side: THREE.DoubleSide,
+      vertexShader: 'varying vec3 n; varying vec2 at; void main(){ n = normal; at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D map; varying vec3 n; varying vec2 at; void main(){ ${map ? 'if (texture2D(map, at).a < 0.4) discard;' : ''} gl_FragColor = vec4(normalize(n) * 0.5 + 0.5, 1.0); }`,
+    }) : new THREE.MeshBasicMaterial({ vertexColors: true, map, alphaTest: map ? 0.4 : 0, side: THREE.DoubleSide })));
   }
-  const camera = new THREE.OrthographicCamera(-half, half, high, 0, -20, 20);
-  const t = bake(g, camera, 256, 512);
+  const t = bake(g, new THREE.OrthographicCamera(-half, half, high, 0, -20, 20), 256 * fine, 512 * fine);
   t.userData = { half, high };
   return t;
 }
 
 // ---------- Leaves, drawn once
-
-function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d')!);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
 
 function leafPicture() {
   const rnd = seeded(18);
@@ -443,7 +468,6 @@ const wood = (w: Masonry) => {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
   return g;
 };
-type Parts = Array<[THREE.BufferGeometry, THREE.Material]>;
 
 function pine(leaf: THREE.Material, bark: THREE.Material): Parts {
   const rnd = seeded(5);
