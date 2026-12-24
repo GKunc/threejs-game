@@ -569,8 +569,12 @@ export class Creature {
     this.body.group.scale.setScalar(size);
     this.root.add(this.body.group);
     this.light = new THREE.PointLight(PALETTE[color].glow, kind === 'hound' ? 2.5 : 7, kind === 'hound' ? 5 : 9, 1.6);
-    this.light.position.set(0, kind === 'hound' ? size : Math.max(1.9 * size, this.height * 0.7), kind === 'heron' ? -1.9 : kind === 'saint' ? -2.6 : 0);
-    if (kind === 'saint') [this.light.distance, this.light.decay] = [15, 1.3];
+    this.light.position.set(0, kind === 'hound' ? size : Math.max(1.9 * size, this.height * 0.7), kind === 'heron' ? -1.9 : 0);
+    // Hers hangs over her head: any lower and it burns a white hole in her own glass.
+    if (kind === 'saint') {
+      [this.light.distance, this.light.decay] = [16, 1.3];
+      this.light.position.set(0, this.height * 1.3, -0.5);
+    }
     this.root.add(this.light);
     this.canvas.width = 512;
     this.canvas.height = 128;
@@ -618,7 +622,7 @@ export class Creature {
     this.hurt *= Math.exp(-6 * dt);
     this.body.group.position.set((Math.random() - 0.5) * this.hurt * 0.09, 0, (Math.random() - 0.5) * this.hurt * 0.09);
     this.light.intensity = this.down ? 5 + Math.sin(t * 2.4) * 3
-      : this.kind === 'saint' ? (this.mood.awake ? 9 + this.mood.phase * 6 : 1.5)
+      : this.kind === 'saint' ? (this.mood.awake ? 15 + this.mood.phase * 8 : 2.5)
       : this.kind === 'heron' ? 2.6
       : this.kind === 'lantern' && this.mood.phase > 0 ? 2.2 : this.tall ? 5 : 1.5;
     this.tip.set(p.x, p.y + 1, p.z);

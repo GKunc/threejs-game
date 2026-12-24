@@ -278,6 +278,8 @@ body:not([data-screen='game']) #use, body:has(#pause:not([hidden])) #use { displ
 #talk-next { margin-top: 10px; padding: 0; color: var(--dawn); font-weight: 600; background: none; border: 0; }
 body:not([data-screen='game']) #talk { display: none; }
 /* While somebody is talking, that's all there is. */
+/* Advice in the middle of a boss fight goes under the fight, not over the boss's face. */
+html:not(.touch) #hud:has(#boss:not([hidden])) #banner.tip { top: auto; bottom: 21%; }
 body:has(#talk:not([hidden])) :is(#compass, #quest, #purse, #powers, #vitals, #crosshair, #hint, #think, #use, #feed, #banner, #boss) { visibility: hidden; }
 
 #ending { position: fixed; inset: 0; z-index: 2; display: grid; gap: 22px; align-content: center; justify-items: start; padding: 24px max(var(--edge), 50vw - 380px); background: rgb(14 18 44 / 0.9); }
@@ -412,12 +414,15 @@ body:has(#talk:not([hidden])) #touch { visibility: hidden !important; }
   .touch .solo #clock, .touch #lesson, .touch #boss { top: calc(max(12px, env(safe-area-inset-top)) + 62px); }
   #boss { width: calc(100vw - 28px); }
   .touch #compass { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
-  .touch [data-world='vale'] #boss { top: calc(max(12px, env(safe-area-inset-top)) + 178px); }
+  /* The buttons for the hart, listening and drinking stand down the right side. */
+  .touch [data-world='vale'] #boss { top: calc(max(12px, env(safe-area-inset-top)) + 178px); left: 14px; width: calc(100vw - 104px); transform: none; }
   .touch #quest { left: max(14px, env(safe-area-inset-left)); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 100px); width: min(270px, 66vw); text-align: left; }
   .touch #quest-name { font-size: 23px; }
   .touch [data-world='vale'] #feed { top: calc(max(12px, env(safe-area-inset-top)) + 330px); }
   .touch #purse { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 100px); left: auto; right: 14px; text-align: right; font-size: 16px; line-height: 1.3; }
   .touch #think { bottom: 330px; }
+  /* On a short screen there isn't room for both at once. */
+  .touch:has(#boss-says.on) #think { opacity: 0; }
 }
 .touch :is(#purse, #use) kbd { display: none; }
 .touch #use { padding-left: 16px; top: 54%; font-size: 19px; }

@@ -74,6 +74,8 @@ Phones and tablets get on-screen controls.
 **Go down to the Undervale** puts you in one unbroken valley under the isles: a village, a river and a mere, forest, marsh, high meadows and mountains all round. The great window's glass came down here too, and it landed on animals.
 
 - **The Miller's Son** is the main story. Something has been taking people off the mere road at night. You look over what it left, follow its trail, find out what it is, and decide what to do about it. There is more than one way to end it, and the village remembers which you chose.
+- **The Last Monk** follows it. Nan, down by the Ladder, has seen somebody standing among the Nine Listeners at night. It has two endings of its own.
+- **Bosses** wait at five points along the two stories, and each one wants something different from you. The next section has them, and gives some of the story away.
 - **The notice board** in Sallowford has three more jobs. One of them can be settled with money, words or a fight.
 - **Listening** shows you where glass has been: hold V and the trail lights up.
 - **The hart** comes when you call and carries you much faster than you can run.
@@ -83,6 +85,20 @@ Phones and tablets get on-screen controls.
 ![The map of the vale as a stained-glass window with dark panes where you haven't been, beside a journal of what you're doing](docs/undervale.jpg)
 
 The ferry at the Ladder goes up to the isles and back. Skills you earn in one place work in the other.
+
+### The bosses
+
+![A saint made of red and gold stained glass, twice the player's height, sends a burning ring along the grass in a field of broken window panes](docs/boss.jpg)
+
+| Boss | When | What to do |
+|---|---|---|
+| Patience, a glass heron | On the trail from the cart to the chapel | She waits for you to move. Step out of the beak's way, or guard just before it lands, and hit her while it's stuck |
+| The Snuffer, a boar | The night you take the glass from the well | Its front turns blades. Get it to charge into something hard |
+| The Thing in the Mere | At the end of the miller's story | Halfway through, it puts its own lanterns out and starts to jump and dive |
+| The Saint Who Stood Up | At Glassfall, for the last monk | Rings run along the ground: jump them. Panes fall where the ground is marked: leave |
+| Averil | At the Nine Listeners, after nine at night | She fights the way you do, and the stones sing in lines: step off them |
+
+Every blow is announced before it lands. If you lose or run away, the boss gets its health back and waits for you. Most of them leave you something worth having, listed in the journal beside the map.
 
 ## The isles
 

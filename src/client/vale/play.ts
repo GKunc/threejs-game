@@ -366,7 +366,7 @@ export class ValePlay {
     const { hud, sound, effects, controls } = this.a;
     const at = 'x' in n ? new THREE.Vector3(n.x, n.y, n.z) : undefined;
     if (n.kind === 'place') {
-      hud.tell(n.place.name, n.place.about);
+      hud.tell(n.place.name, n.place.about, undefined, true);
       hud.note(`A new place: ${xpText(n.xp)}`);
       sound.discover();
     } else if (n.kind === 'quest') {

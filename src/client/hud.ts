@@ -95,7 +95,7 @@ export class Hud {
   private powers: HTMLElement[] = [];
   private lastGoal = '';
   private bannerTimer = 0;
-  private readonly waiting: Array<[string, number, string]> = [];
+  private waiting: Array<[string, number, string, boolean]> = [];
   private points = -1;
   private lastTime?: string;
 
@@ -227,6 +227,9 @@ export class Hud {
   /** Under the name of whatever you're fighting, for as long as it takes to read. */
   bossSays(text: string) {
     $('boss-says').textContent = text;
+    // Where you are matters less now than what is in front of you.
+    this.waiting = this.waiting.filter((w) => !w[3]);
+    if ($('banner').classList.contains('where')) $('banner').classList.remove('on');
     this.foe.says = performance.now() + 2600 + text.length * 45;
   }
 
@@ -260,8 +263,10 @@ export class Hud {
   }
 
   /** A few big words, at once. */
-  banner(text: string, ms: number, more = '') {
+  banner(text: string, ms: number, more = '', where = false) {
     const b = $('banner');
+    b.classList.toggle('where', where);
+    b.classList.toggle('tip', !text);
     const small = document.createElement('small');
     small.append(...rich(more));
     b.replaceChildren(text, small);
@@ -278,9 +283,9 @@ export class Hud {
   }
 
   /** The same, but waits its turn: for news that shouldn't be lost behind other news. */
-  tell(text: string, more: string, ms = 2400 + more.length * 35) {
-    if (this.bannerTimer) this.waiting.push([text, ms, more]);
-    else this.banner(text, ms, more);
+  tell(text: string, more: string, ms = 2400 + more.length * 35, where = false) {
+    if (this.bannerTimer) this.waiting.push([text, ms, more, where]);
+    else this.banner(text, ms, more, where);
   }
 
   board(s: Session, players: PlayerState[], show: boolean) {
