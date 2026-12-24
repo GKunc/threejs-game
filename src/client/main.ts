@@ -5,7 +5,7 @@ import { Action, type PlayerState, isGliding, strikeOf } from '../shared/player'
 import { ROOM_CODE, newRoomCode } from '../shared/protocol';
 import type { GameEvent } from '../shared/world';
 import { ARENA } from '../shared/land';
-import { Isles } from '../solo/isles';
+import { HOURS, Isles } from '../solo/isles';
 import { Journey, type Note } from '../solo/journey';
 import { GLASS, MOVES, WHIRL_FROM, buildOf, levelOf, pointsOf, specialsOf } from '../solo/progress';
 import { Sound } from './audio';
@@ -273,6 +273,15 @@ function tell(n: Note) {
   } else if (n.kind === 'bridge') {
     sound.chime(1, true);
     hud.tell('A bridge of light', 'It leads north, to the Ember Court.');
+  } else if (n.kind === 'voice') {
+    const i = HOURS.findIndex((h) => h.id === n.id);
+    view.speak(n.id);
+    sound.voice(HOURS[i].lines[n.turn].split(' ').length, 260 + i * 38);
+  } else if (n.kind === 'hour') {
+    sound.chime(0.7, true);
+    hud.note(`${n.name} told you a story: ${xpText(n.xp)}`);
+    if (n.left === 0) hud.tell('All eight Hours have spoken', 'The window was how the ship could see. Whoever mends it decides where she goes.', 4200);
+    else hud.note(n.left === 1 ? 'One more of the Hours to find' : `${n.left} more of the Hours to find`);
   } else if (n.kind === 'praise') sound.chime(0.7, n.last);
   else if (n.kind === 'fling') {
     const me = session.me;
@@ -492,13 +501,13 @@ function follow(me: PlayerState, dt: number) {
 }
 
 function drift(t: number) {
-  const a = t * 0.045 + 0.6;
+  const a = t * 0.045 + 0.2;
   // Just inside the colonnade, so no pillar crosses the view.
-  stage.camera.position.set(Math.cos(a) * 11.9, 4.2 + Math.sin(t * 0.13) * 0.6, Math.sin(a) * 11.9);
+  stage.camera.position.set(Math.cos(a) * 11.9, 3.4 + Math.sin(t * 0.13) * 0.5, Math.sin(a) * 11.9);
   // Aim past the middle so the fight sits to the right of the menu text, or above it on a phone.
   const wide = innerWidth > 760;
   want.set(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(wide ? 4.5 : 0);
-  stage.camera.lookAt(want.x, wide ? 1.6 : -2.6, want.z);
+  stage.camera.lookAt(want.x, wide ? 3.6 : -1.6, want.z);
 }
 
 // ---------- Every frame ----------
@@ -531,6 +540,7 @@ function frame(now: number) {
     }
     f.armed = !r?.calm || journey?.sparring === p.id;
     f.update(p, dt, t);
+    f.seenFrom(stage.camera.position.distanceTo(f.root.position));
     if (stage.level === 'low') f.light.visible = false;
     actionSounds(p);
   }

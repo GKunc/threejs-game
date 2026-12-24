@@ -2,7 +2,7 @@
 
 Laser-sword fights in the browser: a single-player path with skills to earn, and online duels for up to eight. Built with Three.js and hosted on Cloudflare's free plan.
 
-![The Star Monks menu in front of the abbey: a stained-glass floor under broken arches, with floating isles beyond](docs/screenshot.jpg)
+![The Star Monks menu in front of the abbey: a stained-glass floor under broken arches, with ships and floating isles beyond](docs/screenshot.jpg)
 
 *Star Monks is a working title. The setting, names and art are original.*
 
@@ -59,12 +59,13 @@ Phones and tablets get on-screen controls.
 
 ## The isles
 
-![A stone bridge leading from the abbey to an isle with a windmill, with other isles floating around it](docs/isles.jpg)
+![A skyport beside a windmill: a small red ship with stained-glass fins on its landing pad, a radio mast, and other isles and a ringed planet beyond](docs/isles.jpg)
 
-**Play solo** wakes you in the abbey, in the middle of nine floating isles and a few hidden ones. The great window broke, and its glass came down all over them. You start with a sword and a jump, and three ways out. Everything else you learn from the people who stayed behind:
+**Play solo** wakes you in the abbey, in the middle of nine floating isles and a few hidden ones: a skyport beside an old windmill, a desert with something very large asleep in it, a choir under snow, a jungle of glowing mushrooms, a glass furnace, and the wreck of a ship that came to help. The great window broke, and its glass came down all over them. You start with a sword and a jump, and three ways out. Everything else you learn from the people who stayed behind:
 
 - **Teachers** stand under the tall lights. Each one teaches you a move, and each move gets you somewhere new: a leap crosses the broken spans, a dash goes through veils of light, a push knocks down a loose wall, a pull carries you to the gold rings, a thrown blade rings what's out of reach, and a glide takes you anywhere you can see.
 - **Glass** from the window is hidden on most isles. Every piece gives you more health.
+- **The Hours** are eight old machines, one to an isle, that used to ring the time. Stay and listen, and each of them tells you a piece of what happened.
 - **Bells** are where you wake if you fall in a fight. Ring one and you can travel back to it.
 - **The hollow** gather in places where splinters came down. They leave you alone until you come close.
 - **Gongs** start the four trials, the last of them a duel with Master Corvin, who teaches his Whirl to whoever beats him.

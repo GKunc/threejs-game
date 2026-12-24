@@ -19,8 +19,10 @@ export interface Isle extends Circle {
   /** Small and out of the way: only on the map once found. */
   secret?: boolean;
   trees: number;
-  tree: 'blossom' | 'cypress';
+  tree: TreeShape;
 }
+/** What grows there, which is most of what tells one isle's weather from another's. */
+export type TreeShape = 'blossom' | 'cypress' | 'pipes' | 'frost' | 'cap' | 'cinder';
 
 const isle = (
   id: string, name: string, about: string, x: number, z: number, r: number, y: number, hue: number,
@@ -32,21 +34,21 @@ export const ISLES: Isle[] = [
   ABBEY,
   isle('orchard', 'Lantern Orchard', 'Somebody still lights the lanterns in the old tree.', 24, 84, 30, -1, Hue.amber,
     { trees: 26, hills: [{ x: 40, z: 66, r: 15, h: 3.4 }, { x: 14, z: 106, r: 13, h: 2.4 }] }),
-  isle('windmoor', 'The Windmoor', 'The mill grinds nothing now. It only keeps time with the wind.', 96, 4, 38, 4, Hue.emerald,
+  isle('windmoor', 'Windmoor Skyport', 'Ships still land here. Nobody asks where they have been.', 96, 4, 38, 4, Hue.emerald,
     { trees: 9, tree: 'cypress', hills: [{ x: 115, z: -12, r: 24, h: 4.4 }, { x: 80, z: 30, r: 14, h: 2.6 }] }),
-  isle('cloister', 'The Broken Cloister', 'Novices practise in the courtyard, and pretend not to look at the west side.', -88, 2, 33, 3, Hue.sapphire,
-    { trees: 14, tree: 'cypress', hills: [{ x: -110, z: -14, r: 14, h: 3.6 }] }),
-  isle('choir', 'The Choir', 'Five windows are left standing. When the wind is right, they sing.', 30, -96, 28, 9, Hue.pearl,
-    { trees: 8, tree: 'cypress', hills: [{ x: 48, z: -106, r: 11, h: 2.2 }] }),
-  isle('belfry', 'The Belfry', 'The highest place there is. You can see every isle from here.', 118, -92, 22, 32, Hue.pearl,
+  isle('cloister', 'The Broken Cloister', 'Something very large sleeps in the sand to the west.', -88, 2, 33, 3, Hue.sapphire,
+    { trees: 13, tree: 'pipes', hills: [{ x: -110, z: -14, r: 14, h: 3.6 }] }),
+  isle('choir', 'The Choir', 'It has snowed since the window broke. Five panes still sing.', 30, -96, 28, 9, Hue.pearl,
+    { trees: 13, tree: 'frost', hills: [{ x: 48, z: -106, r: 11, h: 2.2 }] }),
+  isle('belfry', 'The Belfry', 'The highest place there is, still listening to the stars.', 118, -92, 22, 32, Hue.pearl,
     { trees: 3, tree: 'cypress' }),
-  isle('keep', 'The Hollow Keep', 'The glass got into these walls first, and then into the people.', 118, 104, 36, 1, Hue.ruby,
-    { trees: 12, tree: 'cypress', hills: [{ x: 98, z: 126, r: 13, h: 2.6 }] }),
-  isle('garden', 'The Glass Garden', 'Where the splinters fell in soft earth, they grew.', -74, 100, 30, -4, Hue.amethyst,
-    { trees: 16, hills: [{ x: -92, z: 86, r: 12, h: 2.6 }] }),
-  isle('ember', 'The Ember Court', 'Master Corvin kept his window whole. He would like to know if you deserve to see it.', -88, -100, 25, 16, Hue.ruby,
-    { trees: 7 }),
-  isle('hermit', "Hermit's Stone", 'A kettle, a blanket, and nobody home.', 70, 137, 8, 3, Hue.amber, { secret: true, trees: 1 }),
+  isle('keep', 'The Fallen Ship', 'She came to help. Her crew never left.', 118, 104, 36, 1, Hue.ruby,
+    { trees: 10, tree: 'cinder', hills: [{ x: 98, z: 126, r: 13, h: 2.6 }] }),
+  isle('garden', 'The Glass Garden', 'Splinters fell in soft earth here, and everything grew.', -74, 100, 30, -4, Hue.amethyst,
+    { trees: 20, tree: 'cap', hills: [{ x: -92, z: 86, r: 12, h: 2.6 }] }),
+  isle('ember', 'The Ember Court', 'Master Corvin believes a window can be made twice.', -88, -100, 25, 16, Hue.ruby,
+    { trees: 7, tree: 'cinder' }),
+  isle('hermit', "Hermit's Stone", 'A kettle, a blanket, a small ship, and nobody home.', 70, 137, 8, 3, Hue.amber, { secret: true, trees: 1 }),
   isle('perch', 'The Perch', 'Just enough room for one tree and one thought.', 51, 44, 6.5, 12, Hue.emerald, { secret: true, trees: 1 }),
   isle('shrine', 'The Far Shrine', 'Someone walked a long way to be alone here.', -152, 34, 9, 3, Hue.amethyst, { secret: true, trees: 2, tree: 'cypress' }),
   isle('lastlight', 'Last Light', 'The sun sets here a little after everywhere else.', 22, -170, 9, 17, Hue.ruby, { secret: true, trees: 2 }),
@@ -99,6 +101,15 @@ export const RINGS = {
   corvin: { x: -88, z: -103, r: 12.5 },
 } satisfies Record<string, Circle>;
 
+/** Where ships come down at the skyport, and which way they're left facing. */
+const LANDINGS = [
+  { x: 102, z: 3, r: 5.4, turn: 2.3, hue: Hue.ruby },
+  { x: 79.5, z: -2, r: 4.4, turn: -0.7, hue: Hue.amber },
+];
+
+/** Sand that has piled up against whatever stopped it. */
+const DUNES = [{ x: -108, z: -14, r: 7.5, h: 2 }, { x: -109.5, z: -6.5, r: 6, h: 1.1 }];
+
 export interface CampSpec extends Circle { id: string; isle: string; foes: number; skill: number; hp: number; might: number; attackers: number; warden?: boolean; xp: number }
 export const CAMPS: CampSpec[] = [
   { id: 'orchard', isle: 'orchard', x: 39, z: 90, r: 10, foes: 2, skill: 0.05, hp: 45, might: 0.3, attackers: 1, xp: 40 },
@@ -137,6 +148,48 @@ export const GONGS = [
   { id: 'corvin', x: -82, z: -91, turn: 0.4 },
 ];
 
+/**
+ * The Hours: eight old machines that once rang the time, one to an isle. Each remembers a piece of what happened,
+ * and says it a line at a time for as long as you stay.
+ */
+export interface Hour { id: string; name: string; isle: string; x: number; z: number; hue: number; lines: string[] }
+export const HOURS: Hour[] = [
+  { id: 'matins', name: 'Matins', isle: 'orchard', x: 30, z: 72.5, hue: Hue.amber, lines: [
+    'You are awake early. I am Matins. There are eight of us, and we used to ring the hours.',
+    'All of this was one ship once. She was called the Long Vigil, and she was so large that she had weather.',
+    'She carried this orchard so that nobody born on the way would have to ask what autumn was.'] },
+  { id: 'nones', name: 'Nones', isle: 'windmoor', x: 148.6, z: 1.2, hue: Hue.emerald, lines: [
+    'Mind the step. This is the Patient, and I am Nones, who keeps her polished.',
+    'She carried letters between the isles. There is nobody left who writes, but she likes to be ready.',
+    'The small ones overhead fly themselves. They were told to go round, so they go round.'] },
+  { id: 'terce', name: 'Terce', isle: 'cloister', x: -103.5, z: -20.8, hue: Hue.sapphire, lines: [
+    'Quietly, please. I am Terce, and that is my brother under the sand.',
+    'He carried every stone of the abbey up here. Then he sat down to rest, and the sand came.',
+    'He is not broken. He was told to wait, and nobody remembered to tell him he could stop.'] },
+  { id: 'prime', name: 'Prime', isle: 'choir', x: 14, z: -86, hue: Hue.pearl, lines: [
+    'Do not mind the snow. I am Prime. I have swept this floor every morning for four hundred years.',
+    'It never snowed in here before. The window kept the dark out, and the cold is only the dark getting in.',
+    'Five panes are still up. At night they hum the old songs. I hold the low note for them.'] },
+  { id: 'lauds', name: 'Lauds', isle: 'belfry', x: 125, z: -82.5, hue: Hue.sapphire, lines: [
+    'Hush a moment. I am Lauds, and I listen. That dish can hear a match being struck on another world.',
+    'There were other ships like ours. I call them every evening, and I leave a gap for the answer.',
+    'Since the window broke, something has been answering. It is counting. Last night it had got to nine.'] },
+  { id: 'compline', name: 'Compline', isle: 'keep', x: 129, z: 83, hue: Hue.ruby, lines: [
+    'Stop there. I am Compline, and I say goodnight to the people in that wreck. It does not help.',
+    'She saw the window break and came to see who was hurt. She flew straight through the falling glass.',
+    'It does not hate anybody. It is only looking for the rest of itself, and it looks inside people too.'] },
+  { id: 'vespers', name: 'Vespers', isle: 'garden', x: -88, z: 92, hue: Hue.amethyst, lines: [
+    'Careful where you tread, that one is shy. I am Vespers. I do the watering.',
+    'Everything here has come up in three nights. Glass remembers sunlight, and it is giving it all back.',
+    'Hold a piece to your ear some time. You can hear everybody who ever looked through it.'] },
+  { id: 'noon', name: 'Noon', isle: 'ember', x: -98, z: -87, hue: Hue.ruby, lines: [
+    'Stand on this side of me. I am Noon, and I count the heat for Master Corvin.',
+    'He is melting splinters to make the window again. He has made it eleven times. It comes out blind.',
+    'It was never only a window. It was how the ship saw where she was going. Without it we are drifting.'] },
+];
+/** How close you stand to be told something. */
+export const HEARING = 4.6;
+
 /** Rings of gold that a pull carries you to. `to` is where you come down. */
 export interface Anchor { id: string; x: number; y: number; z: number; to: { x: number; y: number; z: number } }
 /** Glass that rings when a blade hits it, thrown or not. */
@@ -146,7 +199,7 @@ export interface Lift extends Circle { bottom: number; top: number }
 export interface Bridge { id: string; ax: number; az: number; ay: number; bx: number; bz: number; by: number; w: number; rise: number; light?: boolean; gone?: boolean }
 
 export type Prop =
-  | { kind: 'tree'; x: number; y: number; z: number; size: number; hue: number; shape: 'blossom' | 'cypress'; turn: number }
+  | { kind: 'tree'; x: number; y: number; z: number; size: number; hue: number; shape: TreeShape; turn: number }
   | { kind: 'rock'; x: number; y: number; z: number; r: number; h: number; seed: number }
   | { kind: 'stone'; x: number; y: number; z: number; r: number; seed: number }
   | { kind: 'pillar'; x: number; y: number; z: number; h: number }
@@ -154,7 +207,19 @@ export type Prop =
   | { kind: 'window'; x: number; y: number; z: number; w: number; h: number; turn: number; hue: number }
   | { kind: 'tower' | 'oldtree' | 'mill' | 'bellhouse' | 'rose'; x: number; y: number; z: number; r: number; h: number }
   | { kind: 'flower'; x: number; y: number; z: number; h: number; hue: number; turn: number }
-  | { kind: 'brazier'; x: number; y: number; z: number };
+  | { kind: 'brazier'; x: number; y: number; z: number }
+  | { kind: 'landing'; x: number; y: number; z: number; r: number }
+  | { kind: 'skiff' | 'barge'; x: number; y: number; z: number; turn: number; size: number; hue: number }
+  | { kind: 'crate'; x: number; y: number; z: number; size: number; turn: number }
+  | { kind: 'mast' | 'lamp'; x: number; y: number; z: number; h: number }
+  | { kind: 'dish'; x: number; y: number; z: number }
+  | { kind: 'sleeper'; x: number; y: number; z: number; turn: number }
+  | { kind: 'crucible'; x: number; y: number; z: number; toX: number; toZ: number }
+  | { kind: 'ribs'; x: number; y: number; z: number; w: number; long: number; h: number };
+
+/** Ships are drawn from the stern forwards. This is how long and how high they are, so that you can stand on them. */
+export const SKIFF = { long: 6, deck: 1.35 };
+export const BARGE = { long: 20, beam: 2.9, deck: 3.4 };
 
 const CELL = 8;
 const cellOf = (x: number, z: number) => Math.floor(x / CELL) * 4096 + Math.floor(z / CELL);
@@ -177,6 +242,7 @@ export class Isles implements Land {
   /** Where a light waits during an exercise. */
   readonly marks = { leap: { x: 0, y: 0, z: 0 }, pull: { x: 0, y: 0, z: 0 }, glide: { x: 0, y: 0, z: 0 } };
   private readonly pads: Array<Circle & { y: number }> = [];
+  private readonly hourY = new Map<string, number>();
   private readonly grid = new Map<number, Solid[]>();
   private readonly solids: Solid[] = [];
 
@@ -203,6 +269,7 @@ export class Isles implements Land {
       const d = Math.hypot(x - p.x, z - p.z);
       if (d < p.r + 6) h += (p.y - h) * smooth(1 - (d - p.r) / 6);
     }
+    if (i.id === 'cloister') for (const d of DUNES) h += d.h * smooth(1 - Math.hypot(x - d.x, z - d.z) / d.r);
     return h;
   }
 
@@ -274,6 +341,9 @@ export class Isles implements Land {
     });
   }
 
+  /** How high up one of the Hours is standing. Nones is on a ship. */
+  hourAt(h: Hour) { return this.hourY.get(h.id) ?? this.groundAt(h.x, h.z, 999); }
+
   /** The floor at a point of an isle, whatever height you ask from. */
   floor(x: number, z: number) {
     const i = this.isleAt(x, z, 3);
@@ -313,6 +383,9 @@ export class Isles implements Land {
     for (const b of BELLS) if (b.id !== 'abbey') pad(b.x, b.z, 2.5);
     pad(115, -12, 5);
     pad(24, 86, 3);
+    for (const d of LANDINGS) pad(d.x, d.z, d.r);
+    pad(-103.5, -91, 2.4);
+    for (const h of HOURS) if (h.isle !== 'windmoor') pad(h.x, h.z, 1.2);
   }
 
   private bridge(id: string, a: [number, number], b: [number, number], rise = 0.8, more: Partial<Bridge> = {}, ay?: number, by?: number) {
@@ -353,6 +426,25 @@ export class Isles implements Land {
     this.solid({ ax: x - dx, az: z - dz, bx: x + dx, bz: z + dz, r: 0.5, bottom: y - 1, top: y + h });
   }
 
+  /** A small ship, parked. You can climb on it, but it isn't yours. */
+  private skiff(x: number, z: number, turn: number, hue: number, y = this.floor(x, z), size = 1) {
+    this.props.push({ kind: 'skiff', x, y, z, turn, size, hue });
+    const [dx, dz] = [Math.sin(turn) * size, Math.cos(turn) * size];
+    this.solid({ ax: x - dx * 1.6, az: z - dz * 1.6, bx: x + dx * 1.4, bz: z + dz * 1.4, r: 0.95 * size, bottom: y - 1, top: y + SKIFF.deck * size });
+  }
+
+  private crate(x: number, z: number, size: number, turn: number, y = this.floor(x, z)) {
+    this.props.push({ kind: 'crate', x, y, z, size, turn });
+    this.solid(pillar(x, z, size * 0.58, y - 1, y + size));
+    return y + size;
+  }
+
+  private post(kind: 'mast' | 'lamp', x: number, z: number, h: number, r: number) {
+    const y = this.floor(x, z);
+    this.props.push({ kind, x, y, z, h });
+    this.solid(pillar(x, z, r, y - 1, y + h));
+  }
+
   /** A line of floating stones, evenly spaced between two rims. */
   private stones(from: [x: number, y: number, z: number], to: [x: number, y: number, z: number], count: number, r: number) {
     for (let n = 1; n <= count; n++) {
@@ -374,6 +466,8 @@ export class Isles implements Land {
     this.bridge('south', [4.3, 13.2], [19, 60], 1.2, {}, 0.02);
     // The way north has fallen: each stone is higher than anybody can jump.
     this.stones([4.6, 0, -14.2], [21, 9, -70.5], 4, 2.7);
+    // Somebody has tied a skiff up behind the arches.
+    this.skiff(-13.4, -12, 2.4, Hue.sapphire, -1.1);
   }
 
   private orchard() {
@@ -417,6 +511,30 @@ export class Isles implements Land {
     this.pillar(68, 13, 2.6);
     this.paths.push([63, 2, 70, 6], [70, 6, 88, 12], [88, 12, 112, 20], [88, 12, 88, -10], [88, -10, 112, -8], [100, 14, 107, 33]);
     this.lifts.push({ x: 126, z: -14, r: 4.5, bottom: 0, top: 46 });
+    // Two places to land, and what gets left lying about beside them.
+    for (const d of LANDINGS) {
+      const top = this.floor(d.x, d.z) + 0.3;
+      this.props.push({ kind: 'landing', x: d.x, y: top, z: d.z, r: d.r });
+      this.solid(pillar(d.x, d.z, d.r, top - 1.5, top));
+      this.skiff(d.x, d.z, d.turn, d.hue, top, 1.15);
+    }
+    this.post('mast', 95.5, -1.5, 13, 0.5);
+    for (const [x, z] of [[108.6, 7], [97, 8.4], [73.6, -4.6], [84.6, 3]]) this.post('lamp', x, z, 3.4, 0.2);
+    this.crate(108.8, -1.6, 1.1, 0.3);
+    this.crate(110.3, -0.6, 1.3, 1.1);
+    this.crate(108.8, 0.1, 0.8, 0.7);
+    this.crate(74.4, -8.2, 1.2, 0.5);
+    this.crate(75.9, -8.9, 0.9, 1.4);
+    // The Patient, moored across the end of the jetty. Her deck is level with it.
+    this.bridge('jetty', [131.5, -2], [146.2, -2], 0, { w: 1.9 }, undefined, this.floor(131.5, -2) + 0.35);
+    const deck = this.floor(131.5, -2) + 0.35;
+    const berth = { x: 148.6, z: 8 };
+    this.props.push({ kind: 'barge', x: berth.x, y: deck - BARGE.deck, z: berth.z, turn: Math.PI, size: 1, hue: Hue.emerald });
+    this.solid({ ax: berth.x, az: berth.z - BARGE.beam, bx: berth.x, bz: berth.z - 14, r: BARGE.beam, bottom: deck - 3, top: deck });
+    this.solid(pillar(berth.x, berth.z - 2.6, 1.7, deck - 1, deck + 3.4));
+    this.crate(147.2, -4.6, 0.9, 0.4, deck);
+    this.crate(150.2, -5.8, 0.75, 1.2, deck);
+    this.paths.push([112, -8, 131.5, -2], [88, 2, 102, 3], [88, -1, 80, -2]);
     // South, to the keep.
     this.bridge('windmoor-stub', [108, 36], [110.5, 48], 0, {}, undefined, 3.2);
     this.bridge('keep-stub-north', [112.5, 58.5], [114, 73], 0, {}, 2.4);
@@ -443,6 +561,11 @@ export class Isles implements Land {
     this.loose.push({ id: 'cloister', solid: this.solid({ ax: -78.4, az: 22.5, bx: -73, bz: 22.5, r: 0.45, bottom: y - 1, top: y + 3.2 }), y, h: 3.2 });
     this.piece('cloister', 'cloister', -75.7, this.floor(-75.7, 26), 26);
     this.paths.push([-61, 1, -75, 1], [-65, 8, -76, 19], [-88, 10, -86, 28], [-88, -12, -89, -26], [-88, 14, -100, 20]);
+    // Terce's brother, up to the chest in the dune, facing the abbey he carried here.
+    const sleeper = { x: -108, z: -14 };
+    const sand = this.floor(sleeper.x, sleeper.z);
+    this.props.push({ kind: 'sleeper', ...sleeper, y: sand, turn: Math.PI / 2 - 0.15 });
+    this.solid({ ax: sleeper.x, az: sleeper.z - 1.6, bx: sleeper.x, bz: sleeper.z + 1.6, r: 2.1, bottom: sand - 2, top: sand + 7.4 });
     // South, to the garden, behind a veil.
     this.bridge('garden', [-88, 29], [-79, 78], 1);
     this.pillar(-90.3, 29.6, 3.6);
@@ -494,6 +617,8 @@ export class Isles implements Land {
     }
     this.piece('belfry', 'belfry', 124, y + 14, -98);
     this.pillar(112, -98, 3);
+    this.props.push({ kind: 'dish', x: 131, y: this.floor(131, -84), z: -84 });
+    this.solid(pillar(131, -84, 0.9, this.floor(131, -84) - 1, this.floor(131, -84) + 3.4));
     this.paths.push([102, -88, 109, -82], [109, -82, 118, -94], [109, -82, 106, -76]);
     // Where Alder sends people for their first flight.
     this.stone(84, 21, -44, 5.5);
@@ -501,7 +626,7 @@ export class Isles implements Land {
   }
 
   private keep() {
-    // A square keep, open to the north and west.
+    // What's left of the hull, open to the north and west where she broke.
     const [x0, x1, z0, z1] = [107, 139, 91, 123];
     this.wall(x0, z0, 118.5, z0, 5.2);
     this.wall(127.5, z0, x1, z0, 5.2);
@@ -515,6 +640,9 @@ export class Isles implements Land {
       this.solid(pillar(x, z, 2.5, y - 2, y + 8));
     }
     this.window(123, 121.6, 6.5, 9.5, 0, Hue.ruby);
+    this.props.push({ kind: 'ribs', x: (x0 + x1) / 2, y: this.floor(123, 107), z: z0, w: x1 - x0, long: z1 - z0, h: 19 });
+    this.crate(101, 88.5, 1.1, 0.8);
+    this.crate(136.5, 86.5, 1.2, 0.2);
     this.rock(134, 118.6, 1.8, 2.5);
     this.piece('keep', 'keep', x1, this.floor(x1, z1) + 8, z1);
     this.rock(98, 91, 1.7, 1.3);
@@ -555,10 +683,15 @@ export class Isles implements Land {
       this.solid(pillar(bx, bz, 0.5, y - 1, y + 1.5));
     }
     this.paths.push([-88, -77, -88, -92]);
+    // The furnace, and where the glass runs off over the side.
+    const pot = { x: -103.5, z: -91 };
+    this.props.push({ kind: 'crucible', ...pot, y: this.floor(pot.x, pot.z), toX: -114, toZ: -86.5 });
+    this.solid(pillar(pot.x, pot.z, 1.9, this.floor(pot.x, pot.z) - 1, this.floor(pot.x, pot.z) + 3.6));
   }
 
   private outliers() {
     this.stones([44, -1, 107], [65.5, 3, 131], 2, 2.6);
+    this.skiff(73.2, 133.2, 0.9, Hue.amber, undefined, 0.8);
     this.piece('hermit', 'hermit', 72.5, this.floor(72.5, 139), 139);
     this.piece('perch', 'perch', 53, this.floor(53, 42), 42);
     this.piece('shrine', 'shrine', -155, this.floor(-155, 33), 33);
@@ -571,6 +704,12 @@ export class Isles implements Land {
 
   /** Fills the gaps with trees and rocks, keeping off everything that matters. */
   private scatter() {
+    // Stood here last, so that everything above has settled.
+    for (const h of HOURS) {
+      const y = this.hourAt(h);
+      this.hourY.set(h.id, y);
+      this.solid(pillar(h.x, h.z, 0.5, y - 1, y + 1.7));
+    }
     for (const i of ISLES) {
       const rnd = seeded(Math.abs(Math.round(i.seed)) + 11);
       const free = (x: number, z: number, room: number) => {
@@ -578,7 +717,7 @@ export class Isles implements Land {
         if (d > rim(i, Math.atan2(z - i.z, x - i.x)) - 2.2) return false;
         const clear = (c: Circle, more: number) => Math.hypot(x - c.x, z - c.z) > c.r + more + room;
         return this.pads.every((p) => clear(p, 1)) && CAMPS.every((c) => clear(c, 0)) && Object.values(RINGS).every((r) => clear(r, 2))
-          && [...TEACHERS, ...HOSTS].every((p) => clear({ ...p, r: 4 }, 0)) && GONGS.every((g) => clear({ ...g, r: 2 }, 0))
+          && [...TEACHERS, ...HOSTS, ...HOURS].every((p) => clear({ ...p, r: 4 }, 0)) && GONGS.every((g) => clear({ ...g, r: 2 }, 0))
           && this.glass.every((g) => clear({ x: g.x, z: g.z, r: 2 }, 0)) && this.lifts.every((l) => clear(l, 0))
           && this.chimes.every((c) => clear({ x: c.x, z: c.z, r: 4 }, 0)) && this.anchors.every((a) => clear({ ...a.to, r: 3 }, 0))
           && this.bridges.every((b) => clear({ x: b.ax, z: b.az, r: 4 }, 0) && clear({ x: b.bx, z: b.bz, r: 4 }, 0))
@@ -594,7 +733,7 @@ export class Isles implements Land {
         const size = 0.8 + rnd() * 0.55;
         const y = this.heightOf(i, x, z);
         this.props.push({ kind: 'tree', x, y, z, size, hue: i.hue, shape: i.tree, turn: rnd() * 6 });
-        this.solid(pillar(x, z, i.tree === 'cypress' ? 0.45 * size : 0.3 * size, y - 1, y + 4.5 * size));
+        this.solid(pillar(x, z, i.tree === 'blossom' ? 0.3 * size : 0.45 * size, y - 1, y + 4.5 * size));
         made++;
       }
       for (let made = 0, tries = 0; made < i.r / 4 && tries < 300 && i !== ABBEY; tries++) {

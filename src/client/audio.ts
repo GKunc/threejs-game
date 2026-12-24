@@ -89,6 +89,18 @@ export class Sound {
       this.tone(0.07, 'sine', f * 2, f * 1.998, 1.8, 0, i * 0.17);
     });
   }
+  /** One of the Hours talking: a run of small wound-up notes, as many as the line is long. */
+  voice(words: number, pitch: number) {
+    const scale = [0, 2, 4, 7, 9, 12];
+    let step = 2;
+    for (let i = 0; i < Math.min(14, 4 + words * 0.6); i++) {
+      step = Math.max(0, Math.min(5, step + Math.round((Math.random() - 0.5) * 3)));
+      const f = pitch * 2 ** (scale[step] / 12);
+      const at = i * 0.13 + (i % 5 === 4 ? 0.1 : 0);
+      this.tone(0.07, 'triangle', f, f * (Math.random() < 0.3 ? 1.12 : 0.99), 0.16, 0, at);
+      this.tone(0.025, 'square', f * 2, f * 2, 0.05, 2400, at);
+    }
+  }
   gong(volume: number) {
     for (const [f, g] of [[82, 0.45], [123, 0.25], [207, 0.16], [331, 0.1], [524, 0.05]]) this.tone(volume * g, 'sine', f * 1.04, f, 3.4);
     this.whoosh(volume * 0.35, 900, 200, 1.1);

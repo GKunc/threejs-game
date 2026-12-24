@@ -3,6 +3,28 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from '../solo/isles';
 
 /** Collects pieces of stone, wood and leaf and turns them into one mesh, so an isle full of ruins costs one draw call. */
+/** Bakes everything in a group that never moves into one mesh per material, so that it's drawn in one go. */
+export function fuse(group: THREE.Object3D) {
+  group.updateMatrixWorld(true);
+  const home = group.matrixWorld.clone().invert();
+  const by = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const casts = new Set<THREE.Material>();
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(home.clone().multiply(o.matrixWorld));
+    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+    if (!by.has(o.material)) by.set(o.material, []);
+    by.get(o.material)!.push(g);
+    if (o.castShadow) casts.add(o.material);
+  });
+  group.clear();
+  for (const [material, parts] of by) {
+    const m = new THREE.Mesh(mergeGeometries(parts), material);
+    m.castShadow = m.receiveShadow = casts.has(material);
+    group.add(m);
+  }
+}
+
 export class Masonry {
   private readonly parts: THREE.BufferGeometry[] = [];
   private readonly rnd: () => number;
@@ -50,6 +72,12 @@ export class Masonry {
       p.setXYZ(i, p.getX(i) + m[0], p.getY(i) + m[1], p.getZ(i) + m[2]);
     }
     return g;
+  }
+
+  /** Takes over the pieces of another. */
+  take(other: Masonry) {
+    this.parts.push(...other.parts.splice(0));
+    return this;
   }
 
   get empty() { return this.parts.length === 0; }

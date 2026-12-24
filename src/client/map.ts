@@ -1,4 +1,4 @@
-import { CAMPS, GONGS, ISLES, type Isle, TEACHERS, BELLS, rim, seeded } from '../solo/isles';
+import { CAMPS, GONGS, HOURS, ISLES, type Isle, TEACHERS, BELLS, rim, seeded } from '../solo/isles';
 import type { Isles } from '../solo/isles';
 import { findings } from '../solo/journey';
 import { MOVES, type Move, type Progress, WORTH, hasDone, hasFound, isMove, knowsMove } from '../solo/progress';
@@ -80,6 +80,7 @@ export class MapView {
       ...BELLS.filter(here).map((b) => mark(b.x, b.z, `bell${hasFound(p, `bell:${b.id}`) ? ' lit' : ''}`, '<path d="M-4 3.4Q-2.6 1 -2.4 -1.4A2.4 2.6 0 0 1 2.4 -1.4Q2.6 1 4 3.4ZM-1.2 4.3h2.4"/>')),
       ...GONGS.filter(here).map((g) => mark(g.x, g.z, `gong${hasDone(p, g.id) ? ' lit' : ''}`, '<circle r="3.6"/><circle r="1.2"/>')),
       ...CAMPS.filter((c) => here(c) && !hasDone(p, `camp:${c.id}`)).map((c) => mark(c.x, c.z, 'camp', '<path d="M-3.6 3L-1.6 -4L-0.4 3ZM0.2 3L2 -2.4L3.8 3Z"/>')),
+      ...HOURS.filter((h) => { const i = ISLES.find((o) => o.id === h.isle)!; return known(p, i) && !hasDone(p, `hour:${h.id}`); }).map((h) => mark(h.x, h.z, 'hour', '<path d="M-3 4V-0.6Q-3 -3.6 0 -5.4Q3 -3.6 3 -0.6V4Z"/><circle r="1.5" cy="-0.6"/>')),
       // Their lights can be seen from anywhere, so they're on the map from the start.
       ...TEACHERS.filter((t) => isMove(t.id) && !knowsMove(p, t.id as Move)).map((t) => mark(t.x, t.z, 'light', `<circle r="7" style="fill:${PALETTE[t.color].glass}"/><path d="${lancet(-2.6, -5.5, 5.2, 11)}" style="fill:${PALETTE[t.color].glass}"/>`)),
     ].join('');
@@ -113,6 +114,7 @@ export class MapView {
       if (f.teacher && isMove(f.teacher.id)) facts.push(light ? `${f.teacher.name} can teach you` : `${f.teacher.name} taught you to ${MOVES[f.teacher.id].name.toLowerCase()}`);
       if (f.hasGlass) facts.push(f.glass ? 'You found the glass' : 'There is glass to find');
       if (f.camp) facts.push(hasDone(p, `camp:${f.camp.id}`) ? 'You beat the hollow' : 'The hollow gather here');
+      if (f.hour) facts.push(hasDone(p, `hour:${f.hour.id}`) ? `${f.hour.name} told you a story` : 'An old machine lives here');
       for (const t of f.trials) facts.push(hasDone(p, t.id) ? `${t.title}: ${p.best[t.id]} of ${WORTH.get(t.id)} XP` : `A trial: ${t.title}`);
     }
     $('isle-facts').replaceChildren(...facts.map((text) => {

@@ -200,7 +200,7 @@ describe('progress', () => {
     expect(LEVELS.length).toBe(BLADE.length);
     const all = [...WORTH.values()].reduce((a, b) => a + b, 0);
     expect(all).toBeGreaterThan(LEVELS.at(-1)! * 1.15);
-    expect(all).toBeLessThan(LEVELS.at(-1)! * 1.7);
+    expect(all).toBeLessThan(LEVELS.at(-1)! * 1.85);
   });
 
   it('panes open in order', () => {

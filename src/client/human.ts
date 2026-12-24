@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  type Job, type Shape, type Skin, type Weights, ball, blend, both, carve, chain, ellipsoid, limb, polygonise, pushWeights,
+  type Job, type Shape, type Skin, type Weights, ball, blend, both, carve, chain, ellipsoid, limb, polygonise, rough, pushWeights,
   skinned, slab, smax, smin,
 } from './sdf';
 
@@ -568,8 +568,13 @@ export interface Person {
   lids: THREE.Object3D[];
   /** Three shapes for each hand; show one at a time. */
   hands: Record<'right' | 'left', Record<Grip, THREE.Object3D>>;
+  /** Someone a long way off needs neither eyelids nor sixty thousand triangles. */
+  afar: (far: boolean) => void;
   dispose: () => void;
 }
+
+/** Around anybody, whatever they're doing. */
+const REACH = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.4);
 
 export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepresentation): Person {
   const look = LOOKS[lookIndex];
@@ -587,11 +592,13 @@ export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepr
     made.push(m);
     return m;
   };
+  const worn: Array<{ mesh: THREE.SkinnedMesh; near: THREE.BufferGeometry }> = [];
   /** Only the larger pieces throw shadows; nobody can see a buckle's. */
   const wear = (what: THREE.BufferGeometry | Piece, m: THREE.Material, shadow = false) => {
     const mesh = new THREE.SkinnedMesh('key' in what ? finish(what) : what, m);
     mesh.bind(skeleton, new THREE.Matrix4());
-    mesh.frustumCulled = false;
+    mesh.boundingSphere = REACH;
+    worn.push({ mesh, near: mesh.geometry });
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -615,7 +622,7 @@ export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepr
   const brass = material(0xc9a352, 0.35, { metalness: 0.75 });
 
   wear(headPiece(lookIndex), skin, true);
-  wear(browPiece(lookIndex), hair);
+  const small: THREE.Object3D[] = [wear(browPiece(lookIndex), hair)];
   const [locks, beard] = [hairPiece(lookIndex), beardPiece(lookIndex)];
   if (locks) wear(locks, hair, true);
   if (beard) wear(beard, hair);
@@ -629,7 +636,7 @@ export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepr
   wear(tailGeometry(), tails);
   wear(sashGeometry(), dyed);
   wear(beltGeometry(), leather);
-  wear(bucklePiece, brass);
+  small.push(wear(bucklePiece, brass));
 
   // Eyes are little balls that sit in the sockets and turn with the head.
   const white = new THREE.MeshStandardMaterial({ color: 0xe9e1d6, roughness: 0.6 });
@@ -670,6 +677,10 @@ export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepr
 
   return {
     group, bones, legs, eyes, lids, hands,
+    afar: (far) => {
+      for (const w of worn) w.mesh.geometry = far ? rough(w.near) : w.near;
+      for (const o of [...small, ...eyes, ...lids]) o.visible = !far;
+    },
     dispose: () => {
       for (const m of made) m.dispose();
       skeleton.dispose();

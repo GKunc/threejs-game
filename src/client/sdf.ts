@@ -166,6 +166,34 @@ export function* polygonise(f: Shape, min: P3, max: P3, size: number, skin: Skin
   return skinned(pos, nor, col, si, sw, tris);
 }
 
+const roughs = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+/** The same surface for somebody far away: points closer together than `cell` are treated as one, and what's left flat is dropped. */
+export function rough(g: THREE.BufferGeometry, cell = 0.036) {
+  const known = roughs.get(g);
+  if (known) return known;
+  const pos = g.attributes.position;
+  const first = new Map<number, number>();
+  const stand = new Uint32Array(pos.count);
+  const n = (v: number) => Math.round(v / cell) + 128;
+  for (let i = 0; i < pos.count; i++) {
+    const key = n(pos.getX(i)) + 512 * (n(pos.getY(i)) + 512 * n(pos.getZ(i)));
+    const f = first.get(key);
+    if (f === undefined) first.set(key, i);
+    stand[i] = f ?? i;
+  }
+  const index = g.index;
+  const out: number[] = [];
+  for (let i = 0; i < (index ? index.count : pos.count); i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => stand[index ? index.getX(i + k) : i + k]);
+    if (a !== b && b !== c && a !== c) out.push(a, b, c);
+  }
+  const far = new THREE.BufferGeometry();
+  for (const name in g.attributes) far.setAttribute(name, g.attributes[name]);
+  far.setIndex(out);
+  roughs.set(g, far);
+  return far;
+}
+
 export function pushWeights(w: Weights, si: number[], sw: number[]) {
   const top = w.filter((e) => e[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const sum = top.reduce((s, e) => s + e[1], 0) || 1;

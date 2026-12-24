@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Input, Key, LEAP_LOCK, Trait, isAlive } from '../src/shared/player';
-import { BELLS, CAMPS, GONGS, HOSTS, Isles, RINGS, TEACHERS } from '../src/solo/isles';
+import { BELLS, CAMPS, GONGS, HEARING, HOSTS, HOURS, Isles, RINGS, TEACHERS } from '../src/solo/isles';
 import { Journey, type Note, findings } from '../src/solo/journey';
 import { LESSONS_ID, type Progress, WHIRL_FROM, WORTH, buildOf, fresh, hasDone, knowsMove, levelOf } from '../src/solo/progress';
 import { play, standIn } from './play';
@@ -300,6 +300,23 @@ describe('the hollow', () => {
     }
   });
 
+  it.each(HOURS.map((h) => [h.id, h] as const))('%s tells its story to whoever stays to listen, and pays once', (_id, h) => {
+    const w = explore(known());
+    w.put(h.x + 1.8, h.z + 0.6);
+    expect(w.journey.status.panel).toMatchObject({ title: h.name, text: h.lines[0] });
+    w.wait(30 * 7);
+    expect(w.journey.status.panel?.text).toBe(h.lines[1]);
+    expect(w.kinds()).not.toContain('hour');
+    w.wait(30 * 5);
+    expect(w.journey.status.panel?.text).toBe(h.lines[2]);
+    expect(w.notes.filter((n) => n.kind === 'hour')).toHaveLength(1);
+    expect(w.journey.progress.best[`hour:${h.id}`]).toBe(15);
+    w.put(h.x + HEARING + 3, h.z);
+    w.put(h.x + 1.8, h.z + 0.6);
+    w.wait(30 * 13);
+    expect(w.notes.filter((n) => n.kind === 'hour')).toHaveLength(1);
+  });
+
   it.each(CAMPS.map((c) => c.id))('the camp at the %s can be beaten, pays once and stays quiet', (id) => {
     const camp = at(CAMPS, id);
     let beaten = false;
@@ -374,6 +391,6 @@ describe('the map', () => {
     const all = ['orchard', 'windmoor', 'cloister', 'choir', 'belfry', 'keep', 'garden', 'ember', 'hermit', 'abbey'].map((id) => findings(p, id));
     expect(all.filter((f) => f.teacher)).toHaveLength(TEACHERS.length);
     expect(all.flatMap((f) => f.trials)).toHaveLength(HOSTS.length);
-    expect(WORTH.size).toBe(1 + 12 + 6 + CAMPS.length + HOSTS.length);
+    expect(WORTH.size).toBe(1 + 12 + 6 + CAMPS.length + HOSTS.length + HOURS.length);
   });
 });

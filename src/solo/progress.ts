@@ -1,7 +1,7 @@
 import { MAX_HP } from '../shared/config';
 import { Key, LEAP_LOCK, Special, Trait } from '../shared/player';
 import type { Build } from '../shared/world';
-import { BELLS, CAMPS, ISLES } from './isles';
+import { BELLS, CAMPS, HOURS, ISLES } from './isles';
 
 /** One pane of a school's window: something a point can buy. */
 export interface Pane {
@@ -49,6 +49,7 @@ export const WORTH = new Map<string, number>([
   ...ISLES.filter((i) => i.id !== 'abbey').map((i) => [`isle:${i.id}`, i.secret ? 30 : 20] as const),
   ...Object.keys(MOVES).map((m) => [`move:${m}`, 30] as const),
   ...CAMPS.map((c) => [`camp:${c.id}`, c.xp] as const),
+  ...HOURS.map((h) => [`hour:${h.id}`, 15] as const),
   ['courtyard', 100 + STYLE_XP], ['crowd', 100 + STYLE_XP], ['hourglass', 100 + STYLE_XP], [WHIRL_FROM, 150 + STYLE_XP],
 ]);
 

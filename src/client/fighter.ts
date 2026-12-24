@@ -195,6 +195,18 @@ export class Fighter {
     }
   }
 
+  /** How far they are from whoever is looking. */
+  seenFrom(distance: number) {
+    this.person.group.visible = distance < 130;
+    // Right up against the camera, a name would cover everything.
+    if (this.tag) this.tag.visible = distance > 3.2;
+    const far = distance > (this.far ? 17 : 20);
+    if (far === this.far) return;
+    this.far = far;
+    this.person.afar(far);
+  }
+  private far = false;
+
   update(p: PlayerState, dt: number, t: number) {
     this.state = p;
     const alive = p.action !== Action.Dead;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARENA_RADIUS as R, PILLARS, PILLAR_COUNT, PLINTHS } from '../shared/config';
 import { seeded } from '../solo/isles';
+import { fuse } from './masonry';
 import { PALETTE } from './palette';
 
 const STONE = 0x8d8aa3;
@@ -23,15 +24,18 @@ export function buildArena(scene: THREE.Scene) {
   under.position.y = -0.9;
   scene.add(rim, under);
 
-  addColonnade(scene, stone, dark);
+  const abbey = new THREE.Group();
+  scene.add(abbey);
+  addColonnade(abbey, stone, dark);
   for (const p of PLINTHS) {
     const base = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r + 0.12, p.top, 8), stone);
     base.position.set(p.x, p.top / 2, p.z);
     const lip = new THREE.Mesh(new THREE.CylinderGeometry(p.r + 0.08, p.r + 0.08, 0.14, 8), dark);
     lip.position.set(p.x, p.top - 0.07, p.z);
     base.castShadow = base.receiveShadow = lip.receiveShadow = true;
-    scene.add(base, lip);
+    abbey.add(base, lip);
   }
+  fuse(abbey);
 
   const sky = addSky(scene);
   const clouds = addClouds(scene);
@@ -204,7 +208,7 @@ function rockGeometry() {
   return g;
 }
 
-function addColonnade(scene: THREE.Scene, stone: THREE.Material, dark: THREE.Material) {
+function addColonnade(scene: THREE.Group, stone: THREE.Material, dark: THREE.Material) {
   const height = 6.2;
   // Each pillar is a bundle of shafts, the way gothic piers are built.
   const shaft = new THREE.CylinderGeometry(0.27, 0.27, height, 7);
@@ -427,5 +431,6 @@ function addDistantAbbeys(scene: THREE.Scene) {
     }
     all.add(g);
   }
+  fuse(all);
   return all;
 }

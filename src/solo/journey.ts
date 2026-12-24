@@ -3,7 +3,7 @@ import * as C from '../shared/config';
 import { type Input, type PlayerState, Trait, isAlive, strikeOf } from '../shared/player';
 import type { Room, Script } from '../shared/room';
 import { type GameEvent, NEUTRAL, type World } from '../shared/world';
-import { BELLS, CAMPS, type CampSpec, GONGS, HOSTS, Hue, type Isle, type Isles, type Person, RINGS, TEACHERS, besideBell, isleOf } from './isles';
+import { BELLS, CAMPS, type CampSpec, GONGS, HEARING, HOSTS, HOURS, Hue, type Isle, type Isles, type Person, RINGS, TEACHERS, besideBell, isleOf } from './isles';
 import {
   GLASS_HP, LESSONS_ID, MOVES, type Move, type Progress, WORTH, buildOf, glassOf, hasDone, hasFound, isMove, knowsMove, levelOf, pointsOf, record,
 } from './progress';
@@ -26,6 +26,10 @@ export type Note =
   | { kind: 'chime'; id: string; x: number; y: number; z: number; left: number }
   | { kind: 'bridge' }
   | { kind: 'praise'; last: boolean }
+  /** One of the Hours says another line; `turn` is which. */
+  | { kind: 'voice'; id: string; turn: number }
+  /** One of them has told you all it knows. */
+  | { kind: 'hour'; name: string; xp: number; left: number }
   | { kind: 'fling'; x: number; y: number; z: number }
   /** The hollow have seen you. */
   | { kind: 'roused' }
@@ -40,6 +44,8 @@ const SIGHT = 12.5;
 /** The same while somebody is teaching you, so a lesson isn't cut short by strangers. */
 const SIGHT_IN_LESSON = 4;
 const DOWN_TICKS = 75;
+/** How long one of the Hours leaves a line up before going on. */
+const LINE_TICKS = 5.5 * C.TICK_RATE;
 const HOLLOW_NAMES = ['Hollow Monk', 'Hollow Sister', 'Hollow Novice', 'Hollow Brother'];
 const HOLLOW_LOOKS = [4, 3, 0, 2];
 const HOLLOW_ROBE = 0x2a2b45;
@@ -93,6 +99,9 @@ export class Journey implements Script {
   private praised = 0;
   /** Whoever has just been listened to, or walked away from, waits until you leave and come back. */
   private quiet = '';
+  /** Which of the Hours is talking to you, and for how long it has been. */
+  private hearing = '';
+  private heard = 0;
   private readonly people = new Map<string, Local>();
   private readonly camps: Camp[] = CAMPS.map((spec) => ({ spec, foes: new Map(), fallen: new Map(), awake: false, beaten: false }));
   /** Things this swing has already struck. */
@@ -339,6 +348,8 @@ export class Journey implements Script {
     const close = this.nearby(p);
     if (!close) this.quiet = '';
     this.status.panel = undefined;
+    if (!close) this.hear(p);
+    else this.hearing = '';
     if (!close || this.fighting) return;
     const taught = close.id === 'wren' ? hasDone(this.progress, LESSONS_ID) : !isMove(close.id) || hasDone(this.progress, `move:${close.id}`);
     if (!taught && this.quiet !== close.id) {
@@ -351,6 +362,29 @@ export class Journey implements Script {
     const text = trial ? (hasDone(this.progress, trial.id) ? 'Again? You know where the gong is.' : trial.about) : LATER[close.id];
     // Somebody who has just finished a lesson doesn't need the last line said twice.
     if (this.quiet !== close.id) this.status.panel = { title: close.name, text, hint: '', done: 0, total: 0 };
+  }
+
+  /** The Hours only talk while nobody else is, and pick up from the start if you wander off. */
+  private hear(p: PlayerState) {
+    const h = this.fighting ? undefined : HOURS.find((o) => Math.hypot(o.x - p.x, o.z - p.z) < HEARING && Math.abs(this.land.hourAt(o) - p.y) < 3);
+    if (!h) { this.hearing = ''; return; }
+    if (h.id !== this.hearing) {
+      this.hearing = h.id;
+      this.heard = 0;
+    }
+    const last = h.lines.length - 1;
+    const turn = Math.min(last, Math.floor(this.heard / LINE_TICKS));
+    if (this.heard === turn * LINE_TICKS) {
+      this.notes.push({ kind: 'voice', id: h.id, turn });
+      const id = `hour:${h.id}`;
+      if (turn === last && !hasDone(this.progress, id)) {
+        const xp = WORTH.get(id)!;
+        this.notes.push({ kind: 'hour', name: h.name, xp, left: HOURS.filter((o) => o !== h && !hasDone(this.progress, `hour:${o.id}`)).length });
+        this.earn(id, xp);
+      }
+    }
+    this.heard++;
+    this.status.panel = { title: h.name, text: h.lines[turn], hint: '', done: 0, total: 0 };
   }
 
   private nearby(p: PlayerState): Person | undefined {
@@ -601,6 +635,7 @@ export function findings(p: Progress, id: string) {
     teacher: TEACHERS.find(here),
     trials: BLADE_TRIALS.filter((t) => here(RINGS_BY_ID[t.id])),
     camp: CAMPS.find((c) => c.isle === id),
+    hour: HOURS.find((h) => h.isle === id),
     glass: hasFound(p, `glass:${id}`),
     hasGlass: id !== 'ember',
   };

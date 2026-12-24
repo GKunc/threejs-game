@@ -124,6 +124,8 @@ h3 { font: 600 24px/1.1 var(--text); }
 #map .marks path, #map .marks circle { stroke: var(--lead); stroke-width: 1.2; stroke-linejoin: round; fill: #6c7199; }
 #map .marks .lit path, #map .marks .lit circle { fill: #ffcf6e; }
 #map .marks .camp path { fill: #dfe8ff; }
+#map .marks .hour path { fill: #e0d3bd; }
+#map .marks .hour circle { fill: var(--lead); stroke: none; }
 #map .marks .light circle { stroke: none; opacity: 0.34; }
 #map .marks .light path { stroke: var(--vellum); stroke-width: 1; }
 #map .names text { font: 600 11.5px/1 var(--text); text-anchor: middle; fill: var(--vellum); paint-order: stroke; stroke: rgb(20 26 58 / 0.95); stroke-width: 3.4; stroke-linejoin: round; }

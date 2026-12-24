@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as C from '../src/shared/config';
 import { distanceTo, inTheWay } from '../src/shared/land';
 import { Key, LEAP_LOCK, type PlayerState, Trait, newPlayer, stepPlayer } from '../src/shared/player';
-import { BELLS, CAMPS, GONGS, HOSTS, ISLES, Isles, RINGS, TEACHERS, type Bridge, besideBell } from '../src/solo/isles';
+import { BELLS, CAMPS, GONGS, HOSTS, HOURS, ISLES, Isles, RINGS, TEACHERS, type Bridge, besideBell } from '../src/solo/isles';
 
 const land = new Isles();
 const LOCKED = LEAP_LOCK | Key.Dash | Key.Push | Key.Pull | Key.Throw;
@@ -91,6 +91,23 @@ describe('the lay of the isles', () => {
       expect(Math.hypot(p.x - to.x, p.z - to.z), b.id).toBeLessThan(0.8);
     }
   };
+  it('the Hours stand where you can reach them, out of sight of the hollow and out of earshot of everybody else', () => {
+    for (const h of HOURS) {
+      const y = land.hourAt(h);
+      expect(y, h.id).toBeGreaterThan(-20);
+      if (h.isle !== 'windmoor') expect(land.isleAt(h.x, h.z)?.id).toBe(h.isle);
+      for (const s of land.near(h.x, h.z)) if (inTheWay(s, y) && s.r !== 0.5) expect(distanceTo(s, h.x, h.z), h.id).toBeGreaterThan(s.r + 0.8);
+      for (const c of CAMPS) expect(Math.hypot(c.x - h.x, c.z - h.z) - c.r * 0.45, `${h.id} and the ${c.id} camp`).toBeGreaterThan(14);
+      for (const p of [...TEACHERS, ...HOSTS]) expect(Math.hypot(p.x - h.x, p.z - h.z), `${h.id} and ${p.id}`).toBeGreaterThan(p.r + 2);
+    }
+  });
+  it('you can walk down the jetty and step aboard the Patient', () => {
+    walk(bridge('jetty'));
+    const p = someone(on(140, -2), {});
+    for (let t = 0; t < 60 && p.x < 148; t++) stepPlayer(p, { keys: Key.Forward, yaw: -Math.PI / 2, pitch: 0 }, land);
+    expect(p.x).toBeGreaterThan(148);
+    expect(p.grounded).toBe(1);
+  });
   it('three bridges from the abbey can simply be walked', () => {
     for (const id of ['east', 'west', 'south']) walk(bridge(id));
   });

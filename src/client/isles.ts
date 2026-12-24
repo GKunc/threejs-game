@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Solid, distanceTo } from '../shared/land';
 import {
-  BELLS, type Bridge, CAMPS, GONGS, Hue, ISLES, type Isle, type Isles, type Prop, RINGS, TEACHERS, deckAt, rim, seeded,
+  BELLS, type Bridge, CAMPS, GONGS, HOURS, Hue, ISLES, type Isle, type Isles, type Prop, RINGS, TEACHERS, type TreeShape, deckAt, rim, seeded,
 } from '../solo/isles';
 import { LESSONS_ID, type Progress, hasDone, hasFound } from '../solo/progress';
 import { groundGrain, ringStones, roseGlass, softDot, windowGlass } from './glazing';
 import { Masonry, at, lancetFrame, lancetShape } from './masonry';
 import { PALETTE } from './palette';
+import { BRASS, HULL, LEAD, Model, barge, glassy, hour, lit, lush, rod, skiff } from './ships';
+import { SkyLife } from './sky-life';
 
 const STONE = 0x9a94a8;
 const DARK_STONE = 0x5b5674;
@@ -15,22 +17,27 @@ const WOOD = 0x7a5b4a;
 const DAWN = 0xf3a987;
 const GOLD = 0xe8b84f;
 
-/** Grass in shade and in light, and what the leaves are, isle by isle. */
-const LOOKS: Record<string, { low: number; high: number; leaf: number; leaf2: number; earth?: number }> = {
-  orchard: { low: 0x3f6a4a, high: 0x9aa84f, leaf: 0xf0a24a, leaf2: 0xd9743c },
-  windmoor: { low: 0x2f6b55, high: 0x7fb45a, leaf: 0x2f7a5c, leaf2: 0x4d9a62 },
-  cloister: { low: 0x35586f, high: 0x6f9a7c, leaf: 0x2c5a6a, leaf2: 0x3f7f86 },
-  choir: { low: 0x4d6a86, high: 0xa9b9a4, leaf: 0x54728c, leaf2: 0x7d98a4 },
-  belfry: { low: 0x5a6b92, high: 0xb4bcc4, leaf: 0x5f7596, leaf2: 0x8ea2b8 },
-  keep: { low: 0x4b4560, high: 0x8d6a5e, leaf: 0x59405a, leaf2: 0x7c4a55 },
-  garden: { low: 0x46508c, high: 0x8d79b8, leaf: 0xb06ad0, leaf2: 0xd98cc4 },
-  ember: { low: 0x57333f, high: 0xa65a42, leaf: 0xd2483c, leaf2: 0xef8a3e },
-  hermit: { low: 0x4a6a4a, high: 0xa8a550, leaf: 0xe9b04a, leaf2: 0xd98a3c },
-  perch: { low: 0x2f7155, high: 0x86bd62, leaf: 0x7fd08a, leaf2: 0xc9e08a },
-  shrine: { low: 0x4a4f86, high: 0x8f82b4, leaf: 0x4b4a7c, leaf2: 0x6f669c },
-  lastlight: { low: 0x6b3f4d, high: 0xc67a55, leaf: 0xe2604a, leaf2: 0xf4a25a },
+/**
+ * The ground in shade and in light, what grows on it, what it's worn down to, and what was built there out of what.
+ * `grass` is how thickly it grows.
+ */
+interface Look { low: number; high: number; leaf: number; leaf2: number; earth: number; wall: number; rock: number; grass: number }
+const LOOKS: Record<string, Look> = {
+  orchard: { low: 0x3f6a4a, high: 0x9aa84f, leaf: 0xf0a24a, leaf2: 0xd9743c, earth: 0x8c7468, wall: STONE, rock: 0x8d7a80, grass: 2.7 },
+  windmoor: { low: 0x35655a, high: 0x86a862, leaf: 0x2f7a5c, leaf2: 0x4d9a62, earth: 0x8a8590, wall: STONE, rock: 0x86808e, grass: 2.1 },
+  cloister: { low: 0xb67c50, high: 0xe3b67c, leaf: 0x8a9c6c, leaf2: 0x6b8a72, earth: 0xd2a070, wall: 0xc39c78, rock: 0xb0805c, grass: 0.4 },
+  choir: { low: 0x8fa8cc, high: 0xd3dfec, leaf: 0x9fd0f4, leaf2: 0xd6ecff, earth: 0xa9bad2, wall: 0x9fa9c4, rock: 0x7f8db0, grass: 0.22 },
+  belfry: { low: 0x5a6b92, high: 0xb4bcc4, leaf: 0x5f7596, leaf2: 0x8ea2b8, earth: 0x8a8598, wall: 0xa9a4ba, rock: 0x807f9c, grass: 1.5 },
+  keep: { low: 0x3a3340, high: 0x77604e, leaf: 0x2d2730, leaf2: 0x4a3a3c, earth: 0x54434a, wall: 0xa59a92, rock: 0x6a5a5e, grass: 0.7 },
+  garden: { low: 0x1d4a60, high: 0x4a8f88, leaf: 0xc65ae0, leaf2: 0x45c8d8, earth: 0x4a5a78, wall: 0x7f86a8, rock: 0x4f6480, grass: 3 },
+  ember: { low: 0x2c232f, high: 0x623b36, leaf: 0x33262e, leaf2: 0x55332f, earth: 0x74463c, wall: 0x6d5360, rock: 0x5c4248, grass: 0.35 },
+  hermit: { low: 0x4a6a4a, high: 0xa8a550, leaf: 0xe9b04a, leaf2: 0xd98a3c, earth: 0x8c7468, wall: STONE, rock: 0x8d7a80, grass: 2.9 },
+  perch: { low: 0x2f7155, high: 0x86bd62, leaf: 0x7fd08a, leaf2: 0xc9e08a, earth: 0x8c7468, wall: STONE, rock: 0x8d7a80, grass: 2.9 },
+  shrine: { low: 0x4a4f86, high: 0x8f82b4, leaf: 0x4b4a7c, leaf2: 0x6f669c, earth: 0x8c7468, wall: STONE, rock: 0x7a7094, grass: 2.9 },
+  lastlight: { low: 0x6b3f4d, high: 0xc67a55, leaf: 0xe2604a, leaf2: 0xf4a25a, earth: 0x8c7468, wall: STONE, rock: 0x8d6a68, grass: 2.9 },
 };
 
+const pose = new THREE.Object3D();
 const c1 = new THREE.Color();
 const c2 = new THREE.Color();
 const c3 = new THREE.Color();
@@ -56,6 +63,14 @@ export class IslesView {
   private readonly walls = new Map<string, THREE.Object3D>();
   private readonly spans = new Map<string, { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; shown: number }>();
   private readonly fires: THREE.Mesh[] = [];
+  /** Everything small that shines, and the glass in everything parked, in one mesh each. */
+  private readonly lights = new Masonry(12);
+  private readonly panes = new Masonry(13);
+  private readonly petals: THREE.BufferGeometry[] = [];
+  private readonly hours = new Map<string, { mesh: THREE.Group; face: number; talk: number }>();
+  private readonly blinkers: THREE.Sprite[] = [];
+  private readonly dish = new THREE.Group();
+  private readonly sky: SkyLife;
 
   constructor(private readonly land: Isles) {
     const works = new Map<string, Masonry>();
@@ -75,7 +90,10 @@ export class IslesView {
       this.plant(i);
     }
     for (const p of land.props) this.furnish(p, 'ax' in p ? workFor((p.ax + p.bx) / 2, (p.az + p.bz) / 2) : workFor(p.x, p.z));
-    for (const b of land.bridges) if (!b.light) buildBridge(works.get('air') ?? workFor(-999, -999), b);
+    for (const b of land.bridges) if (!b.light) buildBridge(works.get('air') ?? workFor(-999, -999), b, this.lights);
+    const garden = new THREE.Mesh(mergeGeometries(this.petals), glassy);
+    garden.castShadow = true;
+    this.root.add(garden);
     this.hangBells(workFor);
     this.layRings();
     this.scatterSplinters();
@@ -85,9 +103,15 @@ export class IslesView {
       m.castShadow = m.receiveShadow = true;
       this.root.add(m);
     }
+    for (const [work, material] of [[this.lights, lit], [this.panes, glassy]] as const) if (!work.empty) this.root.add(new THREE.Mesh(work.build(), material));
     this.lightThings();
     this.warmAir();
+    this.wakeHours();
+    this.sky = new SkyLife(land, this.stone, this.glow);
+    this.root.add(this.sky.root);
   }
+
+  private lookAt(x: number, z: number) { return LOOKS[this.land.isleAt(x, z, 4)?.id ?? 'orchard'] ?? LOOKS.orchard; }
 
   // ---------- Ground
 
@@ -122,7 +146,7 @@ export class IslesView {
         }
         for (const r of circles) bare = Math.max(bare, 1 - Math.max(0, Math.hypot(x - r.x, z - r.z) - r.r) / 1.8);
         bare = Math.max(bare, (1 - Math.max(0, edge - d) / 1.6) * 0.65);
-        c1.lerp(c3.set(look.earth ?? 0x8c7468).lerp(c2, 0.25), Math.max(0, Math.min(1, bare)) * 0.8);
+        c1.lerp(c3.set(look.earth).lerp(c2, 0.25), Math.max(0, Math.min(1, bare)) * 0.8);
         if (lip) c1.multiplyScalar(0.55);
         col.push(c1.r, c1.g, c1.b);
         if (n <= rings && s < segs) {
@@ -146,7 +170,7 @@ export class IslesView {
     const look = LOOKS[i.id];
     const rnd = seeded(Math.abs(Math.round(i.seed)) + 5);
     const spots: Array<[number, number, number]> = [];
-    const want = Math.round(i.r * i.r * (i.id === 'keep' || i.id === 'ember' ? 1.5 : 2.9));
+    const want = Math.round(i.r * i.r * look.grass);
     for (let n = 0; n < want; n++) {
       const a = rnd() * Math.PI * 2;
       const d = Math.sqrt(rnd()) * (rim(i, a) - 0.4);
@@ -180,7 +204,8 @@ export class IslesView {
     for (const kind of [0, 1]) {
       const mine = trees.filter((_, n) => n % 2 === kind);
       if (!mine.length) continue;
-      const wood = new THREE.InstancedMesh(tree(mine[0].shape, look.leaf, look.leaf2, i.seed + kind * 13), this.stone, mine.length);
+      const glows = mine[0].shape === 'cap' || mine[0].shape === 'frost';
+      const wood = new THREE.InstancedMesh(tree(mine[0].shape, look.leaf, look.leaf2, i.seed + kind * 13), glows ? lush : this.stone, mine.length);
       mine.forEach((t, n) => wood.setMatrixAt(n, at(t.x, t.y - 0.1, t.z, t.turn, 0, t.size)));
       wood.castShadow = wood.receiveShadow = true;
       this.root.add(wood);
@@ -195,9 +220,10 @@ export class IslesView {
       case 'rock': {
         const sides = p.r > 2 ? 9 : 7;
         const g = new THREE.CylinderGeometry(p.r * 0.86, p.r * 1.06, p.h + 1.4, sides, p.h > 2 ? 3 : 1);
-        w.add(g, 0x7d778f, at(p.x, p.y + (p.h - 1.4) / 2, p.z, p.seed), 0, 0.14);
+        const look = this.lookAt(p.x, p.z);
+        w.add(g, c1.set(look.rock).lerp(c2.set(STONE), 0.25).getHex(), at(p.x, p.y + (p.h - 1.4) / 2, p.z, p.seed), 0, 0.14);
         // A cap of moss where the ground would be, so it's plain you can stand there.
-        w.add(new THREE.CylinderGeometry(p.r * 0.84, p.r * 0.9, 0.14, sides), c1.set(LOOKS[this.land.isleAt(p.x, p.z, 3)?.id ?? 'orchard'].high).lerp(c2.set(LOOKS[this.land.isleAt(p.x, p.z, 3)?.id ?? 'orchard'].low), 0.35).getHex(), at(p.x, p.y + p.h - 0.06, p.z, p.seed));
+        w.add(new THREE.CylinderGeometry(p.r * 0.84, p.r * 0.9, 0.14, sides), c1.set(look.high).lerp(c2.set(look.low), 0.35).getHex(), at(p.x, p.y + p.h - 0.06, p.z, p.seed));
         return;
       }
       case 'stone': {
@@ -207,31 +233,39 @@ export class IslesView {
       }
       case 'pillar': {
         const broken = p.h < 4.4;
-        w.post(0.72, 0.66, 0.4, 8, p.x, p.y - 0.1, p.z, STONE);
-        w.post(0.36, 0.36, p.h - 0.3, 8, p.x, p.y + 0.2, p.z, DARK_STONE);
+        const stone = this.lookAt(p.x, p.z).wall;
+        const core = c1.set(stone).lerp(c2.set(DARK_STONE), 0.6).getHex();
+        w.post(0.72, 0.66, 0.4, 8, p.x, p.y - 0.1, p.z, stone);
+        w.post(0.36, 0.36, p.h - 0.3, 8, p.x, p.y + 0.2, p.z, core);
         for (let n = 0; n < 4; n++) {
           const a = n * (Math.PI / 2) + 0.4;
           const short = broken ? ((n * 37 + p.x * 3) % 5) * 0.09 : 0;
-          w.post(0.2, 0.2, Math.max(0.5, p.h - 0.3 - short), 6, p.x + Math.cos(a) * 0.34, p.y + 0.2, p.z + Math.sin(a) * 0.34, STONE);
+          w.post(0.2, 0.2, Math.max(0.5, p.h - 0.3 - short), 6, p.x + Math.cos(a) * 0.34, p.y + 0.2, p.z + Math.sin(a) * 0.34, stone);
         }
-        if (!broken) w.post(0.5, 0.68, 0.36, 8, p.x, p.y + p.h - 0.36, p.z, STONE);
+        if (!broken) w.post(0.5, 0.68, 0.36, 8, p.x, p.y + p.h - 0.36, p.z, stone);
         return;
       }
       case 'wall': return this.buildWall(p, w);
       case 'window': {
         const m = at(p.x, p.y - 0.4, p.z, p.turn);
-        w.add(lancetFrame(p.w - 0.7, p.h + 0.2, 0.5, 0.75), STONE, m, 0, 0.06);
+        w.add(lancetFrame(p.w - 0.7, p.h + 0.2, 0.5, 0.75), this.lookAt(p.x, p.z).wall, m, 0, 0.06);
         w.add(new THREE.BoxGeometry(p.w + 0.7, 0.9, 1.15), DARK_STONE, m);
         this.root.add(glassPane(lancetShape(p.w - 0.7, p.h + 0.2), windowGlass(p.hue), m, 0.95));
         return;
       }
       case 'tower': {
-        w.post(p.r * 1.06, p.r, p.h + 1, 9, p.x, p.y - 1, p.z, DARK_STONE);
-        w.post(p.r * 0.98, p.r * 1.14, 0.5, 9, p.x, p.y + p.h - 0.7, p.z, STONE);
-        for (let n = 0; n < 9; n += 2) {
-          const a = ((n + 0.5) / 9) * Math.PI * 2;
-          w.box(0.9, 0.75, 0.5, p.x + Math.sin(a) * p.r * 0.98, p.y + p.h + 0.1, p.z + Math.cos(a) * p.r * 0.98, STONE, a);
+        // An engine as tall as a house, standing on its bell where it landed.
+        const bell = [[1.12, -0.6], [1.06, 0.4], [0.86, 1.5], [0.66, 2.3], [0.74, 2.5]].map(([r, y]) => new THREE.Vector2(r * p.r, y));
+        w.add(new THREE.LatheGeometry(bell, 12), 0x4c4048, at(p.x, p.y, p.z, p.x), 0.05);
+        w.post(p.r * 0.78, p.r * 0.92, 1.6, 12, p.x, p.y + 2.4, p.z, LEAD);
+        w.post(p.r * 0.94, p.r * 0.98, p.h - 4.5, 12, p.x, p.y + 4, p.z, 0xa0938c);
+        w.post(p.r * 1.04, p.r, 0.5, 12, p.x, p.y + p.h - 0.5, p.z, LEAD);
+        for (let n = 0; n < 6; n++) {
+          const a = (n / 6) * Math.PI * 2 + 0.2;
+          const [x, z] = [Math.cos(a), Math.sin(a)];
+          w.add(rod([p.x + x * p.r * 0.96, p.y + 2.6, p.z + z * p.r * 0.96], [p.x + x * p.r * 1.03, p.y + p.h - 0.6, p.z + z * p.r * 1.03], 0.13), n % 3 ? BRASS : 0x7c3a3c);
         }
+        for (const y of [4.6, 6.2]) w.post(p.r * 1.02, p.r * 1.02, 0.18, 12, p.x, p.y + y, p.z, 0x7c3a3c);
         return;
       }
       case 'mill': {
@@ -285,12 +319,11 @@ export class IslesView {
       case 'flower': {
         w.post(0.16, 0.09, p.h, 6, p.x, p.y - 0.1, p.z, 0x3c3a5a);
         for (let n = 0; n < 2; n++) w.add(new THREE.ConeGeometry(0.3, 1.5, 4), 0x45507c, at(p.x + (n ? 0.35 : -0.35), p.y + p.h * 0.3 + n, p.z, p.turn, 0, [1, 1, 0.25], n ? -1 : 1));
-        const petals = new THREE.Mesh(petalsOf(PALETTE[p.hue].glass, PALETTE[(p.hue + 3) % 6].glass), glassy);
-        petals.position.set(p.x, p.y + p.h - 0.1, p.z);
-        petals.rotation.set(0.32, p.turn, 0);
-        petals.scale.setScalar(0.75 + p.h * 0.09);
-        petals.castShadow = true;
-        this.root.add(petals);
+        pose.position.set(p.x, p.y + p.h - 0.1, p.z);
+        pose.rotation.set(0.32, p.turn, 0);
+        pose.scale.setScalar(0.75 + p.h * 0.09);
+        pose.updateMatrix();
+        this.petals.push(petalsOf(PALETTE[p.hue].glass, PALETTE[(p.hue + 3) % 6].glass).applyMatrix4(pose.matrix));
         return;
       }
       case 'brazier': {
@@ -300,11 +333,268 @@ export class IslesView {
         fire.position.set(p.x, p.y + 1.1, p.z);
         this.fires.push(fire);
         this.root.add(fire, this.lamp(p.x, p.y + 1.5, p.z, 0xff7a30, 2.6, 0.5));
+        return;
+      }
+      case 'landing': return this.landing(p, w);
+      case 'skiff':
+      case 'barge': {
+        const m = new Model(p.x * 3 + p.z);
+        const place = at(p.x, p.y, p.z, p.turn, 0, p.size);
+        if (p.kind === 'skiff') skiff(m, p.hue, place); else barge(m, p.hue, place);
+        w.take(m.body);
+        this.panes.take(m.glass);
+        this.lights.take(m.light);
+        return;
+      }
+      case 'crate': {
+        const color = [0x8a6f5c, 0x6d7c80, 0x9a6a4c][Math.abs(Math.round(p.x * 7)) % 3];
+        w.box(p.size, p.size, p.size, p.x, p.y + p.size / 2, p.z, color, p.turn);
+        for (const y of [0.04, 0.96]) w.box(p.size * 1.05, p.size * 0.09, p.size * 1.05, p.x, p.y + p.size * y, p.z, LEAD, p.turn);
+        for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) w.add(new THREE.BoxGeometry(p.size * 0.1, p.size, p.size * 0.1), LEAD, at(p.x, p.y + p.size / 2, p.z, p.turn).multiply(at(sx * p.size * 0.48, 0, sz * p.size * 0.48)));
+        return;
+      }
+      case 'lamp': {
+        w.post(0.2, 0.14, 0.3, 6, p.x, p.y, p.z, LEAD);
+        w.post(0.07, 0.05, p.h - 0.4, 6, p.x, p.y, p.z, LEAD);
+        w.post(0.24, 0.04, 0.26, 6, p.x, p.y + p.h - 0.02, p.z, BRASS);
+        this.lights.post(0.13, 0.17, 0.42, 6, p.x, p.y + p.h - 0.44, p.z, 0xffd08a);
+        this.root.add(this.lamp(p.x, p.y + p.h - 0.2, p.z, 0xffb45a, 3, 0.4));
+        return;
+      }
+      case 'mast': {
+        for (let n = 0; n < 3; n++) {
+          const a = (n / 3) * Math.PI * 2;
+          w.add(rod([p.x + Math.cos(a) * 0.75, p.y - 0.2, p.z + Math.sin(a) * 0.75], [p.x + Math.cos(a) * 0.12, p.y + p.h, p.z + Math.sin(a) * 0.12], 0.08, 0.05), LEAD);
+        }
+        for (let y = 1.2; y < p.h - 1; y += 1.5) w.add(new THREE.TorusGeometry(0.72 * (1 - y / p.h) + 0.14, 0.045, 5, 9).rotateX(Math.PI / 2), BRASS, at(p.x, p.y + y, p.z));
+        for (const [y, long, turn] of [[p.h * 0.62, 3.4, 0.4], [p.h * 0.8, 2.6, 1.7], [p.h * 0.93, 1.7, 2.8]]) {
+          w.box(long, 0.1, 0.1, p.x, p.y + y, p.z, LEAD, turn);
+          for (const s of [-1, 1]) this.lights.add(new THREE.OctahedronGeometry(0.13), s < 0 ? 0xff5a5a : 0x7affb0, at(p.x + Math.cos(turn) * s * long * 0.5, p.y + y - 0.16, p.z - Math.sin(turn) * s * long * 0.5));
+        }
+        const top = this.lamp(p.x, p.y + p.h + 0.3, p.z, 0xff4a3c, 5, 0.8);
+        this.blinkers.push(top);
+        this.root.add(top);
+        return;
+      }
+      case 'dish': return this.buildDish(p, w);
+      case 'sleeper': {
+        const m = new Model(77);
+        // Sunk to the knees, and leaning a little on his lantern.
+        hour(m, Hue.sapphire, at(p.x, p.y - 6.2, p.z, p.turn, -0.06, 7, 0.09), true);
+        w.take(m.body);
+        this.lights.take(m.light);
+        return;
+      }
+      case 'crucible': return this.buildCrucible(p, w);
+      case 'ribs': return this.buildRibs(p, w);
+    }
+  }
+
+  private landing(p: { x: number; y: number; z: number; r: number }, w: Masonry) {
+    w.post(p.r + 0.12, p.r, 1.2, 24, p.x, p.y - 1.2, p.z, 0x5d5a70);
+    const flat = (r0: number, r1: number, color: number, from = 0, much = Math.PI * 2, up = 0.02) =>
+      w.add(new THREE.RingGeometry(r0, r1, Math.max(3, Math.round(much * 6)), 1, from, much).rotateX(-Math.PI / 2), color, at(p.x, p.y + up, p.z), 0, 0.05);
+    flat(p.r * 0.8, p.r * 0.86, 0xe8d9bd);
+    for (let n = 0; n < 8; n++) flat(p.r * 0.88, p.r * 0.98, n % 2 ? 0xd8902e : 0x3a3850, (n / 8) * Math.PI * 2, Math.PI / 4 - 0.03);
+    flat(p.r * 0.3, p.r * 0.35, 0xe8d9bd);
+    for (let n = 0; n < 4; n++) flat(p.r * 0.35, p.r * 0.8, 0x7a768c, (n / 4) * Math.PI * 2 + 0.06, Math.PI / 2 - 0.12, 0.01);
+    for (let n = 0; n < 8; n++) {
+      const a = ((n + 0.5) / 8) * Math.PI * 2;
+      this.lights.box(0.24, 0.1, 0.24, p.x + Math.cos(a) * p.r * 0.93, p.y + 0.06, p.z + Math.sin(a) * p.r * 0.93, n % 2 ? 0x8ad0ff : 0xffc070, -a);
+    }
+  }
+
+  /** The belfry's ear: a rose window beaten into a bowl. */
+  private buildDish(p: { x: number; y: number; z: number }, w: Masonry) {
+    w.post(1.1, 0.8, 0.8, 8, p.x, p.y - 0.2, p.z, STONE);
+    w.post(0.5, 0.36, 2.9, 8, p.x, p.y + 0.5, p.z, LEAD);
+    w.post(0.62, 0.62, 0.3, 8, p.x, p.y + 3.1, p.z, BRASS);
+    const R = 5;
+    const bowl = new THREE.RingGeometry(0.02, R, 40, 7);
+    const v = bowl.attributes.position;
+    for (let n = 0; n < v.count; n++) v.setZ(n, (v.getX(n) ** 2 + v.getY(n) ** 2) * 0.062);
+    const face = new THREE.MeshBasicMaterial({ map: roseGlass(), side: THREE.DoubleSide });
+    face.color.setScalar(0.95);
+    const frame = new Masonry(21);
+    for (let n = 0; n < 12; n++) {
+      const a = (n / 12) * Math.PI * 2;
+      const on = (r: number): [number, number, number] => [Math.cos(a) * r, Math.sin(a) * r, r * r * 0.062 - 0.06];
+      for (const [r0, r1] of [[0, 1.7], [1.7, 3.4], [3.4, R]]) frame.add(rod(on(r0), on(r1), 0.07), LEAD);
+    }
+    frame.add(new THREE.TorusGeometry(R, 0.13, 6, 40), BRASS, at(0, 0, R * R * 0.062));
+    for (let n = 0; n < 3; n++) {
+      const a = (n / 3) * Math.PI * 2 + 0.5;
+      frame.add(rod([Math.cos(a) * 3.4, Math.sin(a) * 3.4, 0.72], [0, 0, 4.2], 0.05), LEAD);
+    }
+    frame.add(new THREE.OctahedronGeometry(0.34), BRASS, at(0, 0, 4.2));
+    const bones = new THREE.Mesh(frame.build(), this.stone);
+    bones.castShadow = true;
+    const ear = new THREE.Group();
+    ear.add(new THREE.Mesh(bowl, face), bones);
+    ear.rotation.x = -0.72;
+    ear.position.z = 0.4;
+    this.dish.add(ear);
+    this.dish.position.set(p.x, p.y + 3.5, p.z);
+    this.root.add(this.dish, this.lamp(p.x, p.y + 6.5, p.z, 0x9fc4ff, 7, 0.22));
+  }
+
+  /** Corvin's furnace, and the river that runs out of it and off the side of the isle. */
+  private buildCrucible(p: Extract<Prop, { kind: 'crucible' }>, w: Masonry) {
+    const iron = 0x3b3442;
+    const pot = [[0.2, 0.7], [1.2, 0.85], [1.75, 1.7], [1.8, 2.9], [2.05, 3.1], [2.05, 3.5], [1.6, 3.5], [1.5, 2.8]].map(([r, y]) => new THREE.Vector2(r, y));
+    w.add(new THREE.LatheGeometry(pot, 14), iron, at(p.x, p.y, p.z));
+    for (let n = 0; n < 4; n++) {
+      const a = (n / 4) * Math.PI * 2 + 0.7;
+      w.add(rod([p.x + Math.cos(a) * 2.3, p.y - 0.2, p.z + Math.sin(a) * 2.3], [p.x + Math.cos(a) * 1.7, p.y + 2.6, p.z + Math.sin(a) * 1.7], 0.2, 0.15), LEAD);
+    }
+    for (const y of [1.75, 2.9]) w.add(new THREE.TorusGeometry(1.84, 0.09, 6, 20).rotateX(Math.PI / 2), BRASS, at(p.x, p.y + y, p.z));
+    const melt = new THREE.ShaderMaterial({
+      uniforms: { time: this.time }, side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float time; varying vec2 u;
+        void main(){
+          float run = u.y - time * 0.55;
+          float skin = sin(run * 5.0 + sin(u.x * 5.0 + run * 2.0) * 1.4) * 0.5 + 0.5;
+          float fine = sin(run * 13.0 + u.x * 9.0) * 0.5 + 0.5;
+          float side = smoothstep(0.0, 0.3, u.x) * smoothstep(1.0, 0.7, u.x);
+          vec3 c = mix(vec3(0.55, 0.05, 0.02), mix(vec3(1.5, 0.36, 0.06), vec3(1.9, 1.15, 0.45), skin * 0.7 + fine * 0.2), 0.25 + side * 0.75);
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const top = new THREE.Mesh(new THREE.CircleGeometry(1.56, 24).rotateX(-Math.PI / 2), melt);
+    top.position.set(p.x, p.y + 3.15, p.z);
+    // From the lip to the ground, along it, and over the edge.
+    const [dx, dz] = [p.toX - p.x, p.toZ - p.z];
+    const long = Math.hypot(dx, dz);
+    const [ux, uz] = [dx / long, dz / long];
+    const line: Array<[number, number, number]> = [];
+    const go = (d: number, y: number) => line.push([p.x + ux * d, y, p.z + uz * d]);
+    go(1.9, p.y + 3.42);
+    go(2.35, p.y + 3.2);
+    go(2.6, p.y + 1.6);
+    let d = 2.75;
+    for (; d < 40 && this.land.isleAt(p.x + ux * d, p.z + uz * d); d += 0.5) go(d, this.land.floor(p.x + ux * d, p.z + uz * d) + 0.06);
+    const edge = line.at(-1)![1];
+    for (const [out, down] of [[0.2, 0.2], [0.7, 1.4], [1, 4], [1.2, 9], [1.3, 17], [1.35, 30]]) go(d + out, edge - down);
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const index: number[] = [];
+    let run = 0;
+    line.forEach(([x, y, z], n) => {
+      if (n) run += Math.hypot(x - line[n - 1][0], y - line[n - 1][1], z - line[n - 1][2]);
+      const half = n < 3 ? 0.42 : 0.62;
+      pos.push(x - uz * half, y, z + ux * half, x + uz * half, y, z - ux * half);
+      uv.push(0, run * 0.4, 1, run * 0.4);
+      if (n) index.push(n * 2 - 2, n * 2 - 1, n * 2, n * 2 - 1, n * 2 + 1, n * 2);
+    });
+    const river = new THREE.BufferGeometry();
+    river.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    river.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    river.setIndex(index);
+    this.root.add(top, new THREE.Mesh(river, melt), this.lamp(p.x, p.y + 4, p.z, 0xff7a30, 9, 0.5), this.lamp(p.x + ux * d, edge, p.z + uz * d, 0xff6a28, 6, 0.4));
+    const rnd = seeded(31);
+    for (let n = 3.2; n < d - 0.4; n += 0.62) {
+      for (const s of [-1, 1]) {
+        const [x, z] = [p.x + ux * n - uz * s * 0.85, p.z + uz * n + ux * s * 0.85];
+        w.add(new THREE.IcosahedronGeometry(0.26 + rnd() * 0.16, 0), 0x463842, at(x, this.land.floor(x, z) + 0.05, z, rnd() * 6), 0.06);
       }
     }
   }
 
+  /** The bones of the fallen ship, standing over what's left of her hull. */
+  private buildRibs(p: Extract<Prop, { kind: 'ribs' }>, w: Masonry) {
+    const along = (t: number, inset: number): [number, number] => {
+      const left = t <= 0.5;
+      const k = left ? t * 2 : (1 - t) * 2;
+      const x = ((1 - Math.cos(k * 1.2)) / (1 - Math.cos(1.2))) * (p.w / 2 - inset) + inset;
+      return [(left ? x : p.w - x) - p.w / 2, (Math.sin(k * 1.2) / Math.sin(1.2)) * (p.h - inset * 1.3)];
+    };
+    const rib = (from: number, to: number) => {
+      const s = new THREE.Shape();
+      const n = 14;
+      for (let k = 0; k <= n; k++) { const q = along(from + ((to - from) * k) / n, 0); if (k) s.lineTo(...q); else s.moveTo(...q); }
+      for (let k = n; k >= 0; k--) s.lineTo(...along(from + ((to - from) * k) / n, 0.95));
+      s.closePath();
+      return new THREE.ExtrudeGeometry(s, { depth: 0.6, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -0.3);
+    };
+    // Nothing between the third and fourth: that's where she broke, and it's the way in from the west.
+    const rows: Array<[number, Array<[number, number]>]> = [[0.02, [[0, 1]]], [0.13, [[0, 1]]], [0.25, [[0, 0.46], [0.74, 1]]], [0.7, [[0, 0.3], [0.62, 1]]], [0.83, [[0, 1]]], [0.985, [[0, 1]]]];
+    for (const [t, parts] of rows) for (const [from, to] of parts) w.add(rib(from, to), t < 0.5 ? 0x4b4250 : 0x54434a, at(p.x, p.y - 0.4, p.z + p.long * t), 0.05);
+    // Long timbers and a few plates still hanging on between them.
+    const rnd = seeded(52);
+    for (const [a, b] of [[0.02, 0.25], [0.7, 0.985]]) {
+      for (const t of [0.16, 0.28, 0.4, 0.5, 0.6, 0.72, 0.84]) {
+        if ((a < 0.5 && t > 0.45 && t < 0.75) && b > 0.2 && t !== 0.5) continue;
+        const [x, y] = along(t, 0.3);
+        w.add(rod([p.x + x, p.y - 0.4 + y, p.z + p.long * a], [p.x + x, p.y - 0.4 + y, p.z + p.long * (t === 0.5 && a < 0.5 ? 0.15 : b)], 0.16), LEAD);
+      }
+      for (let t = 0.1; t < 0.94; t += 0.055) {
+        for (let k = 0; k < 4; k++) {
+          if (rnd() < 0.56) continue;
+          const [x0, y0] = along(t, 0.1);
+          const [x1, y1] = along(t + 0.05, 0.1);
+          const z = p.z + p.long * (a + ((b - a) * (k + 0.5)) / 4);
+          const m = at(p.x + (x0 + x1) / 2, p.y - 0.4 + (y0 + y1) / 2, z, 0, 0, 1, Math.atan2(y1 - y0, x1 - x0));
+          w.add(new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0) * 0.97, 0.13, ((b - a) * p.long) / 4 - 0.12), rnd() < 0.18 ? 0x7c3a3c : rnd() < 0.5 ? HULL : 0x94877f, m, 0.05);
+        }
+      }
+    }
+  }
+
+  /** Plates riveted between posts: a wall that used to be the side of a ship. */
+  private buildHull(p: Extract<Prop, { kind: 'wall' }>, w: Masonry) {
+    const [dx, dz] = [p.bx - p.ax, p.bz - p.az];
+    const long = Math.hypot(dx, dz);
+    const turn = -Math.atan2(dz, dx);
+    const rnd = seeded(Math.abs(Math.round(p.seed)) + 4);
+    const n = Math.max(1, Math.round(long / 2.6));
+    for (let k = 0; k <= n; k++) {
+      const [x, z] = [p.ax + (dx * k) / n, p.az + (dz * k) / n];
+      const tall = p.h + 0.4 + rnd() * 1.4;
+      w.box(0.34, tall + 1, 1, x, p.y - 1 + (tall + 1) / 2, z, LEAD, turn);
+      if (k === n) continue;
+      const [mx, mz] = [x + dx / n / 2, z + dz / n / 2];
+      const wide = long / n - 0.3;
+      let y = -1;
+      for (const h of [2.1, 1.5, 1.4, 1.3]) {
+        const torn = y + h > p.h - 0.9;
+        const tilt = torn ? (rnd() - 0.5) * 0.34 : (rnd() - 0.5) * 0.03;
+        const color = Math.abs(y - 1.1) < 0.2 ? 0x7c3a3c : rnd() < 0.4 ? 0x94877f : LOOKS.keep.wall;
+        w.add(new THREE.BoxGeometry(wide, h - 0.06, 0.62), color, at(mx, p.y + y + h / 2, mz, turn, tilt), 0, 0.09);
+        y += h;
+      }
+      // Portholes, dark.
+      if (k % 2) w.add(new THREE.TorusGeometry(0.34, 0.07, 5, 14), BRASS, at(mx, p.y + 1.95, mz, turn).multiply(at(0, 0, 0.32)));
+      if (k % 2) w.add(new THREE.CylinderGeometry(0.3, 0.3, 0.7, 12).rotateX(Math.PI / 2), 0x1f1b2c, at(mx, p.y + 1.95, mz, turn));
+    }
+  }
+
+  /** The eight of them, wherever they've ended up. */
+  private wakeHours() {
+    for (const h of HOURS) {
+      const m = new Model(h.name.length * 5);
+      hour(m, h.hue);
+      const mesh = new THREE.Group();
+      const body = new THREE.Mesh(m.body.build(), this.stone);
+      body.castShadow = body.receiveShadow = true;
+      const lamp = this.lamp(0, 2.05, 0.38, 0xffb45a, 2.2, 0.5);
+      mesh.add(body, new THREE.Mesh(m.light.build(), lit), lamp);
+      mesh.position.set(h.x, this.land.hourAt(h), h.z);
+      const home = ISLES.find((i) => i.id === h.isle)!;
+      const face = Math.atan2(home.x - h.x, home.z - h.z);
+      mesh.rotation.y = face;
+      this.root.add(mesh);
+      this.hours.set(h.id, { mesh, face, talk: 0 });
+    }
+  }
+  /** One of them says something: it nods along to its own words. */
+  speak(id: string) { const h = this.hours.get(id); if (h) h.talk = 1; }
+
   private buildWall(p: Extract<Prop, { kind: 'wall' }>, w: Masonry) {
+    if (this.land.isleAt(p.ax, p.az, 3)?.id === 'keep') return this.buildHull(p, w);
+    const stone = this.lookAt(p.ax, p.az).wall;
     const dx = p.bx - p.ax;
     const dz = p.bz - p.az;
     const long = Math.hypot(dx, dz) + 0.7;
@@ -313,6 +603,8 @@ export class IslesView {
     const n = Math.max(1, Math.round(long / 1.7));
     const step = long / n;
     let missing = 0;
+    // Rubble in the middle, so that no sky shows between the courses.
+    w.box(long - 0.3, p.h * 0.66 + 0.9, 0.5, (p.ax + p.bx) / 2, p.y - 1 + (p.h * 0.66 + 0.9) / 2, (p.az + p.bz) / 2, c1.set(stone).multiplyScalar(0.6).getHex(), turn);
     for (let k = 0; k < n; k++) {
       const t = ((k + 0.5) * step - 0.35) / (long - 0.7);
       const x = p.ax + dx * t;
@@ -322,7 +614,7 @@ export class IslesView {
       const h = p.h * (1 - missing) + 1;
       for (let y = 0; y < h; y += 1.05) {
         const tall = Math.min(1.02, h - y);
-        w.box(step * 0.985, tall, 0.8 + (y < 1 ? 0.12 : 0), x, p.y - 1 + y + tall / 2, z, rnd() < 0.3 ? 0x857f98 : STONE, turn);
+        w.box(step * 0.985, tall, 0.8 + (y < 1 ? 0.12 : 0), x, p.y - 1 + y + tall / 2, z, rnd() < 0.3 ? c1.set(stone).multiplyScalar(0.88).getHex() : stone, turn);
       }
     }
   }
@@ -588,6 +880,21 @@ export class IslesView {
     const eye = camera.position;
     for (const { mesh, isle } of this.tufts) mesh.visible = !plain && Math.hypot(eye.x - isle.x, eye.z - isle.z) < isle.r + 60;
     this.sails.rotation.z = t * 0.35;
+    this.sky.update(t, eye, plain);
+    this.dish.rotation.y = 2.6 + Math.sin(t * 0.07) * 0.7;
+    this.blinkers.forEach((b, n) => { b.material.opacity = (t * 0.7 + n * 0.4) % 1 < 0.18 ? 0.95 : 0.06; });
+    for (const h of this.hours.values()) {
+      const { position: o } = h.mesh;
+      const near = Math.hypot(eye.x - o.x, eye.z - o.z);
+      if (near > 90) continue;
+      // Turns to whoever comes close, in its own time.
+      const goal = near < 13 ? Math.atan2(eye.x - o.x, eye.z - o.z) : h.face;
+      const turn = Math.atan2(Math.sin(goal - h.mesh.rotation.y), Math.cos(goal - h.mesh.rotation.y));
+      h.mesh.rotation.y += turn * (1 - Math.exp(-2.2 * dt));
+      h.talk *= Math.exp(-0.5 * dt);
+      h.mesh.rotation.x = Math.sin(t * 9) * 0.05 * h.talk;
+      h.mesh.rotation.z = Math.sin(t * 0.9 + o.x) * 0.02 + Math.sin(t * 6.3) * 0.03 * h.talk;
+    }
     const calm = Math.exp(-1.1 * dt);
     for (const [id, b] of this.bells) {
       b.swing *= calm;
@@ -633,12 +940,6 @@ export class IslesView {
 // ---------- Shapes
 
 const bronze = new THREE.MeshStandardMaterial({ color: 0xc98f4e, metalness: 0.75, roughness: 0.36, side: THREE.DoubleSide });
-const glassy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.1, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
-// Glass lights itself a little, in its own colour.
-glassy.onBeforeCompile = (s) => {
-  s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * 0.55;');
-};
-
 function underOf(i: Isle) {
   const segs = Math.max(20, Math.round(i.r * 1.5));
   const levels = 8;
@@ -661,7 +962,7 @@ function underOf(i: Isle) {
   const face = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, k: number) => {
     for (const v of [a, b, c]) pos.push(v.x, v.y, v.z);
     const f = 0.86 + rnd() * 0.28;
-    c1.set(0x8d7a80).lerp(c2.set(0x4a4668), Math.min(1, k * 1.5)).multiplyScalar(f);
+    c1.set(LOOKS[i.id]?.rock ?? 0x8d7a80).lerp(c2.set(0x4a4668), Math.min(1, k * 1.5)).multiplyScalar(f);
     for (let v = 0; v < 3; v++) col.push(c1.r, c1.g, c1.b);
   };
   for (let n = 0; n < levels; n++) {
@@ -708,9 +1009,60 @@ function tuft(low: number, high: number, bloom: string) {
   return g;
 }
 
-function tree(shape: 'blossom' | 'cypress', leaf: number, leaf2: number, seed: number) {
+function tree(shape: TreeShape, leaf: number, leaf2: number, seed: number) {
   const w = new Masonry(seed + 40);
   const rnd = seeded(Math.abs(Math.round(seed)) + 41);
+  if (shape === 'pipes') {
+    // Desert growth: a rank of fat ribbed stems, tallest in the middle, like the front of an organ.
+    for (const [n, h] of [2.1, 3.3, 4.3, 3.6, 1.7].entries()) {
+      const x = (n - 2) * 0.34;
+      const z = Math.abs(n - 2) * 0.12 - 0.1 + (rnd() - 0.5) * 0.2;
+      w.add(new THREE.CylinderGeometry(0.17, 0.2, h, 7, 3), n % 2 ? leaf : leaf2, at(x, h / 2 - 0.1, z, rnd(), 0, 1, (2 - n) * 0.035), 0.025);
+      w.add(new THREE.SphereGeometry(0.18, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2), n % 2 ? leaf : leaf2, at(x - (2 - n) * 0.035 * h * 0.5, h - 0.12, z));
+      if (h > 3) for (let k = 0; k < 3; k++) w.add(new THREE.ConeGeometry(0.07, 0.24, 4), 0xf0685a, at(x - (2 - n) * 0.035 * h * 0.5 + (k - 1) * 0.1, h + 0.1, z, 0, 0, 1, (1 - k) * 0.5));
+    }
+    return w.build();
+  }
+  if (shape === 'frost') {
+    // Not a tree at all: what cold does when it's left alone long enough.
+    for (let n = 0; n < 7; n++) {
+      const h = n === 0 ? 4.4 : 1.3 + rnd() * 2;
+      const a = (n / 6) * Math.PI * 2 + rnd() * 0.5;
+      const lean = n === 0 ? 0.05 : 0.35 + rnd() * 0.3;
+      const r = n === 0 ? 0.42 : 0.2 + rnd() * 0.12;
+      w.add(new THREE.CylinderGeometry(r, r * 0.7, h * 0.72, 5).translate(0, h * 0.36, 0), n % 2 ? leaf2 : leaf, at(0, -0.2, 0, a, lean), 0, 0.14);
+      w.add(new THREE.ConeGeometry(r, h * 0.28, 5).translate(0, h * 0.86, 0), leaf2, at(0, -0.2, 0, a, lean), 0, 0.14);
+    }
+    return w.build();
+  }
+  if (shape === 'cap') {
+    // Tall, soft and lit from inside, with two smaller ones keeping it company.
+    const cap = (x: number, z: number, h: number, r: number, color: number, lean: number) => {
+      const top: [number, number, number] = [x + lean, h, z + lean * 0.4];
+      w.add(rod([x, -0.2, z], [x + lean * 0.35, h * 0.55, z], 0.2 * r, 0.13 * r, 7), 0xcfd6e4);
+      w.add(rod([x + lean * 0.35, h * 0.55, z], top, 0.13 * r, 0.12 * r, 7), 0xcfd6e4);
+      const hat = [[0.08, 0.62], [0.42, 0.55], [0.8, 0.3], [1, 0], [0.9, -0.08], [0.12, 0.06]].map(([a, b]) => new THREE.Vector2(a * r, b * r));
+      w.add(new THREE.LatheGeometry(hat, 11), color, at(...top, rnd() * 6, 0.1), 0.03, 0.12);
+      for (let n = 0; n < 6; n++) {
+        const a = (n / 6) * Math.PI * 2 + rnd();
+        w.add(new THREE.OctahedronGeometry(0.09 * r), 0xfff0c8, at(top[0] + Math.cos(a) * r * 0.62, top[1] + r * 0.45, top[2] + Math.sin(a) * r * 0.62));
+      }
+    };
+    cap(0, 0, 3.7, 1.55, leaf, 0.3);
+    cap(0.55, 0.3, 1.7, 0.75, leaf2, 0.2);
+    cap(-0.45, 0.4, 1.1, 0.55, leaf, -0.15);
+    return w.build();
+  }
+  if (shape === 'cinder') {
+    // Burned, and still standing.
+    const limb = (from: [number, number, number], a: number, tilt: number, long: number, r: number, deep: number) => {
+      const to: [number, number, number] = [from[0] + Math.sin(tilt) * Math.cos(a) * long, from[1] + Math.cos(tilt) * long, from[2] + Math.sin(tilt) * Math.sin(a) * long];
+      w.add(rod(from, to, r, r * 0.6, 5), deep % 2 ? leaf2 : leaf);
+      if (deep > 0) for (const s of [-1, 1]) limb(to, a + s * (0.7 + rnd()), tilt + 0.25 + rnd() * 0.3, long * 0.66, r * 0.58, deep - 1);
+    };
+    limb([0, -0.2, 0], rnd() * 6, 0.08, 1.7, 0.24, 3);
+    return w.build();
+  }
   if (shape === 'cypress') {
     w.post(0.2, 0.14, 1.1, 6, 0, 0, 0, 0x5a4650);
     for (let n = 0; n < 5; n++) {
@@ -761,7 +1113,7 @@ function buildSails(root: THREE.Group, stone: THREE.Material) {
   root.add(frame);
 }
 
-function buildBridge(w: Masonry, b: Bridge) {
+function buildBridge(w: Masonry, b: Bridge, lights: Masonry) {
   const long = Math.hypot(b.bx - b.ax, b.bz - b.az);
   const turn = -Math.atan2(b.bz - b.az, b.bx - b.ax);
   const rnd = seeded(Math.abs(Math.round(b.ax * 3 + b.bz)) + 9);
@@ -784,6 +1136,11 @@ function buildBridge(w: Masonry, b: Bridge) {
       if (broken && fromEnd(k) < 2 && rnd() < 0.7) continue;
       w.add(new THREE.BoxGeometry(long / n + 0.03, 0.3, 0.24), DARK_STONE, m.clone().multiply(at(0, 0.12, s * (b.w - 0.06))), 0, 0.08);
       if (k % 5 === 2) w.add(new THREE.BoxGeometry(0.3, 0.85, 0.3), STONE, m.clone().multiply(at(0, 0.36, s * (b.w - 0.06))));
+      // Every other post has a lamp on it, on alternate sides.
+      if (k % 10 === (s < 0 ? 2 : 7)) {
+        lights.add(new THREE.CylinderGeometry(0.1, 0.13, 0.28, 6), 0xffd08a, m.clone().multiply(at(0, 0.95, s * (b.w - 0.06))));
+        w.add(new THREE.CylinderGeometry(0.02, 0.19, 0.16, 6), BRASS, m.clone().multiply(at(0, 1.17, s * (b.w - 0.06))));
+      }
     }
     // Ribs underneath, thicker towards the ends, as if it grew out of the rock.
     const depth = 0.5 + Math.abs(t - 0.5) ** 2 * (broken ? 2 : 9);
