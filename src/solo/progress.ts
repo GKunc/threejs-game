@@ -1,6 +1,7 @@
 import { MAX_HP } from '../shared/config';
 import { Key, LEAP_LOCK, Special, Trait } from '../shared/player';
 import type { Build } from '../shared/world';
+import { VALE_WORTH } from '../vale/state';
 import { BELLS, CAMPS, HOURS, ISLES } from './isles';
 
 /** One pane of a school's window: something a point can buy. */
@@ -51,6 +52,7 @@ export const WORTH = new Map<string, number>([
   ...CAMPS.map((c) => [`camp:${c.id}`, c.xp] as const),
   ...HOURS.map((h) => [`hour:${h.id}`, 15] as const),
   ['courtyard', 100 + STYLE_XP], ['crowd', 100 + STYLE_XP], ['hourglass', 100 + STYLE_XP], [WHIRL_FROM, 150 + STYLE_XP],
+  ...VALE_WORTH,
 ]);
 
 /** Splinters of the great window, each good for one more pane of health. */

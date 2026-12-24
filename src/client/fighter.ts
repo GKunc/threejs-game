@@ -26,6 +26,7 @@ const STUN = pose([0.52, 1.2, 0.08], [0.8, 0.4, 0.4], [-0.52, 1.26, 0.06], -0.38
 const EMPTY = pose([0.36, 1.28, -0.44], [0, 0.3, -1], [-0.32, 1.02, -0.12], 0.05, 0.1);
 // Arms out, face down, the robe filled with wind.
 const GLIDE_POSE = pose([0.66, 1.52, -0.02], [0.72, 0.06, -0.55], [-0.66, 1.52, -0.02], 0.5, 0);
+const RIDING = pose([0.13, 1.12, -0.34], [-0.9, 0.3, -0.3], [-0.13, 1.12, -0.34], 0.06, 0);
 const CALM = pose([0.1, 1.0, -0.27], [-0.9, 0.3, -0.3], [-0.12, 0.99, -0.29], 0, 0);
 const SWING_POSES: Pose[][] = [
   [
@@ -122,6 +123,9 @@ export class Fighter {
   state!: PlayerState;
   /** Someone with nobody to fight keeps their blade put away. */
   armed = true;
+  /** Where they're sitting, in their own space, when they're on something's back. */
+  seat?: THREE.Vector3;
+  private seated = 0;
 
   private readonly person: Person;
   private readonly sword: THREE.Group;
@@ -147,9 +151,10 @@ export class Fighter {
   private readonly cloth: THREE.Mesh;
   private nextBlink = 1;
 
-  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length], private readonly calm = false) {
+  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length], private readonly calm = false, size = 1) {
     const glow = PALETTE[color].glow;
     this.person = makePerson(look, robe, PALETTE[color].glass);
+    this.person.group.scale.multiplyScalar(size);
     this.sword = makeSword(glow);
     this.person.group.add(this.sword);
     this.root.add(this.person.group);
@@ -190,7 +195,7 @@ export class Fighter {
       texture.colorSpace = THREE.SRGBColorSpace;
       this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false, fog: false }));
       this.tag.scale.set(2.4, 0.6, 1);
-      this.tag.position.y = 2.2;
+      this.tag.position.y = 2.2 * (size * 0.8 + 0.2);
       this.root.add(this.tag);
     }
   }
@@ -225,7 +230,7 @@ export class Fighter {
     this.root.updateMatrixWorld();
     this.animate(p, dt, t);
 
-    this.sword.visible = this.light.visible = p.blade === 1 && this.armed;
+    this.sword.visible = this.light.visible = p.blade === 1 && this.armed && !this.seat;
     this.shield.visible = p.shield > 0;
     this.shield.scale.setScalar(1 + Math.sin(t * 9) * 0.03);
 
@@ -256,6 +261,8 @@ export class Fighter {
     this.running += (clamp(speed / 5.5, 0, 1) - this.running) * ease(12);
     this.airborne += ((p.grounded ? 0 : 1) - this.airborne) * ease(p.grounded ? 22 : 12);
     this.gliding += ((isGliding(p) ? 1 : 0) - this.gliding) * ease(9);
+    this.seated += ((this.seat ? 1 : 0) - this.seated) * ease(14);
+    if (this.seat) { this.running = this.airborne = this.gliding = 0; }
     const run = this.running * (1 - this.airborne);
     const turned = Math.abs(Math.atan2(Math.sin(p.yaw - this.lastYaw), Math.cos(p.yaw - this.lastYaw))) / Math.max(dt, 0.001);
     this.lastYaw = p.yaw;
@@ -294,10 +301,12 @@ export class Fighter {
     if (Math.abs(heading) > 1.75) heading -= Math.sign(heading) * Math.PI;
     this.hipYaw += (clamp(heading, -0.95, 0.95) * this.running - this.hipYaw) * ease(10);
 
-    const lean = clamp(forward / 7, -1.2, 1.2);
-    const tilt = clamp(side / 7, -1.2, 1.2);
+    // In the saddle you lean into a gallop, and nothing else you do with your feet matters.
+    const lean = this.seat ? clamp(speed / 11, 0, 1.7) : clamp(forward / 7, -1.2, 1.2);
+    const tilt = this.seat ? 0 : clamp(side / 7, -1.2, 1.2);
     const body = q1.setFromEuler(euler.set(-lean * (0.12 + dash * 0.24 + this.gliding * 0.5), 0, -tilt * (0.08 + dash * 0.24 + this.gliding * 0.2)));
     const hips = v1.set(tilt * -0.02, JOINTS[Bone.Hips][1] - this.crouch + bounce + breathe * 0.004, lean * 0.03);
+    if (this.seat) hips.lerp(this.seat, this.seated);
     const hipsQ = q2.copy(body).multiply(yawQ(this.hipYaw + Math.sin(wave) * 0.12 * run));
     const chestQ = q3.copy(body).multiply(yawQ(n.twist - Math.sin(wave) * 0.1 * run)).multiply(pitchQ(-n.lean + breathe * 0.012));
     const spineQ = q4.copy(hipsQ).slerp(chestQ, 0.5);
@@ -451,6 +460,12 @@ export class Fighter {
     }
     const heading = this.hipYaw + (s > 0 ? -0.05 : 0.32 * (1 - m.run));
     const pole = a5.set(-Math.sin(heading) + s * 0.12, 0.1, -Math.cos(heading));
+    if (this.seat) {
+      // Astride, with the ball of each foot in a stirrup.
+      ankle.lerp(a4.set(s * 0.33, hips.y - 0.6, hips.z - 0.03), this.seated);
+      toes = lerp(toes, 0.12, this.seated);
+      pole.set(s * 0.55, 0.25, -1);
+    }
     const limbs = bendLimb(top, ankle, LENGTHS.thigh, LENGTHS.shin, pole);
     place(bones[at], top, limbs.upper(0, -1, 0, 0, 0, -1));
     place(bones[at + 1], limbs.mid, limbs.lower(0, -1, 0, 0, 0, -1));
@@ -476,6 +491,7 @@ export class Fighter {
     if (p.action === Action.Push) return { target: PUSH_POSES[p.actionT < 3 ? 0 : 1], snap: p.actionT >= 3 };
     if (p.action === Action.Pull) return { target: PULL_POSES[p.actionT < 4 ? 0 : 1], snap: false };
     if (p.action === Action.Throw) return { target: p.actionT < THROW.fire ? SWING_POSES[0][0] : EMPTY, snap: p.actionT >= THROW.fire };
+    if (this.seat) return { target: RIDING, snap: false };
     if (p.action === Action.Stun) return { target: STUN, snap: false };
     if (p.guardT > 0) return { target: GUARD, snap: true };
     if (isGliding(p)) return { target: GLIDE_POSE, snap: false };

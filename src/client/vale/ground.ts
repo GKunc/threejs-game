@@ -1,0 +1,403 @@
+import * as THREE from 'three';
+import { seeded } from '../../solo/isles';
+import { CELL, CELLS, COVER, HALF, type Vale } from '../../vale/land';
+import { SKY, air, skyUniforms } from './air';
+
+/** Cells along the side of one square of ground, and how far off each coarser version takes over. */
+const SPAN = 24;
+const SQUARES = CELLS / SPAN;
+const WIDE = SPAN * CELL;
+const STEPS = [{ step: 1, to: 105 }, { step: 2, to: 230 }, { step: 4, to: Infinity }];
+/** The squares of grass that travel with the camera: thick close by, thin farther off. */
+const NEAR = 38;
+const LAWN = 104;
+
+const GLSL = /* glsl */ `
+  uniform highp sampler2D heights;
+  uniform sampler2D cover;
+  float dot_(ivec2 p) { return texelFetch(heights, clamp(p, ivec2(0), ivec2(${CELLS})), 0).r; }
+  float heightAt(vec2 xz) {
+    vec2 g = clamp((xz + ${HALF.toFixed(1)}) / ${CELL.toFixed(2)}, 0.0, ${(CELLS - 0.001).toFixed(3)});
+    ivec2 i = ivec2(floor(g));
+    vec2 f = fract(g);
+    float b = dot_(i + ivec2(1, 0)), c = dot_(i + ivec2(0, 1));
+    if (f.x + f.y < 1.0) { float a = dot_(i); return a + (b - a) * f.x + (c - a) * f.y; }
+    float d = dot_(i + ivec2(1, 1));
+    return d + (c - d) * (1.0 - f.x) + (b - d) * (1.0 - f.y);
+  }
+  vec2 mapped(vec2 xz) { return (xz + ${HALF.toFixed(1)}) / ${(HALF * 2).toFixed(1)}; }`;
+
+/** The land you see: ground, water and grass. All of it reads the same map of heights the rules walk on. */
+export class Ground {
+  readonly root = new THREE.Group();
+  private readonly tiles: THREE.InstancedMesh[] = [];
+  private readonly squares: Array<{ x: number; z: number; low: number; high: number }> = [];
+  private readonly lawn: THREE.Mesh;
+  private readonly uniforms: Record<string, THREE.IUniform>;
+  private readonly frustum = new THREE.Frustum();
+  private readonly sphere = new THREE.Sphere();
+  private readonly m = new THREE.Matrix4();
+
+  constructor(private readonly land: Vale, blades: number) {
+    const heights = new THREE.DataTexture(land.heights, CELLS + 1, CELLS + 1, THREE.RedFormat, THREE.FloatType);
+    heights.needsUpdate = true;
+    const cover = new THREE.DataTexture(land.cover, COVER, COVER);
+    cover.magFilter = THREE.LinearFilter;
+    cover.minFilter = THREE.LinearMipmapLinearFilter;
+    cover.generateMipmaps = true;
+    cover.anisotropy = 4;
+    cover.needsUpdate = true;
+    this.uniforms = { heights: { value: heights }, cover: { value: cover }, slopes: { value: this.slopes() }, grain: { value: grain() } };
+    for (let j = 0; j < SQUARES; j++) for (let i = 0; i < SQUARES; i++) {
+      let low = Infinity;
+      let high = -Infinity;
+      for (let b = 0; b <= SPAN; b += 3) for (let a = 0; a <= SPAN; a += 3) {
+        const h = land.heights[(j * SPAN + b) * (CELLS + 1) + i * SPAN + a];
+        low = Math.min(low, h);
+        high = Math.max(high, h);
+      }
+      this.squares.push({ x: (i + 0.5) * WIDE - HALF, z: (j + 0.5) * WIDE - HALF, low, high });
+    }
+    const material = this.earth();
+    for (const { step } of STEPS) {
+      const mesh = new THREE.InstancedMesh(square(step), material, SQUARES * SQUARES);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      this.tiles.push(mesh);
+      this.root.add(mesh);
+    }
+    this.root.add(this.water(), beyond());
+    this.lawn = this.grass(blades);
+    this.root.add(this.lawn);
+  }
+
+  /** How much of the grass to draw, 0 to 1. */
+  thin(share: number) {
+    const g = this.lawn.geometry as THREE.InstancedBufferGeometry;
+    g.instanceCount = Math.round(g.getAttribute('seat').count * share);
+  }
+
+  update(camera: THREE.Camera) {
+    // It has been moved since it was last drawn.
+    camera.updateMatrixWorld();
+    const eye = camera.position;
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const counts = STEPS.map(() => 0);
+    for (const s of this.squares) {
+      this.sphere.center.set(s.x, (s.low + s.high) / 2, s.z);
+      this.sphere.radius = Math.hypot(WIDE * 0.72, (s.high - s.low) / 2 + 3);
+      if (!this.frustum.intersectsSphere(this.sphere)) continue;
+      const away = Math.max(0, Math.hypot(s.x - eye.x, s.z - eye.z) - WIDE * 0.7);
+      const k = STEPS.findIndex((l) => away < l.to);
+      this.tiles[k].setMatrixAt(counts[k]++, this.m.makeTranslation(s.x, 0, s.z));
+    }
+    this.tiles.forEach((t, k) => {
+      t.count = counts[k];
+      t.instanceMatrix.needsUpdate = true;
+    });
+  }
+
+  /** Which way the ground faces, as a picture, so that far-off hills are shaded as finely as near ones. */
+  private slopes() {
+    const n = CELLS + 1;
+    const { heights } = this.land;
+    const data = new Uint8Array(n * n * 4);
+    const at = (i: number, j: number) => heights[Math.max(0, Math.min(CELLS, j)) * n + Math.max(0, Math.min(CELLS, i))];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const dx = (at(i - 1, j) - at(i + 1, j)) / (2 * CELL);
+      const dz = (at(i, j - 1) - at(i, j + 1)) / (2 * CELL);
+      const l = Math.hypot(dx, 1, dz);
+      // The fourth number is how much the ground dips here: hollows are darker.
+      const dip = (at(i - 3, j) + at(i + 3, j) + at(i, j - 3) + at(i, j + 3)) / 4 - at(i, j);
+      data.set([(dx / l) * 127 + 128, (1 / l) * 127 + 128, (dz / l) * 127 + 128, 128 + Math.max(-1, Math.min(1, dip / 5)) * 127], (j * n + i) * 4);
+    }
+    const t = new THREE.DataTexture(data, n, n);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  private earth() {
+    // Both sides, so that a skirt can be seen through a join from wherever you look.
+    const material = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide });
+    material.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.uniforms, { wet: air.wet, listen: air.listen });
+      s.vertexShader = `${GLSL}\nvarying vec3 spot;\n${s.vertexShader}`
+        .replace('#include <begin_vertex>', `vec3 transformed = position;
+          vec2 xz = (instanceMatrix * vec4(position, 1.0)).xz;
+          transformed.y = heightAt(xz) + position.y;
+          spot = vec3(xz.x, transformed.y, xz.y);`);
+      s.fragmentShader = `uniform sampler2D cover, slopes, grain; uniform float wet; varying vec3 spot;\n${s.fragmentShader}`
+        .replace('#include <normal_fragment_begin>', `
+          vec2 at = (spot.xz + ${HALF.toFixed(1)}) / ${(HALF * 2).toFixed(1)};
+          vec4 lie = texture2D(slopes, (at * ${CELLS.toFixed(1)} + 0.5) / ${(CELLS + 1).toFixed(1)});
+          vec3 up = normalize(lie.xyz * 2.0 - 1.0039);
+          vec3 rough1 = texture2D(grain, spot.xz * 0.11).rgb;
+          vec3 rough2 = texture2D(grain, spot.xz * 0.013).rgb;
+          vec3 normal = normalize((viewMatrix * vec4(normalize(up + vec3(rough1.g - 0.5, 0.0, rough1.b - 0.5) * 0.45), 0.0)).xyz);
+          vec3 nonPerturbedNormal = normal;`)
+        .replace('#include <color_fragment>', `
+          vec2 here = (spot.xz + ${HALF.toFixed(1)}) / ${(HALF * 2).toFixed(1)};
+          vec4 c = texture2D(cover, here);
+          vec4 lay = texture2D(slopes, (here * ${CELLS.toFixed(1)} + 0.5) / ${(CELLS + 1).toFixed(1)});
+          float flatness = lay.y * 2.0 - 1.0;
+          float fine = texture2D(grain, spot.xz * 0.19).r;
+          float broad = texture2D(grain, spot.xz * 0.0085).r;
+          float mottle = texture2D(grain, spot.xz * 0.045).r;
+          vec3 grass = mix(vec3(0.105, 0.155, 0.045), vec3(0.25, 0.27, 0.08), broad * 0.75 + mottle * 0.4);
+          grass = mix(grass, vec3(0.36, 0.29, 0.12), smoothstep(0.52, 0.78, broad) * 0.55);
+          grass *= 0.78 + fine * 0.44;
+          vec3 wood = mix(vec3(0.075, 0.085, 0.045), vec3(0.17, 0.12, 0.065), mottle) * (0.75 + fine * 0.5);
+          vec3 path = mix(vec3(0.24, 0.17, 0.11), vec3(0.36, 0.27, 0.18), fine) * (0.85 + mottle * 0.3);
+          vec3 mud = mix(vec3(0.10, 0.085, 0.055), vec3(0.17, 0.145, 0.09), fine);
+          vec3 corn = mix(vec3(0.42, 0.28, 0.09), vec3(0.62, 0.44, 0.16), fine) * (0.86 + 0.14 * sin((spot.x * 0.32 + spot.z * 0.95) * 4.2));
+          float ledge = texture2D(grain, vec2(spot.x + spot.z, spot.y * 3.4) * 0.012).r;
+          vec3 stone = mix(vec3(0.085, 0.075, 0.115), vec3(0.27, 0.235, 0.27), clamp(mottle * 0.35 + fine * 0.3 + (ledge - 0.3) * 0.9, 0.0, 1.0));
+          vec3 earth = mix(grass, wood, smoothstep(0.15, 0.8, c.g));
+          earth = mix(earth, corn, c.b);
+          earth = mix(earth, mud, smoothstep(0.45, 0.95, c.a + (mottle - 0.5) * 0.3) * 0.85);
+          earth = mix(earth, path, smoothstep(0.2, 0.75, c.r + (fine - 0.5) * 0.35));
+          float cliff = smoothstep(0.86, 0.72, flatness + (mottle - 0.5) * 0.12);
+          earth = mix(earth, stone, cliff);
+          earth = mix(earth, vec3(0.62, 0.65, 0.74), smoothstep(96.0, 118.0, spot.y + mottle * 34.0) * smoothstep(0.36, 0.66, flatness));
+          earth *= 1.0 - smoothstep(0.5, 0.95, lay.a) * 0.45;
+          earth *= 1.0 - wet * 0.34;
+          diffuseColor.rgb = earth;`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness - wet * 0.38 * (1.0 - smoothstep(0.86, 0.72, flatness));');
+    };
+    return material;
+  }
+
+  private water() {
+    const g = new THREE.PlaneGeometry(HALF * 2, HALF * 2, 1, 1).rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { ...skyUniforms(), ...this.uniforms, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 2 }, eye: air.eye },
+      fog: true,
+      vertexShader: 'varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
+      fragmentShader: `varying vec3 w; ${SKY} ${GLSL}
+        uniform sampler2D grain; uniform vec3 fogColor; uniform float fogNear, fogFar;
+        void main(){
+          vec2 p = w.xz;
+          float depth = -heightAt(p);
+          if (depth < -0.02) discard;
+          vec3 to = cameraPosition - w;
+          float away = length(to);
+          vec3 v = to / away;
+          vec2 flow = vec2(-0.35, 0.8) * time;
+          vec3 a = texture2D(grain, p * 0.05 + flow * 0.021).rgb, b = texture2D(grain, p * 0.13 - flow.yx * 0.03).rgb, c = texture2D(grain, p * 0.41 + flow * 0.09).rgb;
+          vec2 tilt = (a.gb + b.gb * 0.8 + c.gb * 0.5 - 1.15) * mix(0.17, 0.035, smoothstep(10.0, 160.0, away)) * (1.0 + wet);
+          vec3 n = normalize(vec3(tilt.x, 1.0, tilt.y));
+          float face = pow(1.0 - max(dot(n, v), 0.0), 4.0) * 0.9 + 0.05;
+          vec3 r = reflect(-v, n);
+          r.y = abs(r.y);
+          vec3 sky = skyAt(r);
+          float day = 1.0 - night * 0.82;
+          vec3 deep = mix(vec3(0.10, 0.17, 0.15), vec3(0.018, 0.065, 0.085), smoothstep(0.1, 1.7, depth)) * day * (mid + 0.35);
+          vec3 col = mix(deep, sky, face);
+          col += glow * pow(max(dot(r, sun), 0.0), 220.0) * 2.2 * (1.0 - wet);
+          float edge = smoothstep(0.34, 0.0, depth + (b.r - 0.5) * 0.3);
+          col = mix(col, (mid * 0.6 + glow * 0.3) * day, edge * 0.4);
+          float drop = wet * smoothstep(0.86, 0.97, texture2D(grain, p * 0.7 + fract(time * vec2(3.7, 5.3)) ).r) * smoothstep(40.0, 8.0, away);
+          col += drop * 0.25;
+          float mist = smoothstep(fogNear, fogFar, away);
+          gl_FragColor = vec4(mix(col, fogColor, mist), smoothstep(0.0, 0.5, depth) * 0.55 + face * 0.4 + edge * 0.1 + 0.18);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
+    mesh.renderOrder = 1;
+    return mesh;
+  }
+
+  /** Grass that's always around you. Every tuft has its own place in the world; they just get reused as you go. */
+  private grass(count: number) {
+    const g = new THREE.InstancedBufferGeometry();
+    const pos: number[] = [];
+    const rnd = seeded(31);
+    const BLADES = 6;
+    const index: number[] = [];
+    for (let k = 0; k < BLADES; k++) {
+      const a = (k / BLADES) * Math.PI * 2 + rnd();
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const out = 0.05 + rnd() * 0.2;
+      const h = 0.55 + rnd() * 0.5;
+      const [x, z] = [c * out, s * out];
+      const [px, pz] = [-s * 0.024, c * 0.024];
+      const lean = 0.14 + rnd() * 0.26;
+      const root = [[x - px, 0, z - pz], [x + px, 0, z + pz]];
+      const half = [[x - px * 0.8 + c * lean * 0.35, h * 0.55, z - pz * 0.8 + s * lean * 0.35], [x + px * 0.8 + c * lean * 0.35, h * 0.55, z + pz * 0.8 + s * lean * 0.35]];
+      const tip = [x + c * lean, h, z + s * lean];
+      const n = pos.length / 3;
+      for (const v of [...root, ...half, tip]) pos.push(...v);
+      index.push(n, n + 1, n + 3, n, n + 3, n + 2, n + 2, n + 3, n + 4);
+    }
+    g.setIndex(index);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    const seat = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) seat.set([rnd() * LAWN, rnd() * LAWN, rnd(), rnd() * 6.283], i * 4);
+    // Every other one belongs to the thick part.
+    for (let i = 0; i < count; i += 2) seat.set([rnd() * NEAR, rnd() * NEAR], i * 4);
+    g.setAttribute('close', new THREE.InstancedBufferAttribute(new Float32Array(count).map((_, i) => 1 - (i % 2)), 1));
+    g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 4));
+    g.instanceCount = count;
+
+    const material = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide });
+    material.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.uniforms, { time: air.time, wind: air.wind, eye: air.eye, feet: air.feet, wet: air.wet });
+      s.vertexShader = `${GLSL}
+        attribute vec4 seat; attribute float close; uniform float time, wind; uniform vec3 eye, feet; uniform sampler2D slopes, grain; varying vec3 tone;\n${s.vertexShader}`
+        .replace('#include <begin_vertex>', `
+          float side = mix(${LAWN.toFixed(1)}, ${NEAR.toFixed(1)}, close);
+          vec2 at = mod(seat.xy - eye.xz + side * 0.5, side) - side * 0.5 + eye.xz;
+          vec2 uvs = mapped(at);
+          vec4 c = textureLod(cover, uvs, 0.0);
+          float broad = textureLod(grain, at * 0.0085, 0.0).r;
+          float mottle = textureLod(grain, at * 0.045, 0.0).r;
+          float ground = heightAt(at);
+          float level = textureLod(slopes, uvs, 0.0).y * 2.0 - 1.0;
+          float corn = step(0.5, c.b);
+          float room = 1.0 - smoothstep(0.12, 0.5, c.r);
+          float grows = room * smoothstep(0.75, 0.88, level) * smoothstep(-0.12, 0.12, ground) * step(ground, 70.0);
+          // Thin under trees, reedy by the water, patchy everywhere else.
+          grows *= mix(1.0, step(0.72, seat.z), smoothstep(0.4, 0.9, c.g)) * max(corn, step(seat.z * 0.7, 0.25 + mottle));
+          float reeds = smoothstep(0.55, 0.85, c.a) * (1.0 - corn);
+          float tall = mix(mix(0.3, 0.66, mottle) * (0.65 + seat.z * 0.6), 1.12 + seat.z * 0.2, corn);
+          tall = mix(tall, 0.6 + seat.z * 1.1, reeds);
+          float dist = distance(at, eye.xz);
+          float cs = cos(seat.w), sn = sin(seat.w);
+          // Far off, fewer and fatter blades look the same as many thin ones, and don't shimmer.
+          float fat = 1.0 + smoothstep(8.0, 46.0, dist) * 1.7;
+          vec3 transformed = vec3(position.x * cs - position.z * sn, position.y, position.x * sn + position.z * cs) * vec3(fat, 1.0, fat);
+          // Here and there a spike of lupin, in the colours of the window.
+          float drifts = textureLod(grain, at * 0.021 + 0.37, 0.0).r;
+          float lupin = step(0.93 - smoothstep(0.55, 0.85, drifts) * 0.32, fract(seat.z * 17.31)) * smoothstep(0.42, 0.6, drifts) * (1.0 - corn) * (1.0 - reeds) * (1.0 - smoothstep(0.2, 0.5, c.g));
+          tall *= 1.0 + lupin * 0.35;
+          float bend = position.y * position.y;
+          float gust = textureLod(grain, at * 0.012 - time * vec2(0.035, 0.012) * wind, 0.0).r;
+          vec2 blow = vec2(0.75, 0.3) * (gust - 0.32) * 1.5 * wind + vec2(sin(time * 2.7 + at.x), cos(time * 2.2 + at.y * 1.3)) * 0.07 * wind;
+          vec2 off = at - feet.xz;
+          float press = smoothstep(1.3, 0.1, length(off)) * step(abs(ground - feet.y), 1.2);
+          blow += normalize(off + 0.001) * press * 1.5;
+          transformed.xz += blow * bend;
+          transformed.y *= 1.0 - press * 0.45;
+          float size = grows * tall * smoothstep(side * 0.5, side * 0.36, dist);
+          transformed = transformed * size + vec3(at.x, ground - 0.03, at.y);
+          vec3 green = mix(vec3(0.12, 0.18, 0.05), vec3(0.30, 0.33, 0.10), broad * 0.75 + mottle * 0.4);
+          green = mix(green, vec3(0.46, 0.38, 0.16), smoothstep(0.52, 0.78, broad) * 0.6);
+          green = mix(green, vec3(0.28, 0.29, 0.12), reeds);
+          green = mix(green, vec3(0.74, 0.53, 0.2), corn);
+          tone = green * mix(0.42, 1.35 + (gust - 0.5) * 0.5, position.y) * (0.85 + seat.z * 0.3);
+          float hue = fract(textureLod(grain, at * 0.006 + 0.61, 0.0).g * 3.7);
+          vec3 petal = hue < 0.42 ? vec3(0.16, 0.15, 0.66) : hue < 0.66 ? vec3(0.5, 0.1, 0.42) : hue < 0.84 ? vec3(0.3, 0.36, 0.8) : vec3(0.7, 0.12, 0.2);
+          tone = mix(tone, petal * (0.75 + seat.z * 0.5), lupin * smoothstep(0.4, 0.62, position.y));
+        `);
+      s.fragmentShader = `varying vec3 tone; uniform float wet;\n${s.fragmentShader}`.replace('#include <color_fragment>', 'diffuseColor.rgb = tone * (1.0 - wet * 0.3);')
+        // Lit from above on both sides, the way a field is.
+        .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); vec3 nonPerturbedNormal = normal;');
+    };
+    const mesh = new THREE.Mesh(g, material);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+}
+
+/** More mountains behind the mountains, too far off to be anything but a shape and a colour. */
+function beyond() {
+  const rnd = seeded(77);
+  const waves = Array.from({ length: 9 }, (_, i) => ({ f: [3, 5, 8, 13, 21, 34, 47, 71, 97][i], a: 1 / (1 + i * 0.9), p: rnd() * 6.28 }));
+  const pos: number[] = [];
+  const color: number[] = [];
+  const [rock, snow, c] = [new THREE.Color(0x4a4460), new THREE.Color(0xb9c2d8), new THREE.Color()];
+  const N = 220;
+  for (const [near, far, base, up] of [[585, 700, 40, 95], [690, 860, 70, 150]]) {
+    const height = (i: number) => {
+      const a = (i / N) * Math.PI * 2;
+      const v = waves.reduce((s, w) => s + w.a * (1 - Math.abs(Math.sin(a * w.f * 0.5 + w.p + near))), 0) / 2.9;
+      return base + up * v ** 1.7;
+    };
+    const at = (i: number, k: number) => {
+      const a = (i / N) * Math.PI * 2;
+      const r = near + ((far - near) * k) / 3 + (k === 1 || k === 2 ? Math.sin(i * 2.7 + k) * 13 : 0);
+      return [Math.cos(a) * r, k === 0 ? -20 : height(i + (k < 3 ? Math.sin(i * 1.7 + k * 2) * 0.35 : 0)) * [0, 0.42, 0.76, 1][k], Math.sin(a) * r];
+    };
+    for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) for (const [di, dk] of [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]]) {
+      const p = at((i + di) % N, k + dk);
+      pos.push(...p);
+      c.copy(rock).lerp(snow, Math.max(0, Math.min(1, (p[1] - 95 - Math.sin(i * 3.1) * 14) / 40)));
+      color.push(c.r, c.g, c.b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** One square of ground, flat until the shader lifts it, with a skirt to hide the joins between coarse and fine. */
+function square(step: number) {
+  const n = SPAN / step;
+  const pos: number[] = [];
+  const index: number[] = [];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) pos.push((i / n - 0.5) * WIDE, 0, (j / n - 0.5) * WIDE);
+  const at = (i: number, j: number) => j * (n + 1) + i;
+  // The same diagonal the rules use.
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+  const drop = 3 + 5 * step;
+  const edge = (a: number, b: number) => {
+    const k = pos.length / 3;
+    for (const v of [a, b]) pos.push(pos[v * 3], -drop, pos[v * 3 + 2]);
+    index.push(a, b, k, b, k + 1, k);
+  };
+  for (let i = 0; i < n; i++) {
+    edge(at(i + 1, 0), at(i, 0));
+    edge(at(i, n), at(i + 1, n));
+    edge(at(0, i), at(0, i + 1));
+    edge(at(n, i + 1), at(n, i));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setIndex(index);
+  return g;
+}
+
+/** Three kinds of noise in one picture that repeats without a seam. */
+function grain() {
+  const n = 256;
+  const data = new Uint8Array(n * n * 4);
+  const layer = (seed: number, sizes: Array<[number, number]>) => {
+    const out = new Float32Array(n * n);
+    let all = 0;
+    for (const [cells, amp] of sizes) {
+      const rnd = seeded(seed + cells);
+      const grid = Array.from({ length: cells * cells }, () => rnd());
+      all += amp;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const [u, v] = [(i / n) * cells, (j / n) * cells];
+        const [a, b] = [Math.floor(u), Math.floor(v)];
+        const [s, t] = [u - a, v - b].map((f) => f * f * (3 - 2 * f));
+        const at = (x: number, y: number) => grid[(y % cells) * cells + (x % cells)];
+        out[j * n + i] += amp * (at(a, b) * (1 - s) * (1 - t) + at(a + 1, b) * s * (1 - t) + at(a, b + 1) * (1 - s) * t + at(a + 1, b + 1) * s * t);
+      }
+    }
+    return out.map((v) => v / all);
+  };
+  const mix: Array<[number, number]> = [[8, 1], [16, 0.7], [32, 0.5], [64, 0.35], [128, 0.25]];
+  const [r, g, b] = [layer(1, mix), layer(400, mix), layer(800, mix)];
+  const spread = (v: number) => Math.max(0, Math.min(255, ((v - 0.5) * 1.9 + 0.5) * 255));
+  for (let i = 0; i < n * n; i++) data.set([spread(r[i]), spread(g[i]), spread(b[i]), 255], i * 4);
+  const t = new THREE.DataTexture(data, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}

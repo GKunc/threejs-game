@@ -11,6 +11,10 @@ export interface RosterEntry {
   robe?: number;
   /** Not there to fight, so there's no health to show. */
   calm?: boolean;
+  /** What sort of creature, if it isn't a person. */
+  kind?: string;
+  /** How big, next to anybody else of the kind. */
+  size?: number;
 }
 
 /** Browser to room: a run of consecutive inputs, flattened as keys, yaw, pitch, keys, yaw, pitch… */

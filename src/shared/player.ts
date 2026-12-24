@@ -15,10 +15,11 @@ export const URGENT_KEYS = Key.Jump | Key.Dash | Key.Attack | Key.Guard | Key.Pu
 export const Action = {
   None: 0, Swing1: 1, Swing2: 2, Swing3: 3, Push: 4, Pull: 5, Throw: 6, Stun: 7, Dead: 8,
   Swing4: 9, Whirl: 10, Flash: 11,
+  Bite: 12, Pounce: 13, Swipe: 14, Slam: 15, Charge: 16,
 } as const;
 
 /** Improvements a fighter can have, as bits of `traits`. */
-export const Trait = { LongReach: 1, SecondWind: 2, Opening: 4, QuickHands: 8, FourthCut: 16, Glide: 32, Stride: 64 } as const;
+export const Trait = { LongReach: 1, SecondWind: 2, Opening: 4, QuickHands: 8, FourthCut: 16, Glide: 32, Stride: 64, Ride: 128 } as const;
 /** What can go in the two special slots. */
 export const Special = { None: 0, Whirl: 1, Flash: 2 } as const;
 
@@ -33,7 +34,7 @@ export const FIELDS = [
   'action', 'actionT', 'grounded', 'leaps', 'combo', 'comboT', 'queued',
   'guardT', 'parryOk', 'parryCd', 'dashT', 'dashCd', 'knockT', 'stunT',
   'blade', 'shield', 'prevKeys', 'ack', 'kills', 'deaths',
-  'maxHp', 'traits', 'slotA', 'slotB', 'locked', 'airT', 'flungT',
+  'maxHp', 'traits', 'slotA', 'slotB', 'locked', 'airT', 'flungT', 'pace', 'bulk',
 ] as const;
 export type PlayerState = { [K in (typeof FIELDS)[number]]: number };
 
@@ -44,6 +45,7 @@ export function newPlayer(id: number): PlayerState {
   p.focus = C.MAX_FOCUS;
   p.grounded = 1;
   p.blade = 1;
+  p.pace = 1;
   return p;
 }
 
@@ -62,16 +64,23 @@ const SWINGS = [0, 1, 2, 3].map((mix) => [...C.SWINGS, C.FOURTH].map((s): C.Swin
 /** The combo swing in progress, if any. */
 export const swingOf = (p: PlayerState): C.Swing | undefined =>
   SWINGS[(has(p, Trait.LongReach) ? 1 : 0) + (has(p, Trait.QuickHands) ? 2 : 0)][COMBO.indexOf(p.action)];
-/** Any cut in progress, specials included. */
-export const strikeOf = (p: PlayerState): C.Swing | undefined =>
-  p.action === Action.Whirl ? C.WHIRL : p.action === Action.Flash ? C.FLASH : swingOf(p);
+/** What creatures do, by action. */
+export const BLOWS: Partial<Record<number, C.Blow>> = {
+  [Action.Bite]: C.BITE, [Action.Pounce]: C.POUNCE, [Action.Swipe]: C.SWIPE, [Action.Slam]: C.SLAM, [Action.Charge]: C.CHARGE,
+};
+/** Any cut or blow in progress, specials included. */
+export const strikeOf = (p: PlayerState): C.Blow | undefined =>
+  p.action === Action.Whirl ? C.WHIRL : p.action === Action.Flash ? C.FLASH : swingOf(p) ?? BLOWS[p.action];
 export const isAlive = (p: PlayerState) => p.action !== Action.Dead;
 export const isGuarding = (p: PlayerState) => p.guardT > 0;
 export const isDodging = (p: PlayerState) => p.dashT > 0;
+export const isRiding = (p: PlayerState) => has(p, Trait.Ride);
+/** Flat out, for as long as the hart has the breath for it. */
+export const isGalloping = (p: PlayerState) => isRiding(p) && (p.prevKeys & Key.Dash) !== 0 && p.dashCd === 0 && p.focus > 1;
 /** Hanging from the wind: the robe is spread and the fall has turned into flight. */
 export const isGliding = (p: PlayerState) =>
   has(p, Trait.Glide) && !p.grounded && p.vy < 0.5 + C.GLIDE.lift && (p.prevKeys & Key.Jump) !== 0
-  && p.action === Action.None && p.dashT === 0 && p.flungT === 0 && p.airT > 10;
+  && !isRiding(p) && p.action === Action.None && p.dashT === 0 && p.flungT === 0 && p.airT > 10;
 
 export function setAction(p: PlayerState, action: number) {
   p.action = action;
@@ -106,7 +115,8 @@ const spend = (p: PlayerState, cost: number) => {
  */
 export function stepPlayer(p: PlayerState, input: Input, land: Land = ARENA) {
   // Moves not learned yet may as well not have keys.
-  const keys = input.keys & ~p.locked;
+  // In the saddle that key means something else, and the hart needs no teaching.
+  const keys = input.keys & ~(isRiding(p) ? p.locked & ~Key.Dash : p.locked);
   const pressed = keys & ~p.prevKeys;
   p.prevKeys = keys;
 
@@ -125,7 +135,9 @@ export function stepPlayer(p: PlayerState, input: Input, land: Land = ARENA) {
   if (p.knockT > 0) p.knockT--;
   if (p.guardT === 0) p.focus = Math.min(C.MAX_FOCUS, p.focus + C.FOCUS_REGEN);
 
-  stepAction(p, keys, pressed);
+  // Hands are for the reins up there. Drawing a sword means getting down first.
+  const riding = isRiding(p);
+  stepAction(p, riding ? 0 : keys, riding ? 0 : pressed);
 
   // Movement keys, turned to face the camera.
   const stunned = p.action === Action.Stun;
@@ -144,14 +156,17 @@ export function stepPlayer(p: PlayerState, input: Input, land: Land = ARENA) {
   if (!stunned) {
     if (pressed & Key.Jump) {
       if (p.grounded) {
-        p.vy = C.JUMP_SPEED;
+        p.vy = riding ? C.RIDE.jump : C.JUMP_SPEED;
         p.grounded = 0;
-      } else if (p.leaps === 0 && !(p.locked & LEAP_LOCK) && spend(p, C.COST.leap)) {
+      } else if (!riding && p.leaps === 0 && !(p.locked & LEAP_LOCK) && spend(p, C.COST.leap)) {
         p.vy = C.LEAP_SPEED;
         p.leaps = 1;
       }
     }
-    if (pressed & Key.Dash && p.dashCd === 0 && p.dashT === 0 && spend(p, C.COST.dash)) {
+    if (riding) {
+      if (isGalloping(p) && (f || r)) p.focus -= C.RIDE.effort;
+      if (p.focus <= 1 && p.dashCd === 0) p.dashCd = C.RIDE.blown;
+    } else if (pressed & Key.Dash && p.dashCd === 0 && p.dashT === 0 && spend(p, C.COST.dash)) {
       const still = f === 0 && r === 0;
       p.dashT = C.DASH_TICKS;
       p.dashCd = C.DASH_COOLDOWN + C.DASH_TICKS;
@@ -161,9 +176,15 @@ export function stepPlayer(p: PlayerState, input: Input, land: Land = ARENA) {
     }
   }
 
-  const speed = isGliding(p) ? C.GLIDE.speed : p.guardT > 0 ? C.GUARD_SPEED : strikeOf(p) ? C.SWING_SPEED
-    : has(p, Trait.Stride) ? C.STRIDE_SPEED : C.RUN_SPEED;
-  move(p, dx * speed, dz * speed, stunned ? 0 : 1, land);
+  const blow = BLOWS[p.action];
+  const speed = isGliding(p) ? C.GLIDE.speed : riding ? (isGalloping(p) ? C.RIDE.gallop : C.RIDE.trot) : p.guardT > 0 ? C.GUARD_SPEED
+    : blow ? 0 : strikeOf(p) ? C.SWING_SPEED : has(p, Trait.Stride) ? C.STRIDE_SPEED : C.RUN_SPEED * p.pace;
+  if (blow?.rush && p.actionT >= blow.windup && p.actionT < blow.windup + blow.active) {
+    p.vx = -sin * blow.rush;
+    p.vz = -cos * blow.rush;
+  }
+  const slow = land.wade && p.grounded ? land.wade(p.x, p.z, p.y) : 1;
+  move(p, dx * speed * slow, dz * speed * slow, stunned ? 0 : 1, land);
 }
 
 function stepAction(p: PlayerState, keys: number, pressed: number) {
@@ -183,8 +204,7 @@ function stepAction(p: PlayerState, keys: number, pressed: number) {
       (p.action === Action.Push && p.actionT >= C.PUSH.total) ||
       (p.action === Action.Pull && p.actionT >= C.PULL.total) ||
       (p.action === Action.Throw && p.actionT >= C.THROW.total) ||
-      (p.action === Action.Whirl && p.actionT >= C.WHIRL.total) ||
-      (p.action === Action.Flash && p.actionT >= C.FLASH.total) ||
+      p.actionT >= (strikeOf(p)?.total ?? Infinity) ||
       (p.action === Action.Stun && p.actionT >= p.stunT)
     ) {
       setAction(p, Action.None);
@@ -245,7 +265,7 @@ function move(p: PlayerState, tx: number, tz: number, control: number, land: Lan
       p.vz *= C.RUN_SPEED / C.DASH_SPEED;
     }
   } else {
-    const accel = p.knockT > 0 ? (p.grounded ? 14 : 5) : p.grounded ? 70 : 22 * control;
+    const accel = p.knockT > 0 ? (p.grounded ? 14 : 5) : isRiding(p) ? C.RIDE.accel : p.grounded ? 70 : 22 * control;
     const dx = tx - p.vx;
     const dz = tz - p.vz;
     const d = Math.hypot(dx, dz);
@@ -262,18 +282,22 @@ function move(p: PlayerState, tx: number, tz: number, control: number, land: Lan
     else p.vy = Math.max(p.vy, -C.GLIDE.sink);
   }
   const prevY = p.y;
+  const prevX = p.x;
+  const prevZ = p.z;
   p.x += p.vx * C.DT;
   p.y += p.vy * C.DT;
   p.z += p.vz * C.DT;
 
   for (const s of land.near(p.x, p.z)) {
     if (!inTheWay(s, p.y) || (s.veil && p.dashT > 0)) continue;
-    const min = s.r + C.PLAYER_RADIUS;
+    const min = s.r + C.PLAYER_RADIUS + p.bulk;
     if (distanceTo(s, p.x, p.z) < min) pushOut(p, near.x, near.z, min, 1);
   }
   // Below the rim you're outside the platform, not inside its stone.
   const rock = land.rockAt(p.x, p.z, prevY);
   if (rock) pushOut(p, rock.x, rock.z, rock.r + C.PLAYER_RADIUS, 1);
+
+  land.hold?.(p, prevX, prevZ);
 
   const ground = land.groundAt(p.x, p.z, prevY);
   // Running downhill keeps your feet on the slope instead of taking off at every dip.

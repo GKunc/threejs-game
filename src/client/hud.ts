@@ -35,19 +35,21 @@ export const HOW: Record<Move, string> = {
 };
 /** What the {words} in a goal stand for. */
 const WORDS: Record<string, string[]> = isTouch
-  ? { move: ['Left thumb'], look: ['Right thumb'], jump: ['Jump'], attack: ['Swing'], guard: ['Guard'], dash: ['Dash'], push: ['Push'], pull: ['Pull'], throw: ['Throw'] }
-  : { move: ['W', 'A', 'S', 'D'], look: ['Mouse'], jump: ['Space'], attack: ['Left click'], guard: ['Right click'], dash: ['Shift'], push: ['Q'], pull: ['E'], throw: ['F'] };
+  ? { move: ['Left thumb'], look: ['Right thumb'], jump: ['Jump'], attack: ['Swing'], guard: ['Guard'], dash: ['Dash'], push: ['Push'], pull: ['Pull'], throw: ['Throw'], hart: ['Hart'], listen: ['Listen'], drink: ['Drink'], use: ['The button in the middle'], map: ['Map'] }
+  : { move: ['W', 'A', 'S', 'D'], look: ['Mouse'], jump: ['Space'], attack: ['Left click'], guard: ['Right click'], dash: ['Shift'], push: ['Q'], pull: ['E'], throw: ['F'], hart: ['X'], listen: ['V'], drink: ['H'], use: ['E'], map: ['Tab'] };
 
 /** Everything in the list of controls, and the move that has to be learned first. */
-const CONTROLS: Array<[keys: string[], what: string, move?: Move | 'match' | 'solo']> = isTouch
+const CONTROLS: Array<[keys: string[], what: string, move?: Move | 'match' | 'solo' | 'vale']> = isTouch
   ? [[['Left thumb'], 'Move'], [['Right thumb'], 'Look around'], [['Swing'], 'Hold for a three-hit combo'],
     [['Guard'], 'Block. Raise it just before a hit to parry'], [['Push'], 'Sends hurt opponents flying', 'push'], [['Pull'], 'Brings people to you, and you to gold rings', 'pull'],
-    [['Dash'], 'Goes through attacks', 'dash'], [['Jump'], 'Tap again in the air to leap', 'leap'], [['Jump'], 'Hold while falling to glide', 'glide']]
+    [['Dash'], 'Goes through attacks', 'dash'], [['Jump'], 'Tap again in the air to leap', 'leap'], [['Jump'], 'Hold while falling to glide', 'glide'],
+    [['Hart'], 'Call the hart, get on, get off', 'vale'], [['Listen'], 'Hear where the glass has been', 'vale'], [['Drink'], 'Drink a draught', 'vale']]
   : [[['W', 'A', 'S', 'D'], 'Move'], [['Left click'], 'Swing. Hold for a three-hit combo'],
     [['Right click'], 'Guard. Raise it just before a hit to parry'], [['Space'], 'Jump'], [['Space'], 'Again in the air to leap', 'leap'],
     [['Space'], 'Hold while falling to glide', 'glide'], [['Shift'], 'Dash through attacks', 'dash'],
     [['Q'], 'Push: weak on the healthy, sends the hurt flying', 'push'], [['E'], 'Pull someone towards you', 'pull'],
-    [['F'], 'Throw your blade; it comes back', 'throw'], [['Tab'], 'Map and skills', 'solo'], [['Tab'], 'Standings', 'match'], [['Esc'], 'Release the mouse']];
+    [['F'], 'Throw your blade; it comes back', 'throw'], [['E'], 'Talk, take, open, sit down', 'vale'], [['X'], 'Call the hart, get on, get off', 'vale'],
+    [['V'], 'Hold to hear where the glass has been', 'vale'], [['H'], 'Drink a draught', 'vale'], [['Tab'], 'Map and skills', 'solo'], [['Tab'], 'Standings', 'match'], [['Esc'], 'Release the mouse']];
 
 const keycap = (name: string) => {
   const kbd = document.createElement('kbd');
@@ -94,8 +96,8 @@ export class Hud {
   }
 
   /** Lists what the player can do, wherever controls are shown. Without `known`, that's everything but specials. */
-  setMoves(known: Move[] | undefined, slots: number[]) {
-    const can = (move?: string) => !move || (move === 'match' ? !known : move === 'solo' ? !!known : !known || known.includes(move as Move));
+  setMoves(known: Move[] | undefined, slots: number[], vale = false) {
+    const can = (move?: string) => !move || (move === 'match' ? !known : move === 'solo' ? !!known : move === 'vale' ? vale : !known || known.includes(move as Move));
     $('controls').replaceChildren();
     const line = (keys: string[], what: string) => {
       const dt = document.createElement('dt');

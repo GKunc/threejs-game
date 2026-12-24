@@ -11,6 +11,8 @@ export interface Solid {
   veil?: boolean;
   /** Broken down or opened: no longer in the way. */
   gone?: boolean;
+  /** Too thin to hide anybody, so the camera looks past it. */
+  slim?: boolean;
 }
 export interface Circle { x: number; z: number; r: number }
 
@@ -29,6 +31,10 @@ export interface Land {
   liftAt(x: number, z: number, y: number): boolean;
   /** Whether a point is inside stone or under the floor, with `margin` to spare. */
   blocked(x: number, y: number, z: number, margin: number): boolean;
+  /** Keeps somebody who has just moved from (x, z) inside the world and off slopes nobody could climb. */
+  hold?(p: { x: number; y: number; z: number; vx: number; vz: number }, x: number, z: number): void;
+  /** What's left of your speed here: less than 1 in water. */
+  wade?(x: number, z: number, y: number): number;
 }
 
 /** Tall enough to bump into things from here up. */

@@ -3,6 +3,7 @@ import { type Input, Key, LEAP_LOCK, Trait, isAlive } from '../src/shared/player
 import { BELLS, CAMPS, GONGS, HEARING, HOSTS, HOURS, Isles, RINGS, TEACHERS } from '../src/solo/isles';
 import { Journey, type Note, findings } from '../src/solo/journey';
 import { LESSONS_ID, type Progress, WHIRL_FROM, WORTH, buildOf, fresh, hasDone, knowsMove, levelOf } from '../src/solo/progress';
+import { VALE_WORTH } from '../src/vale/state';
 import { play, standIn } from './play';
 
 const known = (more: Partial<Progress> = {}): Progress => ({ ...fresh(), best: { [LESSONS_ID]: 100 }, ...more });
@@ -391,6 +392,6 @@ describe('the map', () => {
     const all = ['orchard', 'windmoor', 'cloister', 'choir', 'belfry', 'keep', 'garden', 'ember', 'hermit', 'abbey'].map((id) => findings(p, id));
     expect(all.filter((f) => f.teacher)).toHaveLength(TEACHERS.length);
     expect(all.flatMap((f) => f.trials)).toHaveLength(HOSTS.length);
-    expect(WORTH.size).toBe(1 + 12 + 6 + CAMPS.length + HOSTS.length + HOURS.length);
+    expect(WORTH.size - VALE_WORTH.length).toBe(1 + 12 + 6 + CAMPS.length + HOSTS.length + HOURS.length);
   });
 });

@@ -39,16 +39,26 @@ export interface Build {
   fallCost: number;
   /** Keys that do nothing yet, and `LEAP_LOCK`. */
   locked: number;
+  /** Multiplies the damage done to them. */
+  armour: number;
+  /** Multiplies how fast they run. */
+  pace: number;
+  /** How much farther out than a person's their sides are. */
+  bulk: number;
+  /** For something too big to flinch: the damage it takes to make it stagger. */
+  poise: number;
 }
 /** The side of people nobody fights with. */
 export const NEUTRAL = -1;
-export const PLAIN: Build = { traits: 0, slotA: 0, slotB: 0, maxHp: C.MAX_HP, might: 1, side: 0, fallCost: Infinity, locked: 0 };
+export const PLAIN: Build = { traits: 0, slotA: 0, slotB: 0, maxHp: C.MAX_HP, might: 1, side: 0, fallCost: Infinity, locked: 0, armour: 1, pace: 1, bulk: 0, poise: 0 };
 
 interface Extra {
   build: Build;
   swingHits: Set<number>;
   lastHurtBy: number;
   lastHurtTick: number;
+  /** Damage since they last staggered. */
+  shaken: number;
   history: Array<{ tick: number; x: number; y: number; z: number }>;
   /** The last firm ground they stood on, to come back to after a fall. */
   safe?: { x: number; y: number; z: number };
@@ -86,7 +96,7 @@ export class World {
   add(id: number, build: Partial<Build> = {}): PlayerState {
     const p = newPlayer(id);
     this.players.set(id, p);
-    this.extra.set(id, { build: { ...PLAIN, ...build }, swingHits: new Set(), lastHurtBy: 0, lastHurtTick: -1e9, history: [] });
+    this.extra.set(id, { build: { ...PLAIN, ...build }, swingHits: new Set(), lastHurtBy: 0, lastHurtTick: -1e9, shaken: 0, history: [] });
     this.spawn(p);
     return p;
   }
@@ -198,8 +208,8 @@ export class World {
   rebuild(id: number, change: Partial<Build>) {
     const { build } = this.extra.get(id)!;
     Object.assign(build, change);
-    const { traits, slotA, slotB, maxHp, locked } = build;
-    Object.assign(this.players.get(id)!, { traits, slotA, slotB, maxHp, locked });
+    const { traits, slotA, slotB, maxHp, locked, pace, bulk } = build;
+    Object.assign(this.players.get(id)!, { traits, slotA, slotB, maxHp, locked, pace, bulk });
   }
 
   private climbBack(p: PlayerState, cost: number, by: number) {
@@ -232,8 +242,9 @@ export class World {
     }
     const { id, kills, deaths, ack, prevKeys } = p;
     const e = this.extra.get(id)!;
-    const { traits, slotA, slotB, maxHp, locked } = e.build;
-    Object.assign(p, newPlayer(id), { kills, deaths, ack, prevKeys, traits, slotA, slotB, maxHp, locked, hp: maxHp });
+    const { traits, slotA, slotB, maxHp, locked, pace, bulk } = e.build;
+    Object.assign(p, newPlayer(id), { kills, deaths, ack, prevKeys, traits, slotA, slotB, maxHp, locked, pace, bulk, hp: maxHp });
+    e.shaken = 0;
     p.x = best.x;
     p.z = best.z;
     p.yaw = yawTo(-best.x, -best.z);
@@ -267,7 +278,7 @@ export class World {
       const dx = seen.x - p.x;
       const dz = seen.z - p.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > range || Math.abs(seen.y - p.y) > height) continue;
+      if (dist > range + p.bulk + t.bulk || Math.abs(seen.y - p.y) > height) continue;
       // At touching distance the direction is meaningless, so always count it.
       const off = dist < 0.6 ? 0 : Math.abs(angleDiff(yawTo(dx, dz), p.yaw));
       if (off <= arc) yield { t, dist, off };
@@ -279,12 +290,12 @@ export class World {
     return Math.abs(angleDiff(yawTo(fromX - victim.x, fromZ - victim.z), victim.yaw)) <= C.GUARD_ARC;
   }
 
-  private resolveSwing(p: PlayerState, swing: C.Swing, done: Set<number>, viewTick: number) {
+  private resolveSwing(p: PlayerState, swing: C.Blow, done: Set<number>, viewTick: number) {
     const power = swing.damage * this.extra.get(p.id)!.build.might;
-    for (const { t } of this.targets(p, viewTick, swing.range, swing.arc, 2)) {
+    for (const { t } of this.targets(p, viewTick, swing.range, swing.arc, swing.height ?? 2)) {
       if (done.has(t.id)) continue;
       done.add(t.id);
-      if (this.guards(t, p.x, p.z)) {
+      if (this.guards(t, p.x, p.z) && !swing.heavy) {
         if (t.parryOk && t.guardT <= C.PARRY_TICKS) {
           t.focus = Math.min(C.MAX_FOCUS, t.focus + C.PARRY_FOCUS);
           this.events.push(['parry', t.id, p.id]);
@@ -295,6 +306,7 @@ export class World {
         continue;
       }
       this.damage(t, p, power, 'blade');
+      if (this.sturdy(t)) continue;
       const shove = swing.shove ?? 5;
       this.shove(t, t.x - p.x, t.z - p.z, shove, shove > 5 ? 3 : 1.5, shove > 5 ? 8 : 4);
     }
@@ -314,6 +326,10 @@ export class World {
     this.events.push(['push', p.id]);
     for (const { t, dist } of this.targets(p, viewTick, C.PUSH.range, C.PUSH.arc, 3)) {
       this.markHurt(t, p);
+      if (this.sturdy(t)) {
+        this.shake(t, C.PUSH_POISE);
+        continue;
+      }
       stun(t, C.PUSH.stun);
       const launch = C.PUSH.speed + C.PUSH.hurtBonus * (1 - t.hp / t.maxHp);
       const power = launch * (1 - 0.3 * (dist / C.PUSH.range));
@@ -324,7 +340,7 @@ export class World {
   private resolvePull(p: PlayerState, viewTick: number) {
     let best: { t: PlayerState; dist: number; off: number } | undefined;
     for (const c of this.targets(p, viewTick, C.PULL.range, C.PULL.arc, 5)) {
-      if (!best || c.off < best.off) best = c;
+      if (!this.sturdy(c.t) && (!best || c.off < best.off)) best = c;
     }
     this.events.push(['pull', p.id, best?.t.id ?? 0]);
     if (!best) return;
@@ -342,6 +358,12 @@ export class World {
     t.vy = Math.max(t.vy, lift);
     t.grounded = 0;
     t.knockT = ticks;
+  }
+
+  /** Ends somebody without a fight. */
+  slay(id: number, by: number) {
+    const p = this.players.get(id);
+    if (p && isAlive(p)) this.kill(p, by, 'blade');
   }
 
   /** Throws somebody through the air so that they come down at a chosen spot. */
@@ -366,11 +388,24 @@ export class World {
     this.markHurt(t, by);
     // Being hit is itself a brief stun, so only the longer kind counts as an opening.
     if (has(by, Trait.Opening) && t.action === Action.Stun && t.stunT > C.HIT_STUN) amount *= C.OPENING;
-    amount = Math.round(amount);
+    amount = Math.round(amount * this.extra.get(t.id)!.build.armour);
     t.hp -= amount;
     this.events.push(['hit', t.id, by.id, amount]);
     if (t.hp <= 0) this.kill(t, by.id, how);
+    else if (this.sturdy(t)) this.shake(t, amount);
     else stun(t, C.HIT_STUN);
+  }
+
+  private sturdy(t: PlayerState) { return this.extra.get(t.id)!.build.poise > 0; }
+
+  /** Wears down the footing of something too big to flinch. When it goes, it goes for a while. */
+  private shake(t: PlayerState, amount: number) {
+    const e = this.extra.get(t.id)!;
+    e.shaken += amount;
+    if (e.shaken < e.build.poise || (t.action === Action.Stun && t.stunT >= C.STAGGER)) return;
+    e.shaken = 0;
+    stun(t, C.STAGGER);
+    this.events.push(['break', t.id]);
   }
 
   private kill(t: PlayerState, killerId: number, how: KillKind) {
@@ -424,7 +459,7 @@ export class World {
       }
       for (const t of this.players.values()) {
         if (!this.hostile(owner.id, t.id) || !isAlive(t) || t.shield > 0 || isDodging(t) || b.hit.has(t.id)) continue;
-        if (Math.hypot(t.x - b.x, t.z - b.z) > C.THROW.radius || Math.abs(t.y + 1 - b.y) > 1.3) continue;
+        if (Math.hypot(t.x - b.x, t.z - b.z) > C.THROW.radius + t.bulk || Math.abs(t.y + 1 - b.y) > 1.3 + t.bulk) continue;
         b.hit.add(t.id);
         if (this.guards(t, b.x - b.dx, b.z - b.dz)) {
           this.block(t, owner, power);
@@ -451,7 +486,7 @@ export class World {
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
-        const min = C.PLAYER_RADIUS * 2;
+        const min = C.PLAYER_RADIUS * 2 + a.bulk + b.bulk;
         if (d >= min || Math.abs(a.y - b.y) > 1.6) continue;
         const push = (min - d) * 0.25;
         const nx = d > 0.01 ? dx / d : 1;

@@ -180,6 +180,8 @@ export class Room {
     return id;
   }
 
+  nameOf(id: number) { return this.roster.get(id)?.name ?? ''; }
+
   removeCharacter(id: number) {
     this.bots.delete(id);
     this.roster.delete(id);

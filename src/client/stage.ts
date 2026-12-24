@@ -6,7 +6,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { buildArena } from './arena';
 
 const LEVELS = ['low', 'medium', 'high'] as const;
-type Level = (typeof LEVELS)[number];
+export type Level = (typeof LEVELS)[number];
+/** The abbey floor by itself, the isles round it, or the land underneath. */
+export type Where = 'abbey' | 'isles' | 'vale';
 
 /** Renderer, scene and camera. Lowers its own quality if the machine can't keep up. */
 export class Stage {
@@ -18,6 +20,9 @@ export class Stage {
   private readonly bloom: UnrealBloomPass;
   private readonly arena: ReturnType<typeof buildArena>;
   private readonly fixed: boolean;
+  private where: Where = 'abbey';
+  /** Told when the picture gets better or worse. */
+  onLevel: (level: Level) => void = () => {};
   private slow = 0;
   private settle = 3;
   private lastFrame = performance.now();
@@ -47,6 +52,7 @@ export class Stage {
   private setLevel(level: Level) {
     this.level = level;
     this.arena.sun.castShadow = level !== 'low';
+    this.onLevel(level);
     this.resize();
   }
 
@@ -63,12 +69,34 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Whether there's a world out there, or only the abbey floor. */
-  roam(on: boolean) { this.arena.roam(on); }
+  go(where: Where, fog?: THREE.Fog) {
+    this.where = where;
+    this.arena.show(where !== 'vale');
+    this.arena.roam(where === 'isles');
+    if (fog) this.scene.fog = fog;
+    this.bloom.strength = where === 'vale' ? 0.42 : 0.6;
+    this.bloom.threshold = where === 'vale' ? 0.9 : 0.82;
+    Object.assign(this.camera, where === 'vale' ? { near: 0.15, far: 1500 } : { near: 0.1, far: 900 });
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Takes a picture of something with nothing behind it, to be used as a texture. */
+  bake = (object: THREE.Object3D, camera: THREE.Camera, width: number, height: number) => {
+    const target = new THREE.WebGLRenderTarget(width, height, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 });
+    const scene = new THREE.Scene();
+    scene.add(object);
+    this.renderer.setClearColor(0x3c4a28, 0);
+    this.renderer.setRenderTarget(target);
+    this.renderer.clear();
+    this.renderer.render(scene, camera);
+    this.renderer.setRenderTarget(null);
+    this.renderer.setClearColor(0x000000, 1);
+    return target.texture;
+  };
 
   /** `focus` is what the light should be sharpest around. */
   render(dt: number, t: number, focus: THREE.Vector3) {
-    this.arena.update(t, this.camera.position, focus);
+    if (this.where !== 'vale') this.arena.update(t, this.camera.position, focus);
     if (this.level === 'low') this.renderer.render(this.scene, this.camera);
     else this.composer.render(dt);
     this.adapt();

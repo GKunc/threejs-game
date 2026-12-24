@@ -7,6 +7,8 @@ import { $ } from './hud';
 import { isTouch } from './input';
 import { MapView } from './map';
 import { store } from './store';
+import type { Saga } from '../vale/saga';
+import type { Chart } from './vale/chart';
 
 export const loadProgress = () => parse(store.get('path'));
 export const saveProgress = (p: Progress) => store.set('path', JSON.stringify(p));
@@ -86,7 +88,24 @@ export class PathScreen {
   }
 
   show(you: { x: number; z: number; yaw: number; isle: string }, busy: boolean) {
+    this.heading('The Isles', 'Back to the isles', false);
+    $<HTMLButtonElement>('down').disabled = busy;
     this.map.show(you, busy);
+    this.open();
+  }
+  showVale(saga: Saga, chart: Chart) {
+    this.heading('The Undervale', 'Back to the vale', true);
+    chart.show(saga);
+    this.open();
+  }
+  private heading(title: string, back: string, vale: boolean) {
+    $('path-title').textContent = title;
+    $('path-back').textContent = back;
+    $('undervale').hidden = !vale;
+    $('isle').hidden = vale;
+    $('map').toggleAttribute('hidden', vale);
+  }
+  private open() {
     this.chosen = (BLADE.find((p) => canLight(this.progress, p)) ?? BLADE.find((p) => !this.progress.panes.includes(p.id)) ?? BLADE[0]).id;
     this.render();
     $('path').scrollTop = 0;
@@ -123,8 +142,10 @@ export class PathScreen {
     const points = pointsOf(p);
     const level = levelOf(p);
     $('path-level').textContent = `${levelText(p)}. ${glassOf(p)} of ${GLASS.length} pieces of glass.`;
-    $('path-points').textContent = points > 0 ? pointsText(points) : '';
-    $('path-points').hidden = points <= 0;
+    // In the vale the map takes all the room there is, and the window is further down.
+    const below = document.body.dataset.world === 'vale' && innerWidth <= 1700;
+    $('path-points').textContent = points > 0 ? pointsText(points) : 'See your skills';
+    $('path-points').hidden = points <= 0 && !below;
     $('path-saving').hidden = store.lasting;
 
     const from = LEVELS[level - 2] ?? 0;

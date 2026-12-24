@@ -12,7 +12,7 @@ import { Sound } from './audio';
 import { Effects } from './effects';
 import { Fighter, makeSword, pickLook } from './fighter';
 import { Guides } from './guides';
-import { isReady, prepareLooks } from './human';
+import { prepareLooks } from './human';
 import { $, HOW, Hud } from './hud';
 import { Controls, isTouch } from './input';
 import { IslesView } from './isles';
@@ -23,8 +23,12 @@ import { Session } from './session';
 import { Stage } from './stage';
 import { store } from './store';
 import { LocalRoom, findQuickRoom, joinRoom } from './transport';
+import type { BeastKind } from '../vale/beasts';
+import { Chart } from './vale/chart';
+import { Creature } from './vale/creature';
+import { RIDE_ZOOM, ValePlay } from './vale/play';
 
-type Mode = 'menu' | 'solo' | 'practice' | 'online';
+type Mode = 'menu' | 'vale' | 'solo' | 'practice' | 'online';
 
 const stage = new Stage($<HTMLCanvasElement>('view'), isTouch);
 const effects = new Effects(stage.scene);
@@ -39,9 +43,11 @@ const hud = new Hud(controls.thumbs);
 let mode: Mode = 'menu';
 let session = new Session();
 let local: LocalRoom | undefined;
-const fighters = new Map<number, Fighter>();
+const fighters = new Map<number, Fighter | Creature>();
 const thrown = new Map<number, THREE.Group>();
 const seen = new Map<number, { action: number; dash: boolean; airborne: boolean; leaps: number; hoop: boolean }>();
+/** What each creature was doing a moment ago. */
+const beasts = new Map<number, { action: number; struck: boolean }>();
 let shake = 0;
 let bladeEnergy = 0;
 const lastTip = new THREE.Vector3();
@@ -67,7 +73,7 @@ PALETTE.forEach((c, i) => {
 });
 
 function showInvite() {
-  $('start').textContent = inviteCode ? `Join room ${inviteCode}` : 'Play solo';
+  $('start').textContent = inviteCode ? `Join room ${inviteCode}` : 'Go down to the Undervale';
   $('quick').textContent = inviteCode ? 'Play solo instead' : 'Play online';
 }
 showInvite();
@@ -82,12 +88,14 @@ const player = () => {
 $('start').addEventListener('click', (e) => {
   e.preventDefault();
   if (inviteCode) void playOnline(inviteCode, false);
-  else startSolo();
+  else startVale();
 });
+$('isles').addEventListener('click', () => startSolo());
+$('down').addEventListener('click', () => startVale());
 $('quick').addEventListener('click', () => {
   if (inviteCode) {
     setInvite('');
-    startSolo();
+    startVale();
   } else {
     void playOnline(undefined, false);
   }
@@ -146,26 +154,64 @@ function raise() {
     const land = new Isles();
     world = { land, view: new IslesView(land) };
     stage.scene.add(world.view.root);
-    showIsles();
   }
   return world;
 }
-/** The isles are there behind the menu and when you're alone. A match has the abbey floor to itself. */
-function showIsles() {
-  const on = !!world && (mode === 'menu' || mode === 'solo');
-  if (world) world.view.root.visible = on;
-  stage.roam(on);
+/** The vale is there behind the menu, the isles when you're up on them. A match has the abbey floor to itself. */
+function showPlace() {
+  if (world) world.view.root.visible = mode === 'solo';
+  if (mode !== 'vale') vale?.show(mode === 'menu');
+  if (mode === 'solo' || mode === 'practice' || mode === 'online') stage.go(mode === 'solo' ? 'isles' : 'abbey');
 }
 
 const path = new PathScreen(progress, () => raise().land, {
   travel: (bell) => { closeMap(); journey?.travel(bell); },
-  changed: () => { journey?.refit(); learnedMoves(); },
+  changed: () => { journey?.refit(); vale?.saga?.refit(); learnedMoves(); },
   lit: () => { sound.unlock(); sound.chime(0.9, true); },
 });
 
+// ---------- The land underneath ----------
+
+let vale: ValePlay | undefined;
+const chart = new Chart(() => vale!.land, (hearth) => { closeMap(); vale?.saga?.travel(hearth); });
+
+/** Building a whole country stops everything for a moment. Say so first. */
+function soon(why: string, go: () => void) {
+  $('notice').textContent = why;
+  $('eyes').classList.add('shut');
+  requestAnimationFrame(() => setTimeout(go, 30));
+}
+function grow() {
+  vale ??= new ValePlay({
+    stage, effects, hud, controls, sound, progress, openEyes,
+    shake: (much) => { shake = Math.max(shake, much); },
+    saveProgress: () => saveProgress(progress),
+    ferry: () => setTimeout(startSolo),
+  });
+  return vale;
+}
+function startVale() {
+  sound.unlock();
+  const v = grow();
+  begin('vale');
+  const game = v.start();
+  local = new LocalRoom(session, player(), game);
+  effects.land = game.land;
+  learnedMoves();
+  openEyes();
+  controls.capture();
+  last = performance.now();
+}
+
+controls.onKey = (code) => (mode === 'vale' && vale?.key(code)) || false;
+controls.onClick = () => (mode === 'vale' && vale?.click()) || false;
+controls.onWheel = (down) => { if (mode === 'vale') vale?.wheel(down); };
+addEventListener('pagehide', () => { if (mode === 'vale') vale?.keep(); });
+
 function startSolo() {
   sound.unlock();
-  const { land } = raise();
+  if (!world) return soon('The ferry is going up. This takes a few seconds the first time.', () => { raise(); startSolo(); });
+  const { land } = world;
   begin('solo');
   journey = new Journey(land, progress);
   local = new LocalRoom(session, player(), { script: journey, build: buildOf(progress), land });
@@ -177,12 +223,13 @@ function startSolo() {
 
 let shownMoves = '';
 function learnedMoves() {
-  if (!journey) return;
+  const game = vale?.saga ?? journey;
+  if (!game) return;
   const slots = specialsOf(progress);
-  const now = `${journey.moves},${slots}`;
+  const now = `${mode},${game.moves},${slots}`;
   if (now === shownMoves) return;
   shownMoves = now;
-  hud.setMoves(journey.moves, slots);
+  hud.setMoves(game.moves, slots, mode === 'vale');
 }
 
 /** From dark to light, for waking up somewhere. */
@@ -193,11 +240,15 @@ function openEyes() {
 }
 
 function openMap() {
-  if (!journey || mode !== 'solo') return false;
-  const { x, z, yaw } = journey.spot;
+  const saga = vale?.saga;
+  if (saga ? vale!.reading : !journey) return false;
   document.body.dataset.screen = 'path';
   $('pause').hidden = true;
-  path.show({ x, z, yaw, isle: journey.where }, journey.fighting);
+  if (saga) path.showVale(saga, chart);
+  else if (journey) {
+    const { x, z, yaw } = journey.spot;
+    path.show({ x, z, yaw, isle: journey.where }, journey.fighting);
+  }
   controls.letGo();
   return true;
 }
@@ -315,8 +366,10 @@ function begin(next: Mode, s = new Session()) {
   journey = undefined;
   shownMoves = '';
   effects.land = ARENA;
+  vale?.stop();
+  beasts.clear();
   mode = next;
-  showIsles();
+  showPlace();
   for (const f of fighters.values()) f.dispose();
   for (const b of thrown.values()) b.removeFromParent();
   fighters.clear();
@@ -338,8 +391,8 @@ function begin(next: Mode, s = new Session()) {
   $('pause').hidden = true;
   $('board').hidden = true;
   document.body.dataset.screen = next === 'menu' ? 'menu' : 'game';
-  $('hud').classList.toggle('solo', next === 'solo');
-  if (next === 'menu') local = new LocalRoom(session);
+  document.body.dataset.world = next === 'vale' ? 'vale' : '';
+  $('hud').classList.toggle('solo', next === 'solo' || next === 'vale');
 }
 
 function toMenu(why = '') {
@@ -349,19 +402,20 @@ function toMenu(why = '') {
   $('notice').textContent = why;
 }
 
+const alone = () => mode === 'solo' || mode === 'vale';
 function openPanel(text: string) {
-  $('pause-title').textContent = mode === 'online' ? `Room ${session.roomCode}` : mode === 'solo' ? 'A moment of quiet' : 'Practice';
+  $('pause-title').textContent = mode === 'online' ? `Room ${session.roomCode}` : alone() ? 'A moment of quiet' : 'Practice';
   $('pause-text').textContent = text;
   $('invite').hidden = mode !== 'online';
-  $('resume').textContent = mode === 'solo' ? 'Carry on' : 'Fight';
-  $('leave').textContent = mode === 'solo' ? 'Leave for the menu' : 'Leave match';
+  $('resume').textContent = alone() ? 'Carry on' : 'Fight';
+  $('leave').textContent = alone() ? 'Leave for the menu' : 'Leave match';
   $('pause').hidden = false;
 }
 
 controls.onCapture = (captured) => {
   if (mode === 'menu' || document.body.dataset.screen === 'path') return;
   if (captured) $('pause').hidden = true;
-  else if ($('pause').hidden) openPanel(mode === 'online' ? 'The match carries on while you are here.' : mode === 'solo' ? 'Everything you have found is kept.' : `Take your time. ${isTouch ? 'Tap' : 'Click'} Fight to carry on.`);
+  else if ($('pause').hidden) openPanel(mode === 'online' ? 'The match carries on while you are here.' : alone() ? 'Everything you have found is kept.' : `Take your time. ${isTouch ? 'Tap' : 'Click'} Fight to carry on.`);
 };
 $('resume').addEventListener('click', () => { sound.unlock(); controls.capture(); });
 $('leave').addEventListener('click', () => toMenu());
@@ -471,6 +525,7 @@ let facing = false;
 const head = new THREE.Vector3();
 const want = new THREE.Vector3();
 let zoom = 4.3;
+let saddle = 0;
 
 function follow(me: PlayerState, dt: number) {
   if (!facing) {
@@ -481,12 +536,16 @@ function follow(me: PlayerState, dt: number) {
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   const y = Math.max(me.y, session.land === ARENA && me.action === Action.Dead ? -4 : -8) + 1.62;
-  head.set(me.x + cos * 0.6, y, me.z - sin * 0.6);
+  // On the hart, higher and farther back, or there'd be nothing to see but antlers.
+  saddle += ((mode === 'vale' && vale?.saga?.riding ? 1 : 0) - saddle) * (1 - Math.exp(-4 * dt));
+  const shoulder = 0.6 * (1 - saddle * 0.7);
+  head.set(me.x + cos * shoulder, y + saddle * RIDE_ZOOM.up, me.z - sin * shoulder);
   const back = want.set(sin * Math.cos(pitch), -Math.sin(pitch), cos * Math.cos(pitch));
 
   // Slide in when a pillar or the floor would come between the camera and you.
-  let room = 4.3;
-  for (let d = 0.6; d <= 4.3; d += 0.2) {
+  const far = 4.3 + (RIDE_ZOOM.back - 4.3) * saddle;
+  let room = far;
+  for (let d = 0.6; d <= far; d += 0.2) {
     if (!session.land.blocked(head.x + back.x * d, head.y + back.y * d, head.z + back.z * d, 0.25)) continue;
     room = Math.max(0.6, d - 0.2);
     break;
@@ -500,15 +559,7 @@ function follow(me: PlayerState, dt: number) {
   cam.rotation.set(pitch, yaw, 0, 'YXZ');
 }
 
-function drift(t: number) {
-  const a = t * 0.045 + 0.2;
-  // Just inside the colonnade, so no pillar crosses the view.
-  stage.camera.position.set(Math.cos(a) * 11.9, 3.4 + Math.sin(t * 0.13) * 0.5, Math.sin(a) * 11.9);
-  // Aim past the middle so the fight sits to the right of the menu text, or above it on a phone.
-  const wide = innerWidth > 760;
-  want.set(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(wide ? 4.5 : 0);
-  stage.camera.lookAt(want.x, wide ? 3.6 : -1.6, want.z);
-}
+const heightOf = (f: Fighter | Creature) => (f instanceof Creature ? 2.6 : 1.72 * (session.roster.get(f.state.id)?.size ?? 1));
 
 // ---------- Every frame ----------
 
@@ -521,9 +572,11 @@ function frame(now: number) {
 
   if (mode !== 'menu') session.update(dt, controls.read(), now);
   // A match against the computer waits while the panel is open; an online one can't.
-  if (local && (mode === 'menu' || ($('pause').hidden && document.body.dataset.screen === 'game'))) local.update(dt);
+  if (local && $('pause').hidden && document.body.dataset.screen === 'game') local.update(dt);
 
   const view = session.view(now);
+  const saga = vale?.saga;
+  vale?.before(view.players.find((p) => p.id === session.id), dt, t);
   for (const p of view.players) {
     let f = fighters.get(p.id);
     const r = session.roster.get(p.id);
@@ -532,14 +585,25 @@ function frame(now: number) {
       // Only earlier arrivals count as taken, so everyone in the room sees the same faces.
       const taken = new Set([...fighters].filter(([id]) => id < p.id).map(([, other]) => other.look));
       const look = r.look ?? pickLook(r.name, p.id, taken);
-      // Behind the menu, people can walk on as they get ready rather than holding up the page.
-      if (mode === 'menu' && !isReady(look)) break;
-      f = new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm);
+      f = r.kind ? new Creature(r.name, r.color, r.kind as BeastKind, r.size ?? 1) : new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm, r.size);
       fighters.set(p.id, f);
       stage.scene.add(f.root, f.trail);
     }
-    f.armed = !r?.calm || journey?.sparring === p.id;
-    f.update(p, dt, t);
+    if (f instanceof Creature) {
+      f.down = saga?.kneeler === p.id;
+      f.update(p, dt, t);
+      beasts.set(p.id, { action: p.action, struck: vale!.beastSounds(p, beasts.get(p.id), f, loudness(p)) });
+    } else if (saga && p.id === session.id) {
+      f.armed = vale!.drawn(p, dt);
+      f.seat = saga.riding ? vale!.view.hartSeat : undefined;
+      // In the saddle you face the way the hart does, whichever way you're looking.
+      f.update(f.seat ? { ...p, yaw: vale!.view.hartYaw } : p, dt, t);
+      // The camera stands where you do when somebody talks to you.
+      if (vale!.speaking) f.root.visible = false;
+    } else {
+      f.armed = !r?.calm || journey?.sparring === p.id;
+      f.update(p, dt, t);
+    }
     f.seenFrom(stage.camera.position.distanceTo(f.root.position));
     if (stage.level === 'low') f.light.visible = false;
     actionSounds(p);
@@ -567,16 +631,21 @@ function frame(now: number) {
   const mine = fighters.get(session.id);
   if (mode !== 'menu' && mine?.state) {
     const me = view.players.find((p) => p.id === session.id) ?? mine.state;
-    follow(me, dt);
+    const speaker = saga?.talk && fighters.get(saga.talk.id);
+    if (!vale?.camera(me, speaker && { x: speaker.root.position.x, y: speaker.root.position.y, z: speaker.root.position.z, h: heightOf(speaker) }, stage.camera, dt)) follow(me, dt);
     focus = focusAt.set(me.x, me.y, me.z);
     const moved = lastTip.distanceTo(mine.tip) / Math.max(dt, 0.001);
     lastTip.copy(mine.tip);
     bladeEnergy += (Math.min(1, moved / 28) - bladeEnergy) * 0.25;
-    sound.setHum(me.blade && me.action !== Action.Dead ? 1 : 0, bladeEnergy);
+    sound.setHum(me.blade && mine.armed && me.action !== Action.Dead ? 1 : 0, bladeEnergy);
     const flying = isGliding(me) ? 1 : 0;
     if (mode === 'solo') sound.setWind(0.02 + flying * 0.1, flying * Math.min(1, Math.abs(me.vy) / 5) + Math.sin(t * 0.3) * 0.1);
-    hud.update(session, mode === 'online', journey?.status);
-    if (journey) soloFrame(journey);
+    hud.update(session, mode === 'online', saga?.status ?? journey?.status);
+    if (saga) {
+      vale!.frame(me, dt, t);
+      learnedMoves();
+      hud.solo(saga.status, pointsOf(progress));
+    } else if (journey) soloFrame(journey);
     else {
       hud.leader(session, view.players);
       hud.board(session, view.players, $('pause').hidden && (controls.scoreboard || session.phase === 'results'));
@@ -584,13 +653,15 @@ function frame(now: number) {
   } else {
     sound.setHum(0, 0);
     sound.setWind(0, 0);
-    drift(t);
+    vale?.pose({ name: nameBox.value.trim() || 'Novice', color }, stage.camera, dt, t);
   }
 
-  guides.update(journey?.status, view.players, stage.camera, t);
+  guides.update(saga?.status ?? journey?.status, view.players, stage.camera, t);
   if (world?.view.root.visible) world.view.update(t, dt, stage.camera, { progress, rung: journey?.rung ?? nobodyRang }, stage.level === 'low');
+  if (saga) vale!.view.update(t, dt, stage.camera, focus, saga, stage.level);
   effects.update(dt);
-  stage.render(dt, t, focus);
+  // Until there's something behind the menu, the night does.
+  if (mode !== 'menu' || vale) stage.render(dt, t, focus);
 }
 const middle = new THREE.Vector3();
 const focusAt = new THREE.Vector3();
@@ -598,7 +669,12 @@ const focusAt = new THREE.Vector3();
 begin('menu');
 requestAnimationFrame(frame);
 // Behind the menu, once the page itself is up.
-setTimeout(raise, 600);
+$('eyes').classList.add('shut');
+setTimeout(() => {
+  grow();
+  if (mode === 'menu') showPlace();
+  openEyes();
+}, 60);
 
 // Lets the browser tests look inside without adding anything to the page.
-if (location.hostname === 'localhost') Object.assign(window, { game: { get session() { return session; }, get journey() { return journey; }, get world() { return world; }, progress, controls, stage, fighters } });
+if (location.hostname === 'localhost') Object.assign(window, { game: { get session() { return session; }, get journey() { return journey; }, get world() { return world; }, get vale() { return vale; }, progress, controls, stage, fighters } });

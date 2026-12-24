@@ -230,7 +230,91 @@ kbd {
 /* Dark for a moment when you wake up somewhere else. */
 #eyes { position: fixed; inset: 0; pointer-events: none; background: var(--night); opacity: 0; transition: opacity 0.9s ease-in; }
 #eyes.shut { opacity: 1; transition: none; }
+#menu { z-index: 1; }
 #ping { position: absolute; left: 22px; bottom: 18px; font-size: 16px; opacity: 0.75; }
+
+/* The Undervale: a strip of horizon, what you promised, what you carry, and what you think about it. */
+#compass { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; width: min(460px, 46vw); transform: translateX(-50%); }
+#quest { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 22px; width: min(300px, 26vw); text-align: right; line-height: 1.2; }
+#quest-name { font-size: 27px; color: #ffd98c; }
+#quest-goal { margin-top: 5px; font-weight: 600; text-wrap: balance; }
+#quest-more { margin-top: 3px; font-size: 18px; opacity: 0.85; }
+[data-world='vale'] #feed { top: 132px; }
+[data-world='vale'] #boss { top: calc(max(14px, env(safe-area-inset-top)) + 50px); }
+[data-world='vale'] #clock { display: none; }
+#purse { position: absolute; left: 22px; bottom: 48px; padding: 0; list-style: none; font-weight: 600; font-size: 18px; line-height: 1.45; }
+#purse .none { opacity: 0.5; }
+#think {
+  position: absolute; left: 50%; bottom: calc(max(22px, env(safe-area-inset-bottom)) + 92px); width: min(720px, calc(100vw - 40px)); transform: translateX(-50%);
+  text-align: center; font-size: 24px; line-height: 1.25; text-wrap: balance; opacity: 0; transition: opacity 0.35s;
+}
+#think.on { opacity: 1; }
+#use {
+  position: fixed; left: 50%; top: 61%; transform: translateX(-50%); padding: 5px 16px 7px 8px; white-space: nowrap;
+  font-weight: 600; font-size: 21px; background: rgb(20 26 58 / 0.78); border: 0;
+}
+#use kbd { margin: 0 10px 0 0; }
+body:not([data-screen='game']) #use, body:has(#pause:not([hidden])) #use { display: none; }
+
+#talk {
+  position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); width: min(780px, calc(100vw - 32px)); max-height: 62dvh; overflow-y: auto; transform: translateX(-50%);
+  padding: 20px 28px 24px; background: linear-gradient(rgb(20 26 58 / 0.84), rgb(20 26 58 / 0.95)); border-top: 3px solid var(--lead); box-shadow: inset 0 1px rgb(245 234 212 / 0.4); z-index: 2;
+}
+#talk-name { font-size: 36px; color: #ffd98c; }
+#talk-line { margin-top: 8px; min-height: 2.6em; font-size: 23px; line-height: 1.3; text-wrap: pretty; }
+#talk-choices { display: grid; gap: 3px; margin: 12px -12px 0; padding: 0; list-style: none; }
+#talk-choices:empty { display: none; }
+#talk-choices button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 6px 12px 8px; text-align: left; font-weight: 600; font-size: 21px; line-height: 1.2; background: none; border: 0; }
+#talk-choices kbd { flex: none; margin: 0; opacity: 0.75; }
+#talk-choices span { flex: 1; }
+#talk-choices small { flex: none; max-width: 45%; font-size: 18px; text-align: right; opacity: 0.85; }
+#talk-choices button:disabled { opacity: 0.5; cursor: default; }
+#talk-choices li.on button:not(:disabled) { color: var(--lead); background: var(--vellum); }
+#talk-choices li.on kbd { color: var(--vellum); background: var(--lead); opacity: 1; }
+#talk-next { margin-top: 10px; padding: 0; color: var(--dawn); font-weight: 600; background: none; border: 0; }
+body:not([data-screen='game']) #talk { display: none; }
+/* While somebody is talking, that's all there is. */
+body:has(#talk:not([hidden])) :is(#compass, #quest, #purse, #powers, #vitals, #crosshair, #hint, #think, #use, #feed, #banner, #boss) { visibility: hidden; }
+
+#ending { position: fixed; inset: 0; z-index: 2; display: grid; gap: 22px; align-content: center; justify-items: start; padding: 24px max(var(--edge), 50vw - 380px); background: rgb(14 18 44 / 0.9); }
+#ending h2 { font-size: clamp(56px, 8vw, 96px); margin-left: -0.03em; }
+#ending-lines { display: grid; gap: 12px; font-size: 25px; line-height: 1.35; text-wrap: pretty; }
+#ending-lines p { opacity: 0; animation: told 1.2s forwards; animation-delay: calc(var(--n) * 1.5s + 0.6s); }
+@keyframes told { to { opacity: 1; } }
+#ending-on { padding: 9px 22px 11px; font-weight: 600; background: var(--vellum); color: var(--lead); border: 0; }
+
+#undervale { display: grid; grid-template-columns: min(56%, calc(100dvh - 190px)) minmax(0, 1fr); gap: 8px 34px; align-items: start; }
+#chart { display: block; width: 100%; aspect-ratio: 1; grid-row: 1; }
+#chart-line { grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; min-height: 44px; font-weight: 600; font-size: 18px; }
+#chart-go, #down { padding: 4px 14px 6px; font-weight: 600; font-size: 18px; background: none; border: 2px solid rgb(245 234 212 / 0.4); }
+#chart-go:hover, #down:hover { border-color: var(--vellum); }
+#chart-go:disabled { opacity: 0.5; cursor: default; }
+#down { justify-self: start; }
+#chart .glass polygon { stroke: var(--lead); stroke-width: 5; stroke-linejoin: round; }
+#chart .glass .dark { fill: #1f2550; stroke: #161a3a; }
+#chart .road { fill: none; stroke: #f0dcae; stroke-width: 5; stroke-dasharray: 11 8; opacity: 0.8; }
+#chart .river { fill: none; stroke: #6fa4ff; stroke-width: 15; stroke-linecap: round; opacity: 0.85; }
+#chart .ladder { fill: none; stroke: var(--vellum); stroke-width: 4; }
+#chart .hearth { cursor: pointer; outline: none; }
+#chart .hearth .reach { fill: transparent; }
+#chart .hearth path { fill: #2a1d2c; stroke: var(--lead); stroke-width: 3; }
+#chart .hearth .flame { fill: #ff9a3c; stroke: none; }
+#chart .hearth.chosen path:not(.flame), #chart .hearth:focus-visible path:not(.flame) { stroke: #fff; stroke-width: 4; }
+#chart .chest { fill: #e8b84f; stroke: var(--lead); stroke-width: 3; }
+#chart .goal path { fill: #b99a5a; stroke: var(--lead); stroke-width: 4; }
+#chart .goal.on path { fill: #ffcf4a; }
+#chart .you path { fill: #fff; stroke: var(--lead); stroke-width: 5; stroke-linejoin: round; }
+#chart .goals, #chart .names, #chart .marks, #chart .you { pointer-events: none; }
+#chart .names text { font: 600 27px/1 var(--text); fill: var(--vellum); paint-order: stroke; stroke: rgb(20 26 58 / 0.92); stroke-width: 8; stroke-linejoin: round; }
+#chart .names .rumour { opacity: 0.75; }
+#chart .names circle { fill: #ffcf4a; stroke: var(--lead); stroke-width: 3; }
+#journal { grid-column: 2; grid-row: 1 / 3; display: grid; gap: 18px; max-height: calc(100dvh - 150px); padding: 0 8px 0 0; overflow-y: auto; list-style: none; font-size: 18px; line-height: 1.28; }
+#journal h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font: 600 27px/1 var(--display); }
+#journal h4 button { flex: none; padding: 0; font: 600 17px/1 var(--text); color: var(--dawn); background: none; border: 0; }
+#journal .on h4 { color: #ffd98c; }
+#journal p { margin-top: 5px; text-wrap: pretty; }
+#journal .goal { font-weight: 600; }
+#journal .over { opacity: 0.62; }
 
 /* Panels over the game */
 #board, #pause {
@@ -275,7 +359,18 @@ kbd {
 #touch #menu-button { left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); padding: 5px 14px 7px; border-radius: 0; touch-action: manipulation; }
 #touch #map-button { left: calc(max(12px, env(safe-area-inset-left)) + 74px); top: max(12px, env(safe-area-inset-top)); padding: 5px 14px 7px; border-radius: 0; touch-action: manipulation; }
 body:not(:has(#hud.solo)) #map-button { display: none; }
+/* Things to call on in the vale, in a column under the quest. */
+#deeds { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 176px); display: none; gap: 8px; }
+[data-world='vale'] #deeds { display: grid; }
+#touch #deeds button { position: static; width: 58px; height: 58px; font-size: 16px; }
+body:has(#talk:not([hidden])) #touch { visibility: hidden !important; }
 
+/* The vale's half of the screen holds a map and a journal, so it asks for more room than the isles'. */
+[data-world='vale'] #path { grid-template-columns: minmax(0, 1180px) minmax(200px, 280px) minmax(180px, 230px); gap: clamp(20px, 2.6vw, 48px); }
+@media (max-width: 1700px) {
+  [data-world='vale'] #path { grid-template-columns: minmax(0, 1180px); align-items: start; align-content: start; }
+  [data-world='vale'] #school { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: center; margin-top: 12px; }
+}
 @media (max-width: 980px) {
   #path { grid-template-columns: minmax(0, 560px); align-items: start; align-content: start; }
   #map { height: auto; max-height: 70dvh; }
@@ -287,6 +382,15 @@ body:not(:has(#hud.solo)) #map-button { display: none; }
 }
 @media (max-width: 760px) {
   body { font-size: 18px; }
+  #compass { width: calc(100vw - 32px); }
+  #talk { padding: 14px 18px 18px; bottom: 0; width: 100vw; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  #talk-line { font-size: 20px; }
+  #talk-choices button { font-size: 19px; }
+  #think { font-size: 20px; }
+  #ending-lines { font-size: 21px; }
+  #undervale { grid-template-columns: minmax(0, 1fr); }
+  #chart, #chart-line, #journal { grid-column: 1; grid-row: auto; }
+  #journal { max-height: none; }
   .touch #lesson { padding: 8px 14px 10px; }
   #menu { justify-content: flex-end; padding-bottom: 28px; background: linear-gradient(0deg, rgb(20 26 58 / 0.94) 45%, rgb(20 26 58 / 0.3) 75%, transparent); }
   .pitch { font-size: 19px; }
@@ -295,12 +399,22 @@ body:not(:has(#hud.solo)) #map-button { display: none; }
   #board, #pause { padding: 20px 20px 24px; }
   #banner small { font-size: 18px; }
 }
+@media (max-width: 700px) { [data-world='vale'] #school { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) and (min-height: 521px) {
   /* Alone, your health shares the top row with the menu button, and the goal goes underneath. */
   .touch .solo #vitals { left: auto; right: 14px; top: max(16px, env(safe-area-inset-top)); width: calc(100vw - 200px); transform: none; }
   .touch .solo #clock, .touch #lesson, .touch #boss { top: calc(max(12px, env(safe-area-inset-top)) + 62px); }
   #boss { width: calc(100vw - 28px); }
+  .touch #compass { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
+  .touch [data-world='vale'] #boss { top: calc(max(12px, env(safe-area-inset-top)) + 178px); }
+  .touch #quest { left: max(14px, env(safe-area-inset-left)); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 100px); width: min(270px, 66vw); text-align: left; }
+  .touch #quest-name { font-size: 23px; }
+  .touch [data-world='vale'] #feed { top: calc(max(12px, env(safe-area-inset-top)) + 236px); }
+  .touch #purse { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 100px); left: auto; right: 14px; text-align: right; font-size: 16px; line-height: 1.3; }
+  .touch #think { bottom: 330px; }
 }
+.touch :is(#purse, #use) kbd { display: none; }
+.touch #use { padding-left: 16px; top: 54%; font-size: 19px; }
 @media (max-height: 520px) {
   body { font-size: 17px; }
   h1 { font-size: 72px; }
@@ -328,6 +442,21 @@ body:not(:has(#hud.solo)) #map-button { display: none; }
   #controls { font-size: 16px; gap: 3px 12px; grid-template-columns: auto 1fr auto 1fr; }
   .touch #vitals { width: calc(240px + var(--more, 0) * 8px); bottom: 10px; top: auto; }
   #time { font-size: 32px; }
+  .touch #compass { width: 34vw; }
+  .touch #quest { left: max(12px, env(safe-area-inset-left)); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 46px); width: 30vw; text-align: left; }
+  #quest-name { font-size: 21px; }
+  #quest-more { font-size: 16px; }
+  .touch #deeds { top: max(12px, env(safe-area-inset-top)); grid-auto-flow: column; }
+  .touch #purse { left: 50%; bottom: 62px; display: flex; gap: 14px; transform: translateX(-50%); font-size: 15px; white-space: nowrap; }
+  .touch [data-world='vale'] #feed { top: calc(max(12px, env(safe-area-inset-top)) + 150px); }
+  .touch #think { bottom: 86px; width: 46vw; font-size: 18px; }
+  #talk { bottom: 0; padding: 10px 22px 14px; max-height: 78dvh; }
+  #talk-name { font-size: 26px; }
+  #talk-line { font-size: 19px; min-height: 0; margin-top: 4px; }
+  #talk-choices { margin-top: 6px; }
+  #talk-choices button { font-size: 18px; padding: 4px 12px 5px; }
+  #ending { gap: 12px; }
+  #ending-lines { font-size: 19px; gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { transition-duration: 0.01ms !important; animation: none !important; }

@@ -8,7 +8,10 @@ const STONE = 0x8d8aa3;
 const DARK_STONE = 0x4f4e6b;
 const ROSE_RADIUS = R * 0.46;
 
-export function buildArena(scene: THREE.Scene) {
+export function buildArena(outside: THREE.Scene) {
+  // Somewhere else entirely, none of this is there: not even its light.
+  const scene = new THREE.Group();
+  outside.add(scene);
   const stone = new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.95, flatShading: true });
   const dark = new THREE.MeshStandardMaterial({ color: DARK_STONE, roughness: 1, flatShading: true });
 
@@ -42,7 +45,7 @@ export function buildArena(scene: THREE.Scene) {
   const distant = addDistantAbbeys(scene);
 
   const fog = new THREE.Fog(0xb08aa6, 60, 330);
-  scene.fog = fog;
+  outside.fog = fog;
   scene.add(new THREE.HemisphereLight(0x8095f0, 0xb87468, 1.25));
   const sun = new THREE.DirectionalLight(0xffb48a, 2.2);
   sun.position.copy(SUN);
@@ -70,6 +73,11 @@ export function buildArena(scene: THREE.Scene) {
   };
   roam(false);
 
+  const show = (on: boolean) => {
+    scene.visible = on;
+    if (on) outside.fog = fog;
+  };
+
   const update = (t: number, eye: THREE.Vector3, focus: THREE.Vector3) => {
     clouds.material.uniforms.time.value = t;
     clouds.sea.position.set(eye.x, clouds.sea.position.y, eye.z);
@@ -80,7 +88,7 @@ export function buildArena(scene: THREE.Scene) {
     sun.target.position.set(snap(focus.x), snap(focus.y), snap(focus.z));
     sun.position.copy(SUN).multiplyScalar(wide ? 1.6 : 1).add(sun.target.position);
   };
-  return { sun, update, roam };
+  return { sun, update, roam, show };
 }
 const SUN = new THREE.Vector3(-26, 17, -20);
 
@@ -292,7 +300,7 @@ const SKY_GLSL = /* glsl */ `
     return mix(c, top, smoothstep(0.12, 0.62, h));
   }`;
 
-function addSky(scene: THREE.Scene) {
+function addSky(scene: THREE.Group) {
   const all = new THREE.Group();
   scene.add(all);
   const sky = new THREE.Mesh(
@@ -367,7 +375,7 @@ function addSky(scene: THREE.Scene) {
   return all;
 }
 
-function addClouds(scene: THREE.Scene) {
+function addClouds(scene: THREE.Group) {
   const material = new THREE.ShaderMaterial({
     transparent: true,
     uniforms: { time: { value: 0 } },
@@ -397,7 +405,7 @@ function addClouds(scene: THREE.Scene) {
 }
 
 /** Silhouettes of other abbeys poking out of the cloud, for a sense of scale. */
-function addDistantAbbeys(scene: THREE.Scene) {
+function addDistantAbbeys(scene: THREE.Group) {
   const all = new THREE.Group();
   scene.add(all);
   const rnd = seeded(23);

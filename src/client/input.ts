@@ -30,7 +30,15 @@ export class Controls {
   onCapture: (captured: boolean) => void = () => {};
   /** Tab or M while playing. True if there was a map to open. */
   onMap: () => boolean = () => false;
+  /** First look at any key pressed while playing. True if it was meant for something else. */
+  onKey: (code: string) => boolean = () => false;
+  /** A click or a tap on the view while playing. True if it was meant for something else. */
+  onClick: () => boolean = () => false;
+  onWheel: (down: boolean) => void = () => {};
+  /** Set while there's something to read: the view stays where it is. */
+  still = false;
   readonly thumbs = new Map<number, HTMLButtonElement>();
+  private readonly down = new Set<string>();
   private held = 0;
   /** Taps shorter than one tick would otherwise be missed. */
   private tapped = 0;
@@ -48,6 +56,14 @@ export class Controls {
         e.preventDefault();
         this.scoreboard = true;
       }
+      if (this.captured && !e.ctrlKey && !e.metaKey) {
+        this.down.add(e.code);
+        if (e.repeat ? this.taken.has(e.code) : this.onKey(e.code)) {
+          this.taken.add(e.code);
+          e.preventDefault();
+          return;
+        }
+      }
       const k = CODES[e.code];
       if (!k || !this.captured) return;
       e.preventDefault();
@@ -55,13 +71,16 @@ export class Controls {
     });
     addEventListener('keyup', (e) => {
       if (e.code === 'Tab') this.scoreboard = false;
+      this.down.delete(e.code);
+      this.taken.delete(e.code);
       const k = CODES[e.code];
       if (k) this.held &= ~k;
     });
     addEventListener('blur', () => this.release());
     canvas.addEventListener('mousedown', (e) => {
-      if (this.captured && BUTTONS[e.button]) this.press(BUTTONS[e.button]);
+      if (this.captured && !this.onClick() && BUTTONS[e.button]) this.press(BUTTONS[e.button]);
     });
+    addEventListener('wheel', (e) => { if (this.captured) this.onWheel(e.deltaY > 0); }, { passive: true });
     addEventListener('mouseup', (e) => { this.held &= ~(BUTTONS[e.button] ?? 0); });
     addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousemove', (e) => {
@@ -82,6 +101,10 @@ export class Controls {
     });
     if (isTouch) this.setUpTouch(touch);
   }
+
+  private readonly taken = new Set<string>();
+  /** Whether a key is down, by where it is on the keyboard. */
+  isDown(code: string) { return this.down.has(code); }
 
   private touchActive = false;
   private capturedAt = 0;
@@ -133,7 +156,7 @@ export class Controls {
       if (Math.cos(a) < -0.38) keys |= Key.Left;
       if (Math.cos(a) > 0.38) keys |= Key.Right;
     }
-    return { keys: this.captured ? keys : 0, yaw: this.yaw, pitch: this.pitch };
+    return { keys: this.captured && !this.still ? keys : 0, yaw: this.yaw, pitch: this.pitch };
   }
 
   private press(k: number) {
@@ -144,10 +167,13 @@ export class Controls {
   private release() {
     this.held = 0;
     this.tapped = 0;
+    this.down.clear();
+    this.taken.clear();
     this.scoreboard = false;
   }
 
   private turn(dx: number, dy: number) {
+    if (this.still) return;
     // Rounding keeps input messages short and is far finer than anyone can aim.
     const snap = (n: number) => Math.round(n * 1000) / 1000;
     this.yaw = snap(this.yaw - dx * this.sensitivity);
@@ -159,7 +185,7 @@ export class Controls {
     const knob = this.stickEl.firstElementChild as HTMLElement;
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (!this.captured) return;
+      if (!this.captured || this.onClick()) return;
       if (e.clientX < innerWidth * 0.45 && this.stick.id < 0) {
         this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
         this.stickEl.style.left = `${e.clientX}px`;

@@ -8,6 +8,7 @@ import {
 } from '../src/solo/progress';
 import { Isles } from '../src/solo/isles';
 import { BLADE_TRIALS, TrialRun } from '../src/solo/trials';
+import { VALE_WORTH } from '../src/vale/state';
 import { play, standIn } from './play';
 
 const idle: Input = { keys: 0, yaw: 0, pitch: 0 };
@@ -198,7 +199,8 @@ describe('progress', () => {
 
   it('there is a point for every pane, and it takes most of what the isles have to earn them all', () => {
     expect(LEVELS.length).toBe(BLADE.length);
-    const all = [...WORTH.values()].reduce((a, b) => a + b, 0);
+    const vale = VALE_WORTH.reduce((n, [, xp]) => n + xp, 0);
+    const all = [...WORTH.values()].reduce((a, b) => a + b, 0) - vale;
     expect(all).toBeGreaterThan(LEVELS.at(-1)! * 1.15);
     expect(all).toBeLessThan(LEVELS.at(-1)! * 1.85);
   });

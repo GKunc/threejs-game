@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#1b2550">
-  <meta name="description" content="Explore a broken abbey among the clouds, laser sword in hand: find the masters who stayed, learn what they know, and mend the great window.">
+  <meta name="description" content="Ride through a valley that grew over the wreck of an enormous ship, laser sword in hand: hear people out, hunt what the broken glass got into, and live with what you choose.">
   <title>Star Monks</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
 </head>
@@ -13,7 +13,7 @@
 
   <main id="menu">
     <h1>Star Monks</h1>
-    <p class="pitch">The great window broke, and its glass came down all over the isles. Cross the sky, find the masters who stayed, and learn what they know.</p>
+    <p class="pitch">The great window broke, and most of its glass came down in the valley under the isles, where people live. Some of it got into the animals. Go and see what you can do.</p>
     <form id="play">
       <label for="name">Your name</label>
       <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Novice">
@@ -22,7 +22,8 @@
         <div id="colors"></div>
       </fieldset>
       <div class="actions">
-        <button type="submit" id="start" class="primary">Play solo</button>
+        <button type="submit" id="start" class="primary">Go down to the Undervale</button>
+        <button type="button" id="isles">Explore the isles</button>
         <button type="button" id="quick">Play online</button>
         <button type="button" id="friends">Play with friends</button>
         <button type="button" id="practice">Practise against bots</button>
@@ -35,6 +36,11 @@
     <div id="path-main">
       <header><h2 id="path-title">The Isles</h2><button type="button" id="path-back">Back to the isles</button></header>
       <p id="path-standing"><span id="path-level"></span> <button type="button" id="path-points"></button></p>
+      <div id="undervale" hidden>
+        <svg id="chart" role="group" aria-label="Map of the Undervale"></svg>
+        <p id="chart-line"><span id="chart-hearth" aria-live="polite"></span> <button type="button" id="chart-go">Travel there</button></p>
+        <ul id="journal"></ul>
+      </div>
       <svg id="map" role="group" aria-label="Map of the isles"></svg>
       <div id="isle" aria-live="polite">
         <h3 id="isle-name"></h3>
@@ -42,6 +48,7 @@
         <ul id="isle-facts"></ul>
         <p id="isle-bell"></p>
         <div class="actions"><button type="button" id="travel">Travel to the bell</button></div>
+        <button type="button" id="down">Take the ferry down to the Undervale</button>
       </div>
       <p id="path-saving" hidden>This browser won't let the game save anything, so your progress lasts until you close the page.</p>
     </div>
@@ -68,6 +75,8 @@
       <svg id="lesson-count" viewBox="0 0 84 34"></svg>
       <p id="lesson-hint"></p>
     </div>
+    <canvas id="compass" hidden></canvas>
+    <div id="quest" hidden><h2 id="quest-name"></h2><p id="quest-goal"></p><p id="quest-more"></p></div>
     <ol id="feed"></ol>
     <div id="crosshair"></div>
     <div id="vitals">
@@ -76,6 +85,8 @@
     </div>
     <ul id="powers"></ul>
     <p id="banner"></p>
+    <ul id="purse" hidden><li id="coin"></li><li id="sprigs"></li><li><span id="draughts"></span><kbd>H</kbd></li></ul>
+    <p id="think"></p>
     <p id="hint"></p>
     <p id="ping"></p>
   </div>
@@ -84,6 +95,7 @@
     <div id="stick"><i></i></div>
     <button id="menu-button" type="button">Menu</button>
     <button id="map-button" type="button">Map</button>
+    <div id="deeds"><button id="deed-hart" type="button" hidden>Hart</button><button id="deed-listen" type="button">Listen</button><button id="deed-drink" type="button">Drink</button></div>
   </div>
 
   <section id="board" hidden>
@@ -91,6 +103,17 @@
     <table><thead><tr><th>Monk</th><th>Wins</th><th>Falls</th></tr></thead><tbody id="rows"></tbody></table>
     <p id="board-note"></p>
   </section>
+
+  <button type="button" id="use" hidden><kbd>E</kbd><span id="use-text"></span></button>
+
+  <section id="talk" hidden aria-live="polite">
+    <h2 id="talk-name"></h2>
+    <p id="talk-line"></p>
+    <ol id="talk-choices"></ol>
+    <button type="button" id="talk-next">Go on</button>
+  </section>
+
+  <section id="ending" hidden aria-live="polite"><h2 id="ending-title"></h2><div id="ending-lines"></div><button type="button" id="ending-on">Go on</button></section>
 
   <div id="eyes" aria-hidden="true"></div>
 

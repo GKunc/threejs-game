@@ -82,6 +82,27 @@ export const SECOND_WIND = { heal: 70, focus: 40 };
 export const GLIDE = { sink: 1.7, speed: 10.5, lift: 8 };
 /** Running with nobody to fight nearby. */
 export const STRIDE_SPEED = 9.2;
+/** On the hart: how fast it trots and gallops, how quickly it changes its mind, and what a gallop costs in focus. */
+export const RIDE = { trot: 12, gallop: 18.5, accel: 25, jump: 9.6, effort: FOCUS_REGEN + 9 * DT, blown: 1.6 * TICK_RATE };
+
+/** What a creature does instead of swinging a sword. */
+export interface Blow extends Swing {
+  /** Goes over or under anybody whose feet are this much higher or lower. */
+  height?: number;
+  /** Too heavy to guard against: get out of the way. */
+  heavy?: boolean;
+  /** Carries them forward this fast while it lasts. */
+  rush?: number;
+}
+export const BITE: Blow = { windup: 11, active: 3, total: 28, damage: 11, arc: 0.8, range: 1.7 };
+export const POUNCE: Blow = { windup: 15, active: 9, total: 42, damage: 16, arc: 0.9, range: 1.3, rush: 13, shove: 7, height: 1.6 };
+export const SWIPE: Blow = { windup: 15, active: 4, total: 38, damage: 22, arc: 1.4, range: 2.5, shove: 7 };
+export const SLAM: Blow = { windup: 24, active: 3, total: 60, damage: 32, arc: Math.PI, range: 4.4, shove: 11, heavy: true, height: 0.9 };
+export const CHARGE: Blow = { windup: 26, active: 30, total: 80, damage: 28, arc: 0.9, range: 1.5, rush: 15, shove: 13, heavy: true };
+/** How long something big is helpless once you've worn its footing down. */
+export const STAGGER = 42;
+/** How much of that footing a push takes away. */
+export const PUSH_POISE = 45;
 
 export const GUARD_ARC = 1.3;
 export const PARRY_TICKS = 6;
