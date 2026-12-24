@@ -113,7 +113,7 @@ Skills only work in single player, so online duels stay even. Progress is saved 
 
 Your fighter moves immediately in your browser and is corrected by the server if they disagree. Other players are drawn about 130 ms in the past so they move smoothly, and the server allows for that when it judges whether your swing hit.
 
-There are no model, texture or sound files. Everything is generated in code, so the download is about 250 KB.
+There are no model, texture or sound files. Everything is generated in code, so the download is about 480 KB.
 
 That includes the people. `human.ts` sculpts them out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. To add a face, add a line to `LOOKS` in `human.ts`.
 
