@@ -77,7 +77,7 @@ export class Sound {
     this.whoosh(volume * 0.8, 900, 5200, 0.3);
     this.tone(volume * 0.2, 'triangle', 420, 1700, 0.3);
   }
-  /** Something went right: two glass notes, or a whole rising chord for something big. */
+  /** Something went right: two bright notes, or a whole rising chord for something big. */
   chime(volume: number, grand = false) {
     (grand ? [523, 659, 784, 1046, 1318] : [784, 1046]).forEach((f, i) => {
       this.tone(volume * 0.2, 'triangle', f, f * 0.998, grand ? 1.5 : 0.5, 0, i * 0.09);
@@ -118,7 +118,7 @@ export class Sound {
   }
   jump(volume: number) { this.whoosh(volume * 0.22, 300, 900, 0.14); }
   dash(volume: number) { this.whoosh(volume * 0.5, 700, 2400, 0.2); }
-  shatter(volume: number) {
+  burst(volume: number) {
     this.whoosh(volume * 0.5, 7000, 3000, 0.3);
     for (let i = 0; i < 9; i++) this.tone(volume * 0.07, 'triangle', 1500 + Math.random() * 3600, 1400, 0.18 + Math.random() * 0.4, 0, i * 0.035);
   }
@@ -150,7 +150,7 @@ export class Sound {
     for (let i = 0; i < 5; i++) this.tone(volume * 0.4, 'sawtooth', 340 - i * 14, 190, 0.075, 1100, i * 0.085);
     this.whoosh(volume * 0.3, 2400, 700, 0.42);
   }
-  /** A lot of glass, moving that had been still. */
+  /** A lot of iron, moving that had been still. */
   waking(volume: number) {
     for (const [f, d] of [[110, 0], [164.8, 0.35], [220, 0.7], [261.6, 1.05], [329.6, 1.4]]) {
       this.tone(volume * 0.16, 'sine', f, f * 1.003, 3.2, 0, d);

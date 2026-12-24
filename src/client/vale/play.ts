@@ -418,8 +418,8 @@ export class ValePlay {
     else if (n.kind === 'lamps') {
       sound.toll(0.9);
       hud.tell('The lamps go out', 'All of them, all at once.');
-    } else if (n.kind === 'glass') {
-      effects.shatter({ x: at!.x, y: at!.y - 0.9, z: at!.z }, 0);
+    } else if (n.kind === 'ember') {
+      effects.burst({ x: at!.x, y: at!.y - 0.9, z: at!.z }, 0);
       effects.spark(at!, 0x9db8ff, 40, 6);
       sound.chime(0.9, true);
     } else if (n.kind === 'boss') {
@@ -434,9 +434,9 @@ export class ValePlay {
       hud.bossSays(n.says);
       const hue = this.saga!.status.boss?.hue ?? 1;
       const big = n.who === 'saint' ? 2.3 : n.who === 'averil' ? 1 : 1.5;
-      effects.shatter(at!, n.who === 'saint' && n.phase === 1 ? 0 : hue, 110, big);
+      effects.burst(at!, hue, 110, big);
       effects.push(at!.x, at!.y, at!.z, controls.yaw + Math.PI);
-      sound.shatter(0.9);
+      sound.burst(0.9);
       sound.gong(0.8);
       if (n.who === 'heron') sound.croak(0.9);
       this.a.shake(0.45);
@@ -448,7 +448,7 @@ export class ValePlay {
       sound.chime(0.6);
     } else if (n.kind === 'crash') {
       effects.spark(at!.setY(at!.y + 0.9), 0xffe2b0, 60, 8);
-      effects.shatter({ x: at!.x, y: at!.y - 0.9, z: at!.z }, 3, 40);
+      effects.burst({ x: at!.x, y: at!.y - 0.9, z: at!.z }, 3, 40);
       sound.crumble(1);
       sound.gong(0.5);
       this.a.shake(0.6);
@@ -457,9 +457,9 @@ export class ValePlay {
       const near = Math.min(1, 7 / (at!.distanceTo(this.a.stage.camera.position) + 1));
       if (n.how === 'song') sound.song(near);
       else {
-        effects.shatter({ x: n.x, y: n.y - 0.2, z: n.z }, n.hue, n.how === 'pane' ? 30 : 20, 1.3);
+        effects.burst({ x: n.x, y: n.y - 0.2, z: n.z }, n.hue, n.how === 'coal' ? 30 : 20, 1.3);
         effects.whirl({ x: n.x, y: n.y - 0.85, z: n.z }, n.hue);
-        if (n.how === 'pane') sound.shatter(near * 0.8);
+        if (n.how === 'coal') sound.burst(near * 0.8);
         else { sound.crumble(near); this.a.shake(0.45 * near); }
       }
     } else if (n.kind === 'ending') this.ending(n.title, n.lines);

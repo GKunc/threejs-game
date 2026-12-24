@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { Action, BLOWS, type PlayerState } from '../../shared/player';
-import { at, lancetShape } from '../masonry';
+import { Masonry, at } from '../masonry';
 import { bendLimb } from '../rig';
 import { rod } from '../ships';
-import { LEAD, Leaded, type Mood, burning, eased, follow, glassMaterial, glint, lay, metal, mostly } from './glass';
+import { IRON, type Mood, Plated, burning, eased, emberMaterial, follow, hot, lay, metal, mostly, solid } from './ember';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const [SAPPHIRE, RUBY, EMERALD, AMBER, AMETHYST, PEARL] = [0, 1, 2, 3, 4, 5];
+const [SOOT, CHAR, RUST, BRONZE] = [0x2b2933, 0x3a3540, 0x5a3a2e, 0x8a6636];
+/** How much of what's under the plates is still alight. */
+const HEAT = 0.26;
 const WAIST = 2.08;
 const [SLEEVE, WRIST] = [0.86, 0.84];
 
@@ -37,10 +39,10 @@ const BLOWN: Record<number, [Pose, Pose, Pose]> = {
 };
 const lathe = (pts: Array<[number, number]>, sides: number, start = 0, round = Math.PI * 2) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), sides, start, round);
 
-/** A saint out of the tallest pane there was: four and a half metres of glass and lead, and a staff with a window in the end of it. */
+/** The first of the Quenched: four and a half metres of black iron with the fire still in it, a shut lantern for a head, and a lamplighter's hook. */
 export class Statue {
   readonly group = new THREE.Group();
-  private readonly glass = glassMaterial(0.35);
+  private readonly heat = emberMaterial(0.35);
   private readonly robe = new THREE.Group();
   private readonly torso = new THREE.Group();
   private readonly head = new THREE.Group();
@@ -48,94 +50,98 @@ export class Statue {
   private readonly arms: Array<{ upper: THREE.Group; fore: THREE.Group; hand: THREE.Mesh }> = [];
   /** What comes off at each turn of the fight. */
   private readonly lots: THREE.Object3D[][] = [[], [], []];
-  private readonly shut: THREE.Mesh;
+  /** The light between the slats. */
   private readonly eyes: THREE.Mesh;
   private readonly now = pose({ kneel: 1, lean: 0.16, bow: 0.62, right: V(0.07, 0.42, -0.86), left: V(-0.07, 0.2, -0.88), staff: V(0, 1, 0.02) });
   private step = 0;
   private gait = 0;
 
   constructor() {
-    const { glass, group } = this;
-    // A third of the panes go each time, from all over.
+    const { heat, group } = this;
+    // A third of the plates go each time, from all over.
     const chance = (r: number) => (r < 0.34 ? 1 : r < 0.72 ? 2 : 0);
-    const keep = (parent: THREE.Object3D, l: Leaded) => l.into(parent, glass).forEach((m, i) => this.lots[i].push(m));
+    const keep = (parent: THREE.Object3D, l: Plated) => l.into(parent, solid, heat).forEach((m, i) => this.lots[i].push(m));
+    const iron = mostly(CHAR, [SOOT, SOOT, RUST], 0.45, 0.75, 1.2);
+    const trim = mostly(BRONZE, [RUST], 0.25, 0.8, 1.15);
 
-    const robe = new Leaded(5, 0.022);
-    robe.put(lathe([[1.2, 0], [1.14, 0.34], [1, 0.95], [0.8, 1.55], [0.6, WAIST + 0.06]], 13), (x, y, z, k) =>
-      y < 0.3 ? glint(k() < 0.5 ? AMBER : PEARL, 0.5 + k() * 0.5) : (y < 0.62 && k() < 0.35 ? mostly(AMBER, [PEARL]) : mostly(RUBY, [RUBY, AMETHYST, AMBER], 0.22, 0.2, 0.9))(x, y, z, k), undefined, chance);
+    const robe = new Plated(5, 0.014, HEAT);
+    robe.put(lathe([[1.2, 0], [1.14, 0.34], [1, 0.95], [0.8, 1.55], [0.6, WAIST + 0.06]], 13), (x, y, z, k) => (y < 0.3 ? trim : iron)(x, y, z, k), undefined, chance);
     keep(this.robe, robe);
-    // Folds, in lead.
-    const folds = new Leaded(6);
-    for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.3; folds.lead.add(rod([Math.sin(a) * 1.17, 0.02, Math.cos(a) * 1.17], [Math.sin(a) * 0.62, WAIST, Math.cos(a) * 0.62], 0.035, 0.02, 4), LEAD); }
-    folds.into(this.robe, glass);
+    // Straps from the belt to the hem.
+    const straps = new Masonry(6);
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.3; straps.add(rod([Math.sin(a) * 1.19, 0.02, Math.cos(a) * 1.19], [Math.sin(a) * 0.64, WAIST, Math.cos(a) * 0.64], 0.05, 0.035, 4), IRON); }
+    this.robe.add(shaded(straps.build(), metal));
     group.add(this.robe);
 
-    const chest = new Leaded(7, 0.02);
-    chest.put(lathe([[0.58, -0.04], [0.66, 0.4], [0.76, 0.92], [0.62, 1.2], [0.24, 1.36]], 11), mostly(RUBY, [AMBER, AMETHYST], 0.25, 0.25, 0.95), at(0, 0, 0, 0, 0, [1, 1, 0.74]), chance);
-    chest.put(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 11, 1, true), mostly(AMBER, [PEARL], 0.2, 0.6, 1.1), at(0, 0.02, 0, 0, 0, [1, 1, 0.82]));
+    const chest = new Plated(7, 0.013, HEAT);
+    chest.put(lathe([[0.58, -0.04], [0.66, 0.4], [0.76, 0.92], [0.62, 1.2], [0.24, 1.36]], 11), iron, at(0, 0, 0, 0, 0, [1, 1, 0.74]), chance);
+    chest.put(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 11, 1, true), trim, at(0, 0.02, 0, 0, 0, [1, 1, 0.82]));
     keep(this.torso, chest);
-    // The mantle goes altogether, the first time.
-    const mantle = new Leaded(8, 0.022);
-    mantle.put(lathe([[1.42, -1.75], [1.24, -0.9], [1, 0.1], [0.92, 0.86], [0.62, 1.28], [0.3, 1.42]], 9, -1.95, 3.9), mostly(SAPPHIRE, [AMETHYST, EMERALD, PEARL], 0.26, 0.22, 0.95), at(0, 0, 0.02, 0, 0, [1, 1, 0.86]), 1);
+    // The cloak goes altogether, the first time.
+    const cloak = new THREE.Group();
+    const cloth = new Plated(8, 0);
+    const wool = mostly(0x34303c, [0x292631, 0x3d3440], 0.4, 0.85, 1.1);
+    cloth.put(lathe([[1.42, -1.75], [1.24, -0.9], [1, 0.1], [0.92, 0.86], [0.62, 1.28], [0.3, 1.42]], 9, -1.95, 3.9), wool, at(0, 0, 0.02, 0, 0, [1, 1, 0.86]));
     const back = lathe([[1.4, -1.75], [1.22, -0.9], [0.98, 0.1], [0.9, 0.86], [0.6, 1.28]], 9, -1.95, 3.9);
     const flip = back.index!.array;
     for (let i = 0; i < flip.length; i += 3) [flip[i], flip[i + 1]] = [flip[i + 1], flip[i]];
-    mantle.put(back, mostly(AMBER, [RUBY], 0.2, 0.2, 0.5), at(0, 0, 0.02, 0, 0, [1, 1, 0.86]), 1);
-    const cloak = new THREE.Group();
-    mantle.into(cloak, glass);
+    cloth.put(back, mostly(0x5a3129, [0x482621], 0.3, 0.85, 1.1), at(0, 0, 0.02, 0, 0, [1, 1, 0.86]));
+    cloth.into(cloak, solid);
     this.torso.add(cloak);
     this.lots[1].push(cloak);
 
-    const face = new Leaded(9, 0.012);
-    face.put(new THREE.SphereGeometry(0.3, 9, 8), (x, y, z, k) => (z < 0.02 ? undefined : mostly(SAPPHIRE, [AMETHYST], 0.2, 0.3, 0.8)(x, y, z, k)), at(0, 0.32, 0, 0, 0, [0.84, 1.16, 0.92]));
-    // The face itself is one piece, painted, the way they always were.
-    const skin = new THREE.Mesh(new THREE.SphereGeometry(0.306, 18, 14, Math.PI, Math.PI).scale(0.84, 1.16, 0.92), painted);
-    skin.position.y = 0.32;
-    this.head.add(skin);
-    face.put(lathe([[0.42, -0.16], [0.4, 0.2], [0.36, 0.5], [0.2, 0.7], [0.02, 0.76]], 8, -2, 4), mostly(SAPPHIRE, [PEARL], 0.2, 0.3, 0.95), at(0, 0.02, 0.03), (r) => (r < 0.4 ? 2 : 0));
-    // A face is six lines of lead, if you know which six.
-    const on = (x: number, y: number, out = 0.006): [number, number, number] => [x, y, -(0.2815 * Math.sqrt(Math.max(0, 1 - (x / 0.257) ** 2 - ((y - 0.32) / 0.355) ** 2)) + out)];
-    const line = (pts: Array<[number, number]>, r = 0.009) => { for (let i = 1; i < pts.length; i++) face.lead.add(rod(on(...pts[i - 1]), on(...pts[i]), r, r, 5), LEAD); };
-    for (const s of [-1, 1]) line([[s * 0.035, 0.42], [s * 0.09, 0.452], [s * 0.16, 0.44], [s * 0.2, 0.405]], 0.01);
-    line([[0.035, 0.42], [0.026, 0.33], [0.042, 0.262], [-0.012, 0.25]]);
-    line([[-0.06, 0.172], [-0.02, 0.182], [0, 0.176], [0.02, 0.182], [0.06, 0.172]], 0.008);
-    line([[-0.03, 0.146], [0.03, 0.146]], 0.005);
-    keep(this.head, face);
-    const lids = new Leaded(10);
-    for (const s of [-1, 1]) lids.lead.add(rod(on(s * 0.055, 0.376), on(s * 0.11, 0.362), 0.01, 0.011, 5), LEAD).add(rod(on(s * 0.11, 0.362), on(s * 0.165, 0.376), 0.011, 0.009, 5), LEAD);
-    lids.into(this.head, glass);
-    this.shut = this.head.children.at(-1) as THREE.Mesh;
-    this.eyes = new THREE.Mesh(new THREE.BufferGeometry(), burning);
-    const lit = new Leaded(11).lead;
-    for (const s of [-1, 1]) lit.add(new THREE.SphereGeometry(0.03, 8, 6).scale(1.5, 0.62, 0.5), glint(AMBER, 1.7), at(...on(s * 0.11, 0.375, 0), -s * 0.42), 0, 0);
-    this.eyes.geometry = lit.build();
+    // No face: a lantern, six-sided, with the shutters closed.
+    const helm = new Masonry(9);
+    const [wide, low, high] = [0.31, 0.02, 0.62];
+    helm.add(new THREE.CylinderGeometry(wide * 0.86, wide * 0.78, high - low, 6).rotateY(Math.PI / 6), 0x1a181f, at(0, (low + high) / 2, 0));
+    for (let n = 0; n < 6; n++) {
+      const a = (n / 6) * Math.PI * 2 + Math.PI / 6;
+      helm.add(rod([Math.sin(a) * wide * 0.98, low - 0.03, Math.cos(a) * wide * 0.98], [Math.sin(a) * wide * 1.06, high + 0.02, Math.cos(a) * wide * 1.06], 0.034, 0.034, 5), BRONZE);
+      const side = at(0, 0, 0, (n / 6) * Math.PI * 2);
+      for (let k = 0; k < 5; k++) helm.add(new THREE.BoxGeometry(wide * 0.98, 0.1, 0.022), k % 2 ? CHAR : 0x46404c, side.clone().multiply(at(0, low + 0.075 + k * 0.115, wide * 0.89, 0, 0.5)));
+    }
+    helm.add(new THREE.CylinderGeometry(wide * 1.12, wide * 1.12, 0.06, 6).rotateY(Math.PI / 6), BRONZE, at(0, low - 0.03, 0));
+    helm.add(new THREE.CylinderGeometry(wide * 0.34, wide * 1.32, 0.26, 6).rotateY(Math.PI / 6), CHAR, at(0, high + 0.13, 0));
+    helm.add(new THREE.CylinderGeometry(wide * 0.3, wide * 0.36, 0.1, 6), BRONZE, at(0, high + 0.31, 0)).add(new THREE.TorusGeometry(0.1, 0.022, 5, 12), IRON, at(0, high + 0.44, 0));
+    this.head.add(shaded(helm.build(), metal));
+    const light = new Masonry(11);
+    for (const n of [2, 3, 4]) for (let k = 0; k < 4; k++) light.add(new THREE.BoxGeometry(wide * 0.84, 0.024, 0.012), hot(1.1), at(0, 0, 0, (n / 6) * Math.PI * 2).multiply(at(0, low + 0.132 + k * 0.115, wide * 0.885)), 0, 0.2);
+    this.eyes = new THREE.Mesh(light.build(), burning);
     this.head.add(this.eyes);
-    // The halo: a rose window with the middle taken out for her to stand in.
-    const halo = new Leaded(12, 0.016);
-    const rays = 15;
-    for (const side of [0, Math.PI]) halo.put(new THREE.RingGeometry(0.5, 0.92, rays, 1), (x, y, _z, k) => glint(Math.round((Math.atan2(y, x) / Math.PI) * rays) % 2 ? AMBER : RUBY, 0.6 + k() * 0.5), at(0, 0.38, 0.24, side), chance);
-    halo.lead.add(new THREE.TorusGeometry(0.93, 0.026, 5, 30), 0xb98a3c, at(0, 0.38, 0.24)).add(new THREE.TorusGeometry(0.49, 0.02, 5, 24), 0xb98a3c, at(0, 0.38, 0.24));
-    keep(this.head, halo);
+    // She still has a piece of the hoop that held the cage together. It went round her when it fell.
+    const hoop = new Masonry(12);
+    hoop.add(new THREE.TorusGeometry(1.02, 0.07, 6, 26, 4.3), IRON, at(0, 0.3, 0.42, 0, 0.1, 1, 0.7), 0.012);
+    for (let n = 0; n < 8; n++) { const a = 0.7 + (n / 7.6) * 4.3; const long = 1.3 + ((n * 37) % 10) * 0.05; hoop.add(rod([Math.cos(a) * 0.98, 0.3 + Math.sin(a) * 0.98, 0.42], [Math.cos(a) * long, 0.3 + Math.sin(a) * long, 0.46], 0.045, 0.014, 5), n % 3 ? IRON : RUST); }
+    const ring = shaded(hoop.build(), metal);
+    this.torso.add(ring);
+    ring.position.y = 1.02;
+    this.lots[2].push(ring);
     this.head.position.y = 1.34;
     this.torso.add(this.head);
     group.add(this.torso);
 
     for (const s of [1, -1]) {
       const [upper, fore] = [new THREE.Group(), new THREE.Group()];
-      new Leaded(14 + s, 0.016).put(new THREE.CylinderGeometry(0.21, 0.24, SLEEVE, 7, 2, true).translate(0, -SLEEVE / 2, 0), mostly(RUBY, [AMETHYST, AMBER], 0.2, 0.25, 0.9)).put(new THREE.SphereGeometry(0.27, 7, 5), mostly(AMBER, [RUBY], 0.3, 0.4, 0.9)).into(upper, glass);
-      new Leaded(17 + s, 0.016).put(new THREE.CylinderGeometry(0.17, 0.34, WRIST, 7, 2, true).translate(0, -WRIST / 2, 0), (x, y, z, k) => (y < -WRIST * 0.72 ? glint(AMBER, 0.5 + k() * 0.5) : mostly(RUBY, [AMETHYST], 0.2, 0.25, 0.9)(x, y, z, k))).put(new THREE.CircleGeometry(0.33, 7).rotateX(Math.PI / 2), () => undefined, at(0, -WRIST + 0.02, 0)).into(fore, glass);
-      const hand = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13).scale(0.8, 1.15, 1), pale);
+      new Plated(14 + s, 0.012, HEAT).put(new THREE.CylinderGeometry(0.21, 0.24, SLEEVE, 7, 2, true).translate(0, -SLEEVE / 2, 0), iron).put(new THREE.SphereGeometry(0.3, 7, 5), trim).into(upper, solid, heat);
+      new Plated(17 + s, 0.012, HEAT).put(new THREE.CylinderGeometry(0.17, 0.27, WRIST, 7, 2, true).translate(0, -WRIST / 2, 0), (x, y, z, k) => (y < -WRIST * 0.72 ? trim : iron)(x, y, z, k)).put(new THREE.SphereGeometry(0.19, 7, 5), iron).into(fore, solid, heat);
+      const hand = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13).scale(0.8, 1.15, 1), gauntlet);
       hand.castShadow = true;
       group.add(upper, fore, hand);
       this.arms.push({ upper, fore, hand });
     }
 
-    const top = new Leaded(30, 0.02);
-    const blade = lancetShape(0.52, 1.5);
-    for (const side of [0, Math.PI]) top.put(new THREE.ShapeGeometry(blade, 3), mostly(AMBER, [RUBY, PEARL], 0.34, 0.6, 1.2), at(0, 1.62, side ? 0.02 : -0.02, side));
-    top.lead.add(rod([0, -2.48, 0], [0, 1.7, 0], 0.052, 0.046, 7), LEAD).add(new THREE.SphereGeometry(0.11, 7, 5), 0xb98a3c, at(0, 1.6, 0)).add(new THREE.ConeGeometry(0.09, 0.3, 6), 0xb98a3c, at(0, -2.42, 0, 0, Math.PI));
-    for (const s of [-1, 1]) top.lead.add(rod([s * 0.27, 1.64, 0], [s * 0.27, 2.62, 0], 0.024, 0.02, 4), LEAD).add(rod([s * 0.27, 2.62, 0], [0, 3.16, 0], 0.02, 0.008, 4), LEAD);
-    top.into(this.staff, glass);
+    // What lamplighters carry: a spike, a hook for the ring on top of the lantern, and a dead lantern hung from it.
+    const pole = new Masonry(30);
+    pole.add(rod([0, -2.48, 0], [0, 1.7, 0], 0.056, 0.05, 7), 0x4a352a).add(new THREE.ConeGeometry(0.09, 0.3, 6), BRONZE, at(0, -2.42, 0, 0, Math.PI));
+    for (const y of [-1.2, 0.5, 1.62]) pole.add(new THREE.CylinderGeometry(0.085, 0.085, 0.13, 7), BRONZE, at(0, y, 0));
+    const blade = new THREE.Shape();
+    blade.moveTo(-0.07, 0);
+    blade.lineTo(-0.11, 0.8); blade.quadraticCurveTo(-0.06, 1.3, 0.02, 1.62); blade.quadraticCurveTo(0.1, 1.25, 0.1, 0.72);
+    blade.quadraticCurveTo(0.5, 0.92, 0.72, 0.42); blade.quadraticCurveTo(0.74, 0.12, 0.52, -0.06); blade.quadraticCurveTo(0.58, 0.3, 0.42, 0.44); blade.quadraticCurveTo(0.24, 0.52, 0.08, 0.2);
+    blade.closePath();
+    pole.add(new THREE.ExtrudeGeometry(blade, { depth: 0.05, bevelEnabled: false, curveSegments: 5 }).translate(0, 1.6, -0.025), 0x55505c);
+    pole.add(rod([0.55, 1.6, 0], [0.55, 1.34, 0], 0.012, 0.012, 4), IRON).add(new THREE.ConeGeometry(0.17, 0.14, 6), BRONZE, at(0.55, 1.28, 0)).add(new THREE.CylinderGeometry(0.12, 0.1, 0.3, 6), 0x1a181f, at(0.55, 1.06, 0)).add(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 6), BRONZE, at(0.55, 0.9, 0));
+    this.staff.add(shaded(pole.build(), metal));
     group.add(this.staff);
   }
 
@@ -182,10 +188,9 @@ export class Statue {
 
     this.lots[1].forEach((o) => { o.visible = mood.phase < 1; });
     this.lots[2].forEach((o) => { o.visible = mood.phase < 2; });
-    this.shut.visible = !mood.awake;
     this.eyes.visible = mood.awake;
-    const light = mood.awake ? 0.85 + mood.phase * 0.18 + (p.action === Action.Call ? 0.5 : 0) : 0.3 + Math.sin(t * 0.7) * 0.06;
-    this.glass.emissiveIntensity += (light - this.glass.emissiveIntensity) * eased(2.4, dt);
+    const light = mood.awake ? 0.6 + mood.phase * 0.2 + (p.action === Action.Call ? 0.6 : 0) : 0.12 + Math.sin(t * 0.7) * 0.05;
+    this.heat.emissiveIntensity += (light - this.heat.emissiveIntensity) * eased(2.4, dt);
   }
 
   private poseOf(p: PlayerState, mood: Mood): { to: Pose; quick: number } {
@@ -200,16 +205,19 @@ export class Statue {
   }
 
   dispose() {
-    this.glass.dispose();
+    this.heat.dispose();
     this.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   }
 }
 const UPRIGHT = pose();
-const pale = metal.clone();
-pale.vertexColors = false;
-pale.color.set(0xd8cfe0);
-pale.metalness = 0.1;
-const painted = new THREE.MeshStandardMaterial({ color: 0xd9cbd0, roughness: 0.35, emissive: 0x8a7684, emissiveIntensity: 0.4 });
+const gauntlet = metal.clone();
+gauntlet.vertexColors = false;
+gauntlet.color.set(0x3a3640);
+const shaded = (g: THREE.BufferGeometry, m: THREE.Material) => {
+  const mesh = new THREE.Mesh(g, m);
+  mesh.castShadow = true;
+  return mesh;
+};
 const up = V(0, 1, 0);
 const turn = new THREE.Quaternion();
 const [from, to_, v, pole, way] = Array.from({ length: 5 }, () => V());

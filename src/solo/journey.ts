@@ -3,9 +3,9 @@ import * as C from '../shared/config';
 import { type Input, type PlayerState, Trait, isAlive, strikeOf } from '../shared/player';
 import type { Room, Script } from '../shared/room';
 import { type GameEvent, NEUTRAL, type World } from '../shared/world';
-import { BELLS, CAMPS, type CampSpec, GONGS, HEARING, HOSTS, HOURS, Hue, type Isle, type Isles, type Person, RINGS, TEACHERS, besideBell, isleOf } from './isles';
+import { BELLS, CAMPS, type CampSpec, GONGS, HEARING, HOSTS, HOURS, type Isle, type Isles, type Person, RINGS, TEACHERS, besideBell, isleOf } from './isles';
 import {
-  GLASS_HP, LESSONS_ID, MOVES, type Move, type Progress, WORTH, buildOf, glassOf, hasDone, hasFound, isMove, knowsMove, levelOf, pointsOf, record,
+  EMBER_HP, LESSONS_ID, MOVES, type Move, type Progress, WORTH, buildOf, embersOf, hasDone, hasFound, isMove, knowsMove, levelOf, pointsOf, record,
 } from './progress';
 import type { Status, Tally } from './scenario';
 import { LATER, Local, Tutor } from './teachers';
@@ -14,7 +14,7 @@ import { BLADE_TRIALS, JUST_SWORDS, TrialRun } from './trials';
 /** Something worth showing or hearing. The screen takes these off the list as it gets to them. */
 export type Note =
   | { kind: 'isle'; isle: Isle; xp: number }
-  | { kind: 'glass'; count: number; x: number; y: number; z: number }
+  | { kind: 'ember'; count: number; x: number; y: number; z: number }
   | { kind: 'bell'; id: string; first: boolean }
   | { kind: 'move'; move: Move; xp: number }
   | { kind: 'taught'; xp: number }
@@ -31,7 +31,7 @@ export type Note =
   /** One of them has told you all it knows. */
   | { kind: 'hour'; name: string; xp: number; left: number }
   | { kind: 'fling'; x: number; y: number; z: number }
-  /** The hollow have seen you. */
+  /** The Quenched have seen you. */
   | { kind: 'roused' }
   /** You're standing somewhere else now, looking that way. */
   | { kind: 'woke'; yaw: number }
@@ -46,13 +46,13 @@ const SIGHT_IN_LESSON = 4;
 const DOWN_TICKS = 75;
 /** How long one of the Hours leaves a line up before going on. */
 const LINE_TICKS = 5.5 * C.TICK_RATE;
-const HOLLOW_NAMES = ['Hollow Monk', 'Hollow Sister', 'Hollow Novice', 'Hollow Brother'];
-const HOLLOW_LOOKS = [4, 3, 0, 2];
-const HOLLOW_ROBE = 0x2a2b45;
+const QUENCHED = ['Quenched Monk', 'Quenched Sister', 'Quenched Novice', 'Quenched Brother'];
+/** Nobody sees their faces, but some are taller than others. */
+const THEIR_LOOKS = [4, 3, 0, 2];
 const RINGS_BY_ID: Record<string, (typeof RINGS)[keyof typeof RINGS]> = RINGS;
 
-/** Someone the glass got to. Stands about until you come close, and won't be led far from home. */
-class Hollow extends Bot {
+/** Someone who put their own light out. Stands about until you come close, and won't be led far from home. */
+class Quencher extends Bot {
   awake = false;
   private face: number;
 
@@ -78,7 +78,7 @@ class Hollow extends Bot {
   protected pickTarget() { return this.prey; }
 }
 
-interface Camp { spec: CampSpec; foes: Map<number, Hollow>; fallen: Map<number, number>; awake: boolean; beaten: boolean }
+interface Camp { spec: CampSpec; foes: Map<number, Quencher>; fallen: Map<number, number>; awake: boolean; beaten: boolean }
 
 /** The open world as it happens: who's near, what you've found, who's teaching you, and who's fighting you. */
 export class Journey implements Script {
@@ -211,7 +211,7 @@ export class Journey implements Script {
     return true;
   }
 
-  /** Glass picked up, and bells, gongs and chimes struck. */
+  /** Embers picked up, and bells, gongs and chimes struck. */
   private touch(p: PlayerState) {
     const blade = this.world.blades.find((b) => b.owner === this.me);
     const swing = strikeOf(p);
@@ -232,14 +232,14 @@ export class Journey implements Script {
       return true;
     };
 
-    for (const g of this.land.glass) {
+    for (const g of this.land.embers) {
       if (hasFound(this.progress, `glass:${g.id}`)) continue;
       const close = Math.hypot(g.x - p.x, g.z - p.z) < 1.5 && Math.abs(g.y - p.y) < 2;
       if (!close && !(blade && Math.hypot(blade.x - g.x, blade.y - g.y - 0.9, blade.z - g.z) < 1.7)) continue;
       this.find(`glass:${g.id}`);
-      this.notes.push({ kind: 'glass', count: glassOf(this.progress), x: g.x, y: g.y + 0.9, z: g.z });
+      this.notes.push({ kind: 'ember', count: embersOf(this.progress), x: g.x, y: g.y + 0.9, z: g.z });
       this.refit();
-      p.hp = Math.min(p.maxHp, p.hp + GLASS_HP * 3);
+      p.hp = Math.min(p.maxHp, p.hp + EMBER_HP * 3);
     }
     for (const b of BELLS) {
       const y = this.land.floor(b.x, b.z);
@@ -430,7 +430,7 @@ export class Journey implements Script {
     return isMove(id) ? id : undefined;
   }
 
-  // ---------- The hollow
+  // ---------- The Quenched
 
   private fill(c: Camp) {
     const { spec } = c;
@@ -441,10 +441,10 @@ export class Journey implements Script {
       const spread = chief ? 0 : spec.r * 0.45;
       const post = { x: spec.x + Math.cos(a) * spread, z: spec.z + Math.sin(a) * spread };
       const id = this.room.addCharacter(
-        { name: chief ? 'Hollow Warden' : HOLLOW_NAMES[n % 4], color: Hue.pearl, look: chief ? 6 : HOLLOW_LOOKS[n % 4], robe: HOLLOW_ROBE },
+        { name: chief ? 'Quenched Warden' : QUENCHED[n % 4], color: C.CINDER, look: chief ? 6 : THEIR_LOOKS[n % 4], robe: C.SOOT, dress: chief ? 'warden' : 'quenched' },
         { side: 2, maxHp: chief ? spec.hp * 2.5 : spec.hp, might: spec.might * (chief ? 1.3 : 1), traits: chief ? Trait.FourthCut : 0 },
         (me) => {
-          const brain = new Hollow(me, spec.skill + (chief ? 0.2 : 0), spec, post, this.me);
+          const brain = new Quencher(me, spec.skill + (chief ? 0.2 : 0), spec, post, this.me);
           c.foes.set(me, brain);
           return brain;
         },
@@ -636,7 +636,7 @@ export function findings(p: Progress, id: string) {
     trials: BLADE_TRIALS.filter((t) => here(RINGS_BY_ID[t.id])),
     camp: CAMPS.find((c) => c.isle === id),
     hour: HOURS.find((h) => h.isle === id),
-    glass: hasFound(p, `glass:${id}`),
-    hasGlass: id !== 'ember',
+    ember: hasFound(p, `glass:${id}`),
+    hasEmber: id !== 'ember',
   };
 }

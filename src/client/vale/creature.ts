@@ -8,10 +8,10 @@ import { bendLimb } from '../rig';
 import { type Job, type Shape, type Weights, blend, both, chain, ellipsoid, limb, polygonise, rough } from '../sdf';
 import { rod } from '../ships';
 import { Bird } from './bird';
-import { CALM, LEAD, Leaded, type Mood, burning, glint, metal, mostly, shardsMaterial, solid, splinter as grown } from './glass';
+import { CALM, IRON, type Mood, Plated, burning, crust, glint, hot, metal, mostly, solid, spike as grown } from './ember';
 import { Statue } from './statue';
 
-/** What stands on four legs. The heron and the saint are made another way. */
+/** What stands on four legs. The heron and Vorrel are made another way. */
 export type Beastly = Exclude<BeastKind, 'heron' | 'saint'> | 'hart' | 'sheep';
 type P3 = readonly [number, number, number];
 
@@ -60,7 +60,7 @@ const FORMS: Record<Exclude<Beastly, 'alpha'>, Plan> = {
     extra: [ellipsoid([0, 1.94, -0.55], [0.4, 0.34, 0.6]), both(limb([0.2, 1.26, -1.6], [0.5, 1.4, -1.62], 0.09, 0.06)), chain([[0, 0.95, -1.3], [0, 0.78, -0.8], [0, 0.85, 0.2]], [0.22, 0.3, 0.24], 0.3)],
     cell: 0.075, color: 0x6f7a55, rough: 1, stride: 2.5, lift: 0.26, tint: fur(0.45),
   },
-  glassback: {
+  cinderback: {
     spine: [[0, 1.02, 0.86], [0, 1.16, 0.2], [0, 1.26, -0.52], [0, 1.02, -1.02], [0, 0.82, -1.36], [0, 0.58, -1.86]],
     thick: [0.42, 0.56, 0.6, 0.42, 0.32, 0.15],
     tail: [[0, 1, 1.24], [0, 0.72, 1.5]], tailThick: [0.09, 0.03],
@@ -174,7 +174,7 @@ const bodies = new Map<Beastly, THREE.BufferGeometry>();
 const jobs = new Map<Beastly, Job>();
 /** Works on the animals a little at a time. True once they're all there. */
 export function prepareBeasts(deadline: number) {
-  for (const kind of ['hart', 'sheep', 'hound', 'lantern', 'boar', 'fenbull', 'glassback'] as Beastly[]) {
+  for (const kind of ['hart', 'sheep', 'hound', 'lantern', 'boar', 'fenbull', 'cinderback'] as Beastly[]) {
     if (bodies.has(kind)) continue;
     if (!jobs.has(kind)) jobs.set(kind, sculpt(PLANS[kind]));
     const job = jobs.get(kind)!;
@@ -201,7 +201,7 @@ function bodyOf(kind: Beastly): THREE.BufferGeometry {
 type Tail<T extends unknown[]> = T extends [unknown, unknown, ...infer R] ? R : never;
 type Trim = Array<[bone: number, geometry: THREE.BufferGeometry, material: THREE.Material, lamp?: boolean]>;
 const trims = new Map<Beastly, Trim>();
-/** The glass in them, and whatever else isn't flesh. Given in the animal's own space. */
+/** The slag that has grown in them, and whatever else isn't flesh. Given in the animal's own space. */
 function trimOf(kind: Beastly): Trim {
   if (trims.has(kind)) return trims.get(kind)!;
   const p = PLANS[kind];
@@ -212,7 +212,7 @@ function trimOf(kind: Beastly): Trim {
     make(w);
     if (!w.empty) made.push([bone, w.build(), material, lamp]);
   };
-  const splinter = (w: Masonry, ...how: Tail<Parameters<typeof grown>>) => grown(w, rnd, ...how);
+  const spike = (w: Masonry, ...how: Tail<Parameters<typeof grown>>) => grown(w, rnd, ...how);
   const eyes = (color: THREE.ColorRepresentation, r: number, out = 0.62, up = 0.35) => piece(B.Head, burning, (w) => {
     const [, , , , head, nose] = p.spine;
     for (const s of [-1, 1]) w.add(new THREE.SphereGeometry(r, 6, 5), color, at(s * p.thick[4] * out, head[1] + p.thick[4] * up, head[2] + (nose[2] - head[2]) * 0.42), 0, 0);
@@ -224,18 +224,18 @@ function trimOf(kind: Beastly): Trim {
 
   if (kind === 'hound' || kind === 'alpha') {
     const many = kind === 'alpha' ? 1.7 : 1;
-    eyes(glint(1, 2.2), 0.021);
+    eyes(hot(2.4), 0.021);
     teeth(4, 0.055);
-    for (const [bone, z0, z1, y, h] of [[B.Chest, -0.6, -0.12, 0.92, 0.36], [B.Spine, -0.1, 0.16, 0.86, 0.26], [B.Hips, 0.2, 0.5, 0.84, 0.22], [B.Neck, -0.76, -0.62, 0.98, 0.24]] as const) piece(bone, shardsMaterial, (w) => {
+    for (const [bone, z0, z1, y, h] of [[B.Chest, -0.6, -0.12, 0.92, 0.36], [B.Spine, -0.1, 0.16, 0.86, 0.26], [B.Hips, 0.2, 0.5, 0.84, 0.22], [B.Neck, -0.76, -0.62, 0.98, 0.24]] as const) piece(bone, crust, (w) => {
       for (let i = 0; i < 6 * many; i++) {
         const t = rnd();
-        splinter(w, (rnd() - 0.5) * 0.18, y, z0 + (z1 - z0) * t, h * (0.6 + rnd() * 0.8) * (many > 1 ? 1.25 : 1), 1, 0.35 + rnd() * 0.5, (rnd() - 0.5) * 1.3);
+        spike(w, (rnd() - 0.5) * 0.18, y, z0 + (z1 - z0) * t, h * (0.6 + rnd() * 0.8) * (many > 1 ? 1.25 : 1), 0.35 + rnd() * 0.5, (rnd() - 0.5) * 1.3);
       }
     });
-    if (kind === 'alpha') piece(B.Head, shardsMaterial, (w) => { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) splinter(w, s * 0.06, 1.05, -0.78 + i * 0.05, 0.3 - i * 0.05, 1, 0.7 + i * 0.3, s * -0.5); });
+    if (kind === 'alpha') piece(B.Head, crust, (w) => { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) spike(w, s * 0.06, 1.05, -0.78 + i * 0.05, 0.3 - i * 0.05, 0.7 + i * 0.3, s * -0.5); });
   } else if (kind === 'fenbull') {
     eyes(glint(2, 2), 0.045, 0.66, 0.2);
-    // A crown of reeds and drowned branches, grown round glass.
+    // A crown of reeds and drowned branches, grown round something hot.
     piece(B.Head, solid, (w) => {
       for (const s of [-1, 1]) {
         w.add(rod([s * 0.2, 1.3, -1.6], [s * 0.72, 1.5, -1.72], 0.11, 0.08, 6), 0xb9ad8c).add(rod([s * 0.72, 1.5, -1.72], [s * 0.98, 1.95, -1.95], 0.08, 0.05, 6), 0xb9ad8c).add(rod([s * 0.98, 1.95, -1.95], [s * 0.86, 2.36, -2.2], 0.05, 0.01, 6), 0xe0d6b8);
@@ -253,23 +253,23 @@ function trimOf(kind: Beastly): Trim {
         w.add(new THREE.PlaneGeometry(0.14, 0.7 + rnd() * 0.5), 0x46532f, at(s * (0.58 + rnd() * 0.1), 1.05, -1.05 + rnd() * 1.1, Math.PI / 2 + rnd() * 0.4, 0, 1, 0.1 * s), 0.03);
       }
     });
-    piece(B.Chest, shardsMaterial, (w) => { for (let i = 0; i < 9; i++) splinter(w, (rnd() - 0.5) * 0.7, 2.05, -0.95 + rnd() * 0.9, 0.5 + rnd() * 0.5, 2, 0.2 + rnd() * 0.5, (rnd() - 0.5)); });
+    piece(B.Chest, crust, (w) => { for (let i = 0; i < 9; i++) spike(w, (rnd() - 0.5) * 0.7, 2.05, -0.95 + rnd() * 0.9, 0.5 + rnd() * 0.5, 0.2 + rnd() * 0.5, (rnd() - 0.5)); });
     piece(B.Hips, solid, (w) => { for (let i = 0; i < 18; i++) w.add(new THREE.PlaneGeometry(0.13, 0.6 + rnd() * 0.4), 0x46532f, at((i % 2 ? 1 : -1) * 0.46, 1.05, 0.3 + rnd() * 0.9, Math.PI / 2, 0, 1), 0.03); });
-  } else if (kind === 'glassback') {
-    eyes(glint(4, 2), 0.036, 0.6, 0.25);
-    for (const [bone, z0, z1, y, h] of [[B.Chest, -0.95, -0.15, 1.62, 1.15], [B.Spine, -0.1, 0.42, 1.55, 1], [B.Hips, 0.46, 1.1, 1.3, 0.72]] as const) piece(bone, shardsMaterial, (w) => {
+  } else if (kind === 'cinderback') {
+    eyes(hot(2.2), 0.036, 0.6, 0.25);
+    for (const [bone, z0, z1, y, h] of [[B.Chest, -0.95, -0.15, 1.62, 1.15], [B.Spine, -0.1, 0.42, 1.55, 1], [B.Hips, 0.46, 1.1, 1.3, 0.72]] as const) piece(bone, crust, (w) => {
       for (let i = 0; i < 13; i++) {
         const s = (rnd() - 0.5) * 2;
-        splinter(w, s * 0.42, y - Math.abs(s) * 0.26, z0 + (z1 - z0) * rnd(), h * (0.55 + rnd() * 0.65), [4, 4, 4, 0, 1][Math.floor(rnd() * 5)], 0.25 + rnd() * 0.45, -s * 0.75, 0.24);
+        spike(w, s * 0.42, y - Math.abs(s) * 0.26, z0 + (z1 - z0) * rnd(), h * (0.55 + rnd() * 0.65), 0.25 + rnd() * 0.45, -s * 0.75, 0.24);
       }
     });
     piece(B.Head, solid, (w) => { for (const s of [-1, 1]) w.add(rod([s * 0.13, 0.56, -1.74], [s * 0.3, 0.86, -1.94], 0.05, 0.01, 6), 0xe6ddc4); });
   } else if (kind === 'boar') {
     eyes(glint(3, 2.6), 0.04, 0.78, 0.42);
-    // Its face is a window of its own: plates of it from the brow to the snout, and more on the shoulders.
+    // It has had its face in too many fires: slag from the brow to the snout, cracked like mud, and more on the shoulders.
     const plate = (bone: number, shape: THREE.BufferGeometry, place: THREE.Matrix4) => {
       const held = new THREE.Group();
-      new Leaded(bone + 90, 0.013).put(shape, mostly(3, [1, 1, 3, 5], 0.42, 0.25, 1.05), place).into(held, shardsMaterial);
+      new Plated(bone + 90, 0.013, 0.34).put(shape, mostly(0x36302f, [0x4c3b34, 0x252227], 0.4, 0.7, 1.2), place).into(held, solid, crust);
       for (const m of held.children as THREE.Mesh[]) made.push([bone, m.geometry, m.material as THREE.Material]);
     };
     plate(B.Head, new THREE.SphereGeometry(1, 6, 4, Math.PI - 0.25, Math.PI + 0.5, 0.2, 1.95), at(0, 0.88, -1.46, 0, -0.42, [0.5, 0.5, 0.72]));
@@ -285,19 +285,19 @@ function trimOf(kind: Beastly): Trim {
     piece(B.Spine, solid, (w) => { for (let i = 0; i < 18; i++) { const h = 0.24 + rnd() * 0.3; w.add(new THREE.ConeGeometry(0.03, h, 4).translate(0, h / 2, 0), 0x241f26, at((rnd() - 0.5) * 0.3, 1.62, 0.05 + rnd() * 0.6, 0, 0.7 + rnd() * 0.4, 1, (rnd() - 0.5) * 0.9)); } });
     piece(B.Chest, metal, (w) => {
       for (const [x, y, z] of [[0.7, 1.3, -0.1], [-0.72, 1.36, 0.02], [0.66, 1.42, 0.24], [-0.62, 1.12, 0.3]]) {
-        w.add(rod([x, y + 0.24, z], [x, y, z], 0.012, 0.012, 4), LEAD).add(new THREE.ConeGeometry(0.1, 0.1, 6), LEAD, at(x, y, z)).add(new THREE.CylinderGeometry(0.075, 0.06, 0.2, 6), 0x2c2c34, at(x, y - 0.15, z)).add(new THREE.CylinderGeometry(0.08, 0.08, 0.025, 6), LEAD, at(x, y - 0.26, z));
+        w.add(rod([x, y + 0.24, z], [x, y, z], 0.012, 0.012, 4), IRON).add(new THREE.ConeGeometry(0.1, 0.1, 6), IRON, at(x, y, z)).add(new THREE.CylinderGeometry(0.075, 0.06, 0.2, 6), 0x2c2c34, at(x, y - 0.15, z)).add(new THREE.CylinderGeometry(0.08, 0.08, 0.025, 6), IRON, at(x, y - 0.26, z));
       }
     });
-    piece(B.Hips, shardsMaterial, (w) => { for (let i = 0; i < 6; i++) splinter(w, (rnd() - 0.5) * 0.5, 1.32, 0.55 + rnd() * 0.5, 0.24 + rnd() * 0.3, 3, 0.4 + rnd() * 0.4, (rnd() - 0.5) * 1.2); });
+    piece(B.Hips, crust, (w) => { for (let i = 0; i < 6; i++) spike(w, (rnd() - 0.5) * 0.5, 1.32, 0.55 + rnd() * 0.5, 0.24 + rnd() * 0.3, 0.4 + rnd() * 0.4, (rnd() - 0.5) * 1.2); });
   } else if (kind === 'lantern') {
     // It wears what it was carrying.
     eyes(glint(0, 2.4), 0.034, 0.5, 0.05);
-    piece(B.Chest, burning, (w) => w.add(new THREE.OctahedronGeometry(0.17).scale(0.75, 1.5, 0.6), glint(0, 2), at(0, 1.68, -0.56, 0.2, 0.2), 0.02));
-    piece(B.Chest, shardsMaterial, (w) => {
-      for (let i = 0; i < 13; i++) splinter(w, (rnd() - 0.5) * 0.4, 1.7 + rnd() * 0.3, -0.3 + rnd() * 0.36, 0.45 + rnd() * 0.7, 0, 0.7 + rnd() * 0.6, (rnd() - 0.5) * 1.3);
-      for (let i = 0; i < 6; i++) splinter(w, (rnd() - 0.5) * 0.3, 1.62 + rnd() * 0.2, -0.5, 0.18 + rnd() * 0.12, 0, -1.4, (rnd() - 0.5) * 2);
+    piece(B.Chest, burning, (w) => w.add(new THREE.DodecahedronGeometry(0.15), hot(1.5), at(0, 1.68, -0.56, 0.2, 0.2), 0.02));
+    piece(B.Chest, crust, (w) => {
+      for (let i = 0; i < 13; i++) spike(w, (rnd() - 0.5) * 0.4, 1.7 + rnd() * 0.3, -0.3 + rnd() * 0.36, 0.45 + rnd() * 0.7, 0.7 + rnd() * 0.6, (rnd() - 0.5) * 1.3);
+      for (let i = 0; i < 6; i++) spike(w, (rnd() - 0.5) * 0.3, 1.62 + rnd() * 0.2, -0.5, 0.18 + rnd() * 0.12, -1.4, (rnd() - 0.5) * 2);
     });
-    piece(B.Head, shardsMaterial, (w) => { for (let i = 0; i < 9; i++) { const a = (i / 8 - 0.5) * 2.4; splinter(w, Math.sin(a) * 0.13, 2.18, -0.68, 0.34 + Math.cos(a) * 0.3, 0, 0.35, -a * 0.8); } });
+    piece(B.Head, crust, (w) => { for (let i = 0; i < 9; i++) { const a = (i / 8 - 0.5) * 2.4; spike(w, Math.sin(a) * 0.13, 2.18, -0.68, 0.34 + Math.cos(a) * 0.3, 0.35, -a * 0.8); } });
     const hang = (w: Masonry, x: number, y: number, z: number, light: boolean) => {
       if (light) return void w.add(new THREE.CylinderGeometry(0.07, 0.055, 0.17, 6), new THREE.Color(0xffc070), at(x, y - 0.48, z), 0, 0);
       w.add(rod([x, y, z], [x, y - 0.32, z], 0.012, 0.012, 4), 0x34344e).add(new THREE.ConeGeometry(0.11, 0.12, 6), 0x34344e, at(x, y - 0.35, z)).add(new THREE.CylinderGeometry(0.085, 0.07, 0.03, 6), 0x34344e, at(x, y - 0.58, z));
@@ -321,9 +321,10 @@ function trimOf(kind: Beastly): Trim {
     piece(B.Head, burning, (w) => {
       for (const s of [-1, 1]) for (const [x, y, z] of [[s * 0.22, 2.36, -1.14], [s * 0.62, 2.58, -0.76]]) w.add(new THREE.CylinderGeometry(0.038, 0.032, 0.095, 6), new THREE.Color(0xffb860), at(x, y, z), 0, 0);
     });
-    piece(B.Chest, shardsMaterial, (w) => {
-      w.add(new THREE.OctahedronGeometry(0.09).scale(1, 1.5, 0.5), glint(3, 1.1), at(0, 1.26, -0.7, 0, 0.25));
-      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) w.add(new THREE.CircleGeometry(0.05, 10), glint([0, 3, 1][i], 1), at(s * (0.247 - i * 0.004), 1.32 - i * 0.02, -0.5 + i * 0.13, (s * Math.PI) / 2));
+    piece(B.Chest, crust, (w) => {
+      w.add(new THREE.DodecahedronGeometry(0.085), hot(1), at(0, 1.26, -0.7, 0, 0.25));
+      // Brass studs, worn bright.
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) w.add(new THREE.CircleGeometry(0.05, 10), 0xe0b060, at(s * (0.247 - i * 0.004), 1.32 - i * 0.02, -0.5 + i * 0.13, (s * Math.PI) / 2));
     });
     // Saddle and cloth.
     piece(B.Spine, solid, (w) => {
@@ -564,13 +565,13 @@ export class Creature {
 
   constructor(readonly name: string, readonly color: number, readonly kind: BeastKind, private readonly size: number) {
     this.tall = kind !== 'hound' && kind !== 'alpha';
-    this.height = { hound: 1.1, alpha: 1.1, fenbull: 2, glassback: 1.9, lantern: 2.3, boar: 1.6, heron: 3.3, saint: 3.9 }[kind] * size;
+    this.height = { hound: 1.1, alpha: 1.1, fenbull: 2, cinderback: 1.9, lantern: 2.3, boar: 1.6, heron: 3.3, saint: 3.9 }[kind] * size;
     this.body = kind === 'heron' ? new Bird() : kind === 'saint' ? new Statue() : new Animal(kind);
     this.body.group.scale.setScalar(size);
     this.root.add(this.body.group);
     this.light = new THREE.PointLight(PALETTE[color].glow, kind === 'hound' ? 2.5 : 7, kind === 'hound' ? 5 : 9, 1.6);
     this.light.position.set(0, kind === 'hound' ? size : Math.max(1.9 * size, this.height * 0.7), kind === 'heron' ? -1.9 : 0);
-    // Hers hangs over her head: any lower and it burns a white hole in her own glass.
+    // Hers hangs over her head: any lower and it burns a white hole in her own armour.
     if (kind === 'saint') {
       [this.light.distance, this.light.decay] = [16, 1.3];
       this.light.position.set(0, this.height * 1.3, -0.5);
@@ -654,7 +655,7 @@ export class Creature {
     g.fillText(this.name, 256, 62, 500);
     g.fillStyle = '#161a33';
     g.fillRect(146, 84, 220, 20);
-    g.fillStyle = PALETTE[this.color].glass;
+    g.fillStyle = PALETTE[this.color].tint;
     g.fillRect(150, 88, 212 * Math.max(0, hp / max), 12);
     this.tag.material.map!.needsUpdate = true;
   }

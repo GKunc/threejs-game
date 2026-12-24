@@ -3,7 +3,7 @@ import { Action, Key, Trait, has, isAlive, setAction } from '../src/shared/playe
 import { fresh, hasDone } from '../src/solo/progress';
 import { AVERIL, BEASTS } from '../src/vale/beasts';
 import { EDGE, Vale } from '../src/vale/land';
-import { PANES } from '../src/vale/panes';
+import { PATCHES } from '../src/vale/patches';
 import { CHESTS, HEARTHS, PLACES, TRAILS } from '../src/vale/places';
 import { Saga, type ValeNote } from '../src/vale/saga';
 import { type ValeSave, freshVale, maxDraughts, parseVale } from '../src/vale/state';
@@ -114,7 +114,7 @@ describe('the land', () => {
   it('has stepping stones and tracks that lead where they should', () => {
     expect(Math.hypot(TRAILS.mere.at(-1)![0] + 226, TRAILS.mere.at(-1)![1] - 146)).toBeLessThan(12);
     expect(Math.hypot(TRAILS.east.at(-1)![0] - 290, TRAILS.east.at(-1)![1] - 86)).toBeLessThan(12);
-    expect(PANES.length).toBe(144);
+    expect(PATCHES.length).toBe(144);
   });
 });
 
@@ -290,14 +290,14 @@ describe("the miller's son", () => {
     }
   });
 
-  it('can be mended with a stolen glass, at a price', () => {
+  it('can be mended with a stolen ember, at a price', () => {
     const g = upToSedge();
-    g.say('sedge', 'Can glass', 'Where would');
+    g.say('sedge', 'Can an ember', 'Where would');
     g.saga.save.hour = 12;
-    g.say('aldith', 'I need the glass');
+    g.say('aldith', 'I need the ember');
     expect(g.saga.has('aldith-refused')).toBe(true);
     g.stand(58, 40.4);
-    expect(g.saga.prompt?.text).toContain('Take the glass');
+    expect(g.saga.prompt?.text).toContain('Take the ember');
     g.use();
     expect(g.saga.has('well-glass')).toBe(false);
     g.saga.save.hour = 23.5;
@@ -319,12 +319,12 @@ describe("the miller's son", () => {
     expect(g.saga.price('edge')).toBe(60);
   });
 
-  it('has Aldith give the glass freely once the nights are safer', () => {
+  it('has Aldith give the ember freely once the nights are safer', () => {
     const g = upToSedge();
-    g.say('sedge', 'Can glass', 'Where would');
+    g.say('sedge', 'Can an ember', 'Where would');
     Object.assign(g.saga.save.quests, { teeth: 'done', reeds: 'paid' });
     g.saga.save.hour = 12;
-    g.say('aldith', 'I need the glass');
+    g.say('aldith', 'I need the ember');
     expect(g.saga.has('glass-given')).toBe(true);
     defend(g);
     meet(g);
@@ -383,7 +383,7 @@ describe('the last monk', () => {
     expect(g.saga.at('monk')).toBe('stones');
   });
 
-  it('can be brought home, at the price of a pane', () => {
+  it('can be brought home, at the price of a plate', () => {
     const g = upToNight();
     kneel(g, duel(g, 'Nan sent me', 'Put it down'));
     choose(g, 'Hold Sedge');
@@ -397,7 +397,7 @@ describe('the last monk', () => {
     g.say('sedge');
   });
 
-  it('can be ended, and the pane given back', () => {
+  it('can be ended, and the plate given back', () => {
     const g = upToNight();
     kneel(g, duel(g, 'Put it down'));
     choose(g, 'End it');
@@ -432,7 +432,7 @@ describe('the great ones', () => {
     Patience: { save: { quests: { miller: 'trail' } }, at: [-196, 101], careless: 'may win' },
     'The Snuffer': { save: { quests: { miller: 'snuffer' }, flags: ['lamps-out'] }, at: [60, 45], careless: 'loses' },
     'The Thing in the Mere': { save: { quests: { miller: 'ready' }, flags: ['lamps-out'], hour: 22, gear: { edge: 1, robe: 1, tack: 0, flask: 0 } }, at: [-226, 140], careless: 'loses' },
-    'The Saint Who Stood Up': { save: { quests: { miller: 'done', monk: 'saint' }, flags: ALL, gear: { edge: 2, robe: 1, tack: 0, flask: 0 } }, at: [315, 235], careless: 'loses' },
+    'Vorrel, First of the Quenched': { save: { quests: { miller: 'done', monk: 'saint' }, flags: ALL, gear: { edge: 2, robe: 1, tack: 0, flask: 0 } }, at: [315, 235], careless: 'loses' },
     Averil: { save: { quests: { miller: 'done', monk: 'night' }, flags: [...ALL, 'saint-lead', 'sedge-pane'], hour: 22, gear: { edge: 2, robe: 2, tack: 0, flask: 0 } }, at: [300, -60], careless: 'loses' },
   };
   const fight = (name: string, seed: number, blind: boolean) => {
@@ -456,7 +456,7 @@ describe('the great ones', () => {
     const won = paid.filter((f) => f.won);
     expect(won.length, JSON.stringify(paid)).toBeGreaterThanOrEqual(4);
     for (const f of won) {
-      expect(f.turns).toBe(name === 'Averil' || name === 'The Saint Who Stood Up' ? 2 : 1);
+      expect(f.turns).toBe(name === 'Averil' || name === 'Vorrel, First of the Quenched' ? 2 : 1);
       expect(f.seconds).toBeGreaterThan(10);
       expect(f.seconds).toBeLessThan(120);
     }

@@ -1,3 +1,4 @@
+import type { Dress } from '../shared/protocol';
 import { Hue } from '../solo/isles';
 import { BASKET, CART, EAST_CART, KNEELER, LISTENERS, SHALLOWS, SOUTH_GATE, type Spot } from './places';
 import type { ValeSave } from './state';
@@ -54,16 +55,16 @@ export const QUESTS: Record<QuestId, Quest> = {
       nan: { goal: 'Talk to Nan Tallow by the Ladder', at: [124, 229], note: 'The vale asked the isles for a monk. The ferry has just put one down.' },
       reeve: { goal: 'Find Aldith Crane in Sallowford', at: ALDITH, note: 'Something comes out of the mere at night. The reeve of Sallowford wants it dealt with.' },
       cart: { goal: "Look over Wat Harrow's cart on the mere road", at: [CART.x, CART.z], note: 'Three people have gone from the mere road since harvest, all after dark.' },
-      trail: { goal: 'Listen for the glass, and follow it', note: 'Whatever wrecked the cart left mill canvas and blue glass dust behind it. The glass can be heard, by somebody who listens.' },
-      heron: { goal: 'Get past what is standing in the shallows', at: [SHALLOWS.x, SHALLOWS.z], note: 'A heron made of glass, as tall as two people, fishing where the trail goes into the water. It lets you move first. That is how it catches things.' },
+      trail: { goal: 'Listen for the embers, and follow them', note: 'Whatever wrecked the cart left mill canvas and blue cinders behind it. They can be heard, by somebody who listens.' },
+      heron: { goal: 'Get past what is standing in the shallows', at: [SHALLOWS.x, SHALLOWS.z], note: 'A heron as tall as two people, with an ember in her crop, fishing where the trail goes into the water. It lets you move first. That is how it catches things.' },
       chapel: { goal: 'Search the Drowned Chapel', at: CHAPEL, note: 'The trail goes over the stepping stones to the old chapel in the mere.' },
       osric: { goal: "Ask Osric Penn about his son's lantern", at: [29.5, -83], note: "It has been collecting lanterns. One of them belongs to Tam Penn, the miller's son." },
-      sedge: { goal: 'Find Sedge across the mere, or wait at the chapel after dark', at: [-330, 243], note: 'The thing in the mere is Tam Penn, with a piece of the window grown into him. Osric says one called Sedge may know how to call it out. Or it could be ended tonight.' },
-      glass: { goal: "Get the glass out of Sallowford's well", at: [58, 38], note: 'Glass goes to glass. The biggest piece in the vale is down the well in Sallowford, and it is what keeps the lamps lit and the nights safe. Aldith could give it, if she thought they could do without. It could also be taken, once everybody is asleep.' },
+      sedge: { goal: 'Find Sedge across the mere, or wait at the chapel after dark', at: [-330, 243], note: 'The thing in the mere is Tam Penn, with an ember of the Beacon grown into him. Osric says one called Sedge may know how to call it out. Or it could be ended tonight.' },
+      glass: { goal: "Get the ember out of Sallowford's well", at: [58, 38], note: 'Ember goes to ember. The biggest in the vale is down the well in Sallowford, and it is what keeps the lamps lit and the nights safe. Aldith could give it, if she thought they could do without. It could also be taken, once everybody is asleep.' },
       snuffer: { goal: 'Keep it out of Sallowford', at: SOUTH_GATE, note: 'The lamps were keeping something out, and it knew the moment they went dark. Nothing gets through its face. But it charges, and Sallowford is full of walls.' },
-      ready: { goal: 'Wait at the Drowned Chapel after dark', at: CHAPEL, note: 'Wear him down until the glass is hardly holding on, then put the well-glass to his chest.' },
+      ready: { goal: 'Wait at the Drowned Chapel after dark', at: CHAPEL, note: 'Wear him down until the ember is hardly holding on, then put the one from the well to his chest.' },
       killed: { goal: 'Tell Aldith Crane it is over', at: ALDITH, note: 'It is done. Aldith will want to hear it.' },
-      healed: { goal: 'Go and see the Penns at the mill', at: [29.5, -83], note: 'The glass let go. Tam walked home over the bridge on his own feet.' },
+      healed: { goal: 'Go and see the Penns at the mill', at: [29.5, -83], note: 'The ember let go. Tam walked home over the bridge on his own feet.' },
       done: { goal: '', note: '' },
     },
   },
@@ -72,21 +73,21 @@ export const QUESTS: Record<QuestId, Quest> = {
     stages: {
       nan: { goal: 'Talk to Nan Tallow by the Ladder', at: [124, 229], note: 'Somebody has been whistling for the hart at night, from the hills in the east. Nobody else in the vale has a hart.' },
       stones: { goal: 'Look around the Nine Listeners', at: [LISTENERS.x, LISTENERS.z], note: 'The last monk was called Averil. She went up to the Nine Listeners one night in spring, to hear better, and sent the hart back on its own.' },
-      trail: { goal: 'Listen for the glass, and follow it', note: 'Something comes up to the stones at night, and goes home before morning. It is very heavy, and it leaves violet glass.' },
-      saint: { goal: 'See what gets up at night at Glassfall', at: [KNEELER.x, KNEELER.z], note: 'The tracks end in the bottom of the bowl, in front of the tallest pane of all. There is a saint in it, on her knees. She is not in it the way she used to be.' },
-      pane: { goal: 'Take the pane to Sedge', at: [-330, 243], note: "The saint is down. One pane of her hem is whole, and it has Sedge's name on it." },
-      night: { goal: 'Go to the Nine Listeners after dark', at: [LISTENERS.x, LISTENERS.z], note: "Averil has listened for so long that the glass answers her. Sedge's pane could call it out of her, and it would go with her for good. Or it could be ended, and Sedge could have it back." },
+      trail: { goal: 'Listen for the embers, and follow them', note: 'Something comes up to the stones at night, and goes home before morning. It is very heavy, and it leaves violet cinders.' },
+      saint: { goal: 'See what gets up at night at Cinderfall', at: [KNEELER.x, KNEELER.z], note: "The tracks end in the bottom of the bowl, under the tallest piece of the Beacon's cage. The first of the Quenched knelt beneath that cage three hundred years ago, put out her own light, and never got up. She came down with it." },
+      pane: { goal: 'Take the plate to Sedge', at: [-330, 243], note: "Vorrel is down. She was wearing the Beacon's own iron. One plate of it is whole, and it has Sedge's name on it." },
+      night: { goal: 'Go to the Nine Listeners after dark', at: [LISTENERS.x, LISTENERS.z], note: "Averil has listened for so long that the embers answer her. Sedge's plate could call them out of her, and it would be used up doing it. Or it could be ended, and Sedge could have it back." },
       home: { goal: 'Tell Nan Tallow', at: [124, 229], note: 'Averil put it down. She came down from the stones on her own feet, complaining about the noise the birds make.' },
       ended: { goal: 'Tell Nan Tallow', at: [124, 229], note: 'It is quiet at the Listeners. Nan will want to hear it from somebody.' },
-      done: { goal: '', note: 'Nobody whistles in the hills at night any more. The glass lies where it fell.' },
+      done: { goal: '', note: 'Nobody whistles in the hills at night any more. The embers lie where they fell.' },
     },
   },
   teeth: {
     name: 'Teeth on the East Road', kind: 'notice', ends: ['done'],
     stages: {
       cart: { goal: "Look over Wilkin's cart on the East Road", at: [EAST_CART.x, EAST_CART.z], note: "Something took Wilkin's second-best horse. He pays sixty to have it stopped." },
-      trail: { goal: 'Listen for the glass, and follow it', note: 'Five of them, running together, dropping red glass as they go.' },
-      den: { goal: 'Clear out the splinterhounds', at: [290, 84], note: 'Their den is in the hollow south of the road.' },
+      trail: { goal: 'Listen for the embers, and follow them', note: 'Five of them, running together, dropping red cinders as they go.' },
+      den: { goal: 'Clear out the cinderhounds', at: [290, 84], note: 'Their den is in the hollow south of the road.' },
       paid: { goal: 'Collect sixty from Wilkin', at: [76, 32], note: 'The East Road is quiet.' },
       done: { goal: '', note: 'Carts go east again. Wilkin has bought another second-best horse.' },
     },
@@ -103,7 +104,7 @@ export const QUESTS: Record<QuestId, Quest> = {
     name: 'A Very Big Animal', kind: 'notice', ends: ['done'],
     stages: {
       basket: { goal: "Find where Maud lost her basket", at: [BASKET.x, BASKET.z], note: 'Maud Thistle picks emberwort in the west marsh. Or she did, until something stood up out of the reeds.' },
-      trail: { goal: 'Listen for the glass, and follow it', note: 'Nine paces across, and it sleeps here when it rains.' },
+      trail: { goal: 'Listen for the embers, and follow them', note: 'Nine paces across, and it sleeps here when it rains.' },
       kill: { goal: 'Deal with the Reedwalker', at: [-348, 112], note: 'It cannot be moved, and its slam goes straight through a guard. It can be sidestepped, and worn down until it staggers.' },
       paid: { goal: 'Tell Maud Thistle the marsh is safe', at: [70, 30.5], note: 'Nothing bigger than a heron is left in the west marsh.' },
       done: { goal: '', note: 'Maud goes to the marsh every other day. She has a new basket.' },
@@ -128,20 +129,20 @@ const beside = (c: { x: number; z: number }, dx: number, dz: number) => ({ x: c.
 export const CLUES: Clue[] = [
   { id: 'sacks', quest: 'miller', stage: 'cart', ...beside(CART, 2.6, 0.6), y: 0.3, think: 'The sacks are torn open and the bread is still in them. It was not hungry.' },
   { id: 'hook', quest: 'miller', stage: 'cart', ...beside(CART, -2.2, -1.4), y: 1.1, think: 'The lantern hook has been bent out straight. It wanted the light, not the horse.' },
-  { id: 'canvas', quest: 'miller', stage: 'cart', ...beside(CART, -0.4, 2.7), y: 0.7, think: 'A strip of mill canvas, caught on the rail, with blue glass dust ground into it.' },
+  { id: 'canvas', quest: 'miller', stage: 'cart', ...beside(CART, -0.4, 2.7), y: 0.7, think: 'A strip of mill canvas, caught on the rail, with blue cinders ground into it.' },
   { id: 'lanterns', quest: 'miller', stage: 'chapel', x: -227.5, z: 143, y: 0.3, think: 'Lanterns. Eleven of them, set out in a row, all dead. It has been collecting them.' },
   { id: 'name', quest: 'miller', stage: 'chapel', x: -223, z: 149.5, y: 0.3, think: "This one is older than the rest. Somebody scratched a name in the base: Tam Penn, Penn's Mill." },
   { id: 'hat', quest: 'monk', stage: 'stones', x: 305.5, z: -61.5, y: 0.25, think: 'A good felt hat, and the price still inside the band. Somebody in Sallowford is owed for this.' },
   { id: 'knees', quest: 'monk', stage: 'stones', x: LISTENERS.x, z: LISTENERS.z, y: 0.1, think: 'Two hollows in the grass, side by side, a hand deep. Somebody has knelt here all spring and all summer.' },
   { id: 'hum', quest: 'monk', stage: 'stones', x: 289.6, z: -69.6, y: 1.4, think: 'The stone hums, if you put your ear to it. All nine, on one note. It is the note the whistle ends on.' },
-  { id: 'harness', quest: 'teeth', stage: 'cart', ...beside(EAST_CART, 2.4, -1), y: 0.4, think: 'The harness has been bitten through. The teeth left splinters of red glass.' },
+  { id: 'harness', quest: 'teeth', stage: 'cart', ...beside(EAST_CART, 2.4, -1), y: 0.4, think: 'The harness has been bitten through. The teeth left red cinders in the holes, still warm.' },
   { id: 'prints', quest: 'teeth', stage: 'cart', ...beside(EAST_CART, -0.8, 3), y: 0.1, think: 'Five of them, side by side. One is a good deal bigger than the others.' },
   { id: 'basket', quest: 'reeds', stage: 'basket', x: BASKET.x, z: BASKET.z, y: 0.2, think: 'One basket. It has been sat on.' },
   { id: 'nest', quest: 'reeds', stage: 'basket', ...beside(BASKET, -4.5, 3.6), y: 0.2, think: 'The reeds are pressed flat in a circle, nine paces across. Something sleeps here when it rains.' },
 ];
 /** What the monk makes of it all once every clue at a spot has been seen. */
 export const CONCLUSIONS: Record<string, { to: string; think: string }> = {
-  'miller:cart': { to: 'trail', think: 'It went west along the water, shedding glass. If I listen, the glass will answer.' },
+  'miller:cart': { to: 'trail', think: 'It went west along the water, shedding cinders. If I listen, they will answer.' },
   'miller:chapel': { to: 'osric', think: 'The miller told the reeve his son was staying with an aunt.' },
   'monk:stones': { to: 'trail', think: 'Something comes up here to her at night. The prints are as deep as a cart sinks. South, by the sound of it.' },
   'teeth:cart': { to: 'trail', think: 'They went south off the road. I can hear where.' },
@@ -161,8 +162,8 @@ export interface Villager {
   sleeps: boolean;
   r: number;
   if?: (t: Tale) => boolean;
-  /** Has the window growing in them. */
-  glass?: boolean;
+  /** What has happened to them that has happened to nobody else. */
+  dress?: Dress;
 }
 const healed = (t: Tale) => t.has('tam-home');
 const killed = (t: Tale) => t.has('tam-dead');
@@ -180,7 +181,7 @@ export const VILLAGERS: Villager[] = [
   { id: 'joss', name: 'Joss', color: Hue.ruby, look: 2, robe: 0x4a4040, day: [-233, -203, -1], sleeps: false, r: 4.4 },
   { id: 'hale', name: 'Hale', color: Hue.emerald, look: 0, robe: 0x9a9468, day: [12, 285, 2.4], sleeps: false, r: 4.6 },
   { id: 'gant', name: 'Gant', color: Hue.ruby, look: 4, robe: 0x5b3f3a, day: [115.5, -200, -2.6], sleeps: false, r: 5, if: (t) => !t.has('toll-over') },
-  { id: 'listener', name: 'Averil', color: Hue.amethyst, look: 8, robe: 0x8f8aa6, day: [LISTENERS.x, LISTENERS.z, 0.6], sleeps: false, r: 6, glass: true, if: (t) => t.at('monk') === 'night' && t.night },
+  { id: 'listener', name: 'Averil', color: Hue.amethyst, look: 8, robe: 0x8f8aa6, day: [LISTENERS.x, LISTENERS.z, 0.6], sleeps: false, r: 6, dress: 'charred', if: (t) => t.at('monk') === 'night' && t.night },
   { id: 'averil', name: 'Averil', color: Hue.amethyst, look: 8, robe: 0x8f8aa6, day: [130.6, 226.4, -0.5], sleeps: false, r: 4.2, if: (t) => t.has('averil-home') },
 ];
 
@@ -204,8 +205,8 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
           { text: "I'll go up to the Listeners.", go: 'up' },
         ],
       },
-      averil: { say: ['Averil. Sister Averil, if you were being formal, and she never was.', 'They never sent us a better listener. She could hear a splinter in a loaf of bread. She started going up there of an evening so as to hear it more clearly.'], then: 'whose' },
-      spring: { say: ["She has. And it's been a bad year for glass, hasn't it, ever since spring.", "I've been sat here being careful not to think that. You may as well do it for me."], then: 'whose' },
+      averil: { say: ['Averil. Sister Averil, if you were being formal, and she never was.', 'They never sent us a better listener. She could hear a candle go out in the next valley. She started going up there of an evening so as to hear it more clearly.'], then: 'whose' },
+      spring: { say: ["She has. And it's been a bad year for embers, hasn't it, ever since spring.", "I've been sat here being careful not to think that. You may as well do it for me."], then: 'whose' },
       up: { say: ["If it's her, tell her the hart's been looked after.", "If it isn't, you can take a day or two over coming to tell me."], do: (t) => t.go('monk', 'stones') },
       came: {
         say: ["She walked down that road at four in the morning and told me I'd let the lamp smoke.", 'I had a whole speech ready. I\'d been working on it since May.'],
@@ -219,12 +220,12 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
       ask: {
         say: [], ask: [
           { text: "What's wrong down here?", go: 'trouble' },
-          { text: 'How did the window get this far?', go: 'window' },
+          { text: 'How did the Beacon get this far?', go: 'beacon' },
           { text: 'Which way to Sallowford?', go: 'hart' },
         ],
       },
       trouble: { say: ["Something comes up out of the mere at night. It's had three off the road since harvest.", "Aldith Crane will tell you the rest. She's the reeve. She'll wish she could do it herself."], then: 'ask' },
-      window: { say: ['It fell. Same as it fell on you. Only up there it landed on stone, and down here it landed on animals.'], then: 'ask' },
+      beacon: { say: ['It fell. Same as it fell on you. Only up there it landed on stone, and down here it landed on animals.'], then: 'ask' },
       hart: {
         say: ["Down the road, and don't stop for the view. Or take the hart, it was the last monk's.", "Brass, mostly. It doesn't eat. Whistle and it finds you. I never did work out how."],
         do: (t) => { t.act('hart'); t.go('miller', 'reeve'); },
@@ -234,12 +235,12 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
         ask: [
           { text: 'Take me up to the isles.', do: (t) => t.act('ferry') },
           { text: 'What happened to the last monk?', if: (t) => !t.at('monk'), go: 'last' },
-          { text: "What's over at Glassfall?", if: (t) => t.at('monk') === 'saint', go: 'fall' },
+          { text: "What's over at Cinderfall?", if: (t) => t.at('monk') === 'saint', go: 'fall' },
           { text: 'I was only passing.' },
         ],
       },
       last: { say: ['Went to see the Nine Listeners one night in spring, and sent the hart back on its own.', 'I always thought that was considerate.'], then: 'hub' },
-      fall: { say: ['The biggest piece that ever landed. There was a saint in it, on her knees, very pretty. I used to take my dinner there.', "I stopped when she turned her head. I told myself it was the light."], then: 'hub' },
+      fall: { say: ["The biggest piece of the cage that ever landed. There's a suit of armour under it, on its knees. I used to take my dinner there.", "I stopped when it turned its head. I told myself it was the light."], then: 'hub' },
     },
   },
 
@@ -260,18 +261,18 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
       },
       seen: { say: ['Hale, out at Lambdown. Tall as a door, he says, with a light inside it.', 'He also says his sheep have views on me, so I give it what it weighs.'], then: 'ask' },
       coin: { say: ["A hundred and twenty. That's the winter money, so don't ask me for more of it."], then: 'ask' },
-      lamps: { say: ["There's a piece of the great window down our well. It has been there since it fell. It keeps the water sweet and the lamps lit, and nothing with glass in it likes to come near.", 'Forty people sleep because of that stone.'], then: 'ask' },
+      lamps: { say: ["There's an ember of the Beacon down our well. It has been there since it fell. It keeps the water sweet and the lamps lit, and nothing with a smaller one in it will come near.", 'Forty people sleep because of that ember.'], then: 'ask' },
       cart: { say: ["Start with Wat's cart. Over the bridge, then left at the post. Nobody has had the stomach to move it."], do: (t) => t.go('miller', 'cart') },
       hub: {
         say: ['Well? Is it dead?'],
         ask: [
           { text: "I found Tam Penn's lantern at the chapel.", if: (t) => ['osric', 'sedge', 'glass', 'ready'].includes(t.at('miller')) && !t.has('told-aldith'), go: 'tam' },
-          { text: 'I need the glass out of your well.', if: wellNeeded, go: (t) => (nightsAreSafer(t) ? 'yes' : 'no') },
+          { text: 'I need the ember out of your well.', if: wellNeeded, go: (t) => (nightsAreSafer(t) ? 'yes' : 'no') },
           { text: 'Tell me about the lamps again.', if: (t) => !wellNeeded(t), go: 'lamps2' },
           { text: 'Not yet.' },
         ],
       },
-      lamps2: { say: ['The glass is in the well. The lamps drink from the well. While they burn, nothing comes past the fence.', "I don't know how it works either. I know what it was like before."], then: 'hub' },
+      lamps2: { say: ['The ember is in the well. The lamps burn off the well. While they burn, nothing comes past the fence.', "I don't know how it works either. I know what it was like before."], then: 'hub' },
       tam: {
         say: ['Osric told me the lad was with an aunt.', "Then you know who it is, and you know why I'd sooner it was quick."],
         do: (t) => t.raise('told-aldith'), then: 'hub',
@@ -281,7 +282,7 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
         do: (t) => t.raise('aldith-refused'),
       },
       yes: {
-        say: ['A week ago I would have put you down there with it.', "But carts are going east, and Maud has been out to the marsh and come home. We got through winters on tallow and a night watch before there was ever any glass.", 'Take it. And if it works, bring him in by the front gate, where people can see.'],
+        say: ['A week ago I would have put you down there with it.', "But carts are going east, and Maud has been out to the marsh and come home. We got through winters on tallow and a night watch before there was ever an ember.", 'Take it. And if it works, bring him in by the front gate, where people can see.'],
         do: (t) => { t.raise('glass-given'); t.act('wellglass'); },
       },
       killed: { say: ["It's done, then."], ask: [{ text: 'It was Tam Penn.', go: 'knew' }, { text: "It's done.", go: 'paid' }] },
@@ -323,9 +324,9 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
         ],
       },
       three: { say: ["He goes to lights. He goes to anybody carrying one. I think he only wants to be let in.", "And then he doesn't know his own hands."], then: 'ask' },
-      way: { say: ["There's one across the mere. Sedge. Worked with glass, before.", "I'd have gone myself, but if the wheel stops, people ask why."], do: (t) => t.go('miller', 'sedge') },
-      quick: { say: ["Then don't tell me when.", "There's one across the mere who worked with glass once. Sedge. I'd have asked there first. But I'm his father."], do: (t) => { t.raise('promised-quick'); t.go('miller', 'sedge'); } },
-      waiting: { say: ["I've left his light in the window. In case."], ask: [{ text: 'I know what he is now.', go: 'three2' }, leave] },
+      way: { say: ["There's one across the mere. Sedge. Cast iron for the Beacon, before.", "I'd have gone myself, but if the wheel stops, people ask why."], do: (t) => t.go('miller', 'sedge') },
+      quick: { say: ["Then don't tell me when.", "There's one across the mere who worked on the Beacon once. Sedge. I'd have asked there first. But I'm his father."], do: (t) => { t.raise('promised-quick'); t.go('miller', 'sedge'); } },
+      waiting: { say: ["I've left his light on the step. In case."], ask: [{ text: 'I know what he is now.', go: 'three2' }, leave] },
       three2: { say: ["So do I. I'm asking you to remember what he was."] },
       grave: { say: ["I'd stopped the wheel before you ever got back. I heard it go quiet and I was still surprised."], ask: [{ text: "I'm sorry.", go: 'twenty' }, { text: 'Say nothing.', go: 'nothing' }] },
       twenty: { say: ["He'd have been twenty at Candlemas."] },
@@ -356,37 +357,37 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
         ask: [{ text: 'Somebody called her up off her knees.', go: 'called2' }],
       },
       called2: {
-        say: ["You can't call a thing that size, any more than you can call a hill. You can only go on answering it until it comes to see who's talking.", "That'll be your monk. Listen to the window for long enough and you start making the noise yourself. There'll be more glass in her by now than monk."],
+        say: ["You can't call a thing that size, any more than you can call a hill. You can only go on answering it until it comes to see who's talking.", "That'll be your monk. Listen to a fire for long enough and you start making the noise yourself. There'll be more ember in her by now than monk."],
         ask: [{ text: 'Can it be called out of her?', go: 'lend' }],
       },
       lend: {
-        say: ["Glass goes to glass. It would want a piece that knows where it belongs. Well. This one's got its name on.", "It would go with her. All of it. I'd not see it again.", "Take it up there after dark, she'll be nothing by day but a dent in the grass. And don't decide now. Decide when you're looking at her."],
+        say: ["Ember goes to ember. But it'll go to the iron that used to hold it sooner than either. And this one's got my name on.", "It would go with her. All of it. I'd not see it again.", "Take it up there after dark, she'll be nothing by day but a dent in the grass. And don't decide now. Decide when you're looking at her."],
         do: (t) => t.go('monk', 'night'),
       },
       lent: { say: ["Still got it? Good. No, I don't want to hold it. Go on, before I do."] },
       back: {
-        say: ["You brought it back. So either you didn't need it, or you did.", "It can go in the window here. It'll get the morning.", 'Give me that sword a minute. Whoever set the crystal in it was looking out of the window at the time.'],
+        say: ["You brought it back. So either you didn't need it, or you did.", "It can go on the nail by the door. It'll get the morning.", 'Give me that sword a minute. Whoever set the crystal in it was thinking about dinner at the time.'],
         do: (t) => { t.save.flags.splice(t.save.flags.indexOf('sedge-pane'), 1); t.act('keep:sedge-set'); },
       },
       hub: {
         say: ['You came round by the shore. Most people wade it, and then they complain.'],
         ask: [
-          { text: 'Can glass be called out of somebody?', if: (t) => t.at('miller') === 'sedge', go: 'called' },
+          { text: 'Can an ember be called out of somebody?', if: (t) => t.at('miller') === 'sedge', go: 'called' },
           { text: 'Tell me again what I need.', if: (t) => ['glass', 'ready'].includes(t.at('miller')), go: 'again' },
-          { text: 'What did you do, before this?', go: 'panes' },
+          { text: 'What did you do, before this?', go: 'plates' },
           { text: 'What are those, over the valley?', go: 'ribs' },
           leave,
         ],
       },
       called: {
-        say: ['Called, yes. Glass goes to glass. A small piece will always leave home for a bigger one off the same window.', "He'll have to be worn down first, so it's holding on to less. Then put the big piece to his chest, and don't let go."],
+        say: ['Called, yes. Ember goes to ember. A small one will always leave home for a bigger one off the same fire.', "He'll have to be worn down first, so it's holding on to less. Then put the big one to his chest, and don't let go."],
         ask: [{ text: 'Where would I find a bigger piece?', go: 'well' }],
       },
       well: { say: ["You've drunk from it. It's down the well in Sallowford.", 'The lamps go out, of course. I never said it was a nice answer.'], do: (t) => t.go('miller', 'glass') },
       again: { say: ['The big piece, out of the well. A dark night at the chapel. Wear him down till he kneels, and then do the kind thing before he gets up again.'], then: 'hub' },
-      panes: { say: ['I cut panes for the window. My name is on one of them, very small, low down on the left.', 'If you ever come across it, I would like it back.'], then: 'hub' },
+      plates: { say: ['I cast plates for the Beacon\'s cage. My name is on one of them, very small, low down on the left.', 'If you ever come across it, I would like it back.'], then: 'hub' },
       ribs: { say: ["Ribs. You're standing in the bottom of a ship, monk.", 'Everybody down here knows it, and nobody brings it up at supper.'], then: 'hub' },
-      after: { say: (t) => [t.has('averil-home') ? 'I hear she walked home. Then it went to a better place than a window.' : healed(t) ? 'It let go, then. It does, if you hold on longer than it does.' : 'I heard. The mere has been very flat ever since.'], ask: [{ text: 'What are those, over the valley?', go: 'ribs' }, leave] },
+      after: { say: (t) => [t.has('averil-home') ? 'I hear she walked home. Then it went to a better place than a nail.' : healed(t) ? 'It let go, then. It does, if you hold on longer than it does.' : 'I heard. The mere has been very flat ever since.'], ask: [{ text: 'What are those, over the valley?', go: 'ribs' }, leave] },
     },
   },
 
@@ -427,7 +428,7 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
         say: ["West side of the mere, past the withies. I thought it was a bank until it stood up.", "It wasn't angry. It was just very much larger than me, and it was walking where I was."],
         do: (t) => { if (!t.at('reeds')) t.go('reeds', 'basket'); },
       },
-      paid: { say: ['Oh, well done. Here, eighty, and one of my own flasks. Keep it.', "Poor thing. I don't suppose it asked for the glass either."], do: (t) => { t.pay(80); t.raise('maud-thanks'); t.go('reeds', 'done'); } },
+      paid: { say: ['Oh, well done. Here, eighty, and one of my own flasks. Keep it.', "Poor thing. I don't suppose it asked for the ember either."], do: (t) => { t.pay(80); t.raise('maud-thanks'); t.go('reeds', 'done'); } },
     },
   },
 
@@ -459,7 +460,7 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
         ],
       },
       rumour1: { say: ['Edda swears the wreck on the north road still has a crew. Not alive. Just punctual.'], do: (t) => t.act('rumour:wreck'), then: 'hub' },
-      rumour2: { say: ["South-east there's a piece of the window as tall as this inn, standing in a hole it made. People go to look at the colours. Something else moved in."], do: (t) => t.act('rumour:glassfall'), then: 'hub' },
+      rumour2: { say: ["South-east there's a piece of the Beacon's cage as tall as this inn, standing in a hole it made. People go to warm their hands at it. Something else moved in."], do: (t) => t.act('rumour:glassfall'), then: 'hub' },
       rumour3: { say: ["Joss burns charcoal in the Hagwood, and he won't go west of his own clearing. Ask him about the rock."], do: (t) => t.act('rumour:hollowoak'), then: 'hub' },
       rumour4: { say: ['The Nine Listeners are just stones, by day. Nobody will tell you about by night, and I notice nobody goes.'], do: (t) => t.act('rumour:listeners'), then: 'hub' },
       rumour5: { say: ["You've been everywhere I'd tell you not to go. Have some soup."], then: 'hub' },
@@ -496,8 +497,8 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
         say: ["Keep to the path. The trees don't mind you on the path."],
         ask: [{ text: "What's west of here?", go: 'west' }, { text: 'Do you live out here alone?', go: 'alone' }, leave],
       },
-      west: { say: ["There's an old hound under a rock. She's the size of a calf, and there's half a saint's face stuck in her side.", "I've seen her lick it. I don't go west."], do: (t) => t.act('rumour:hollowoak'), then: 'hub' },
-      alone: { say: ['Alone. No. Look up at dusk, when the smoke clears.', "There's somebody's lit window up there on the bottom of an isle. I wave. I like to think they've noticed."], then: 'hub' },
+      west: { say: ["There's an old hound under a rock. She's the size of a calf, and there's a piece of the cage stuck in her side, still hot.", "I've seen her lick it. I don't go west."], do: (t) => t.act('rumour:hollowoak'), then: 'hub' },
+      alone: { say: ['Alone. No. Look up at dusk, when the smoke clears.', "There's somebody's lamp up there on the bottom of an isle. I wave. I like to think they've noticed."], then: 'hub' },
     },
   },
 
@@ -514,10 +515,10 @@ export const TALK: Record<string, { start: (t: Tale) => string; scenes: Record<s
         ],
       },
       nan: { say: ['Nan. She still puts a lamp out for me. I can hear it burning from here.', 'It wants its wick trimming.'], then: 'ask' },
-      what: { say: ["The window. All of it, every piece, wherever it fell. It's still one window, you know. It doesn't know that it's broken.", "I haven't had the heart to tell it."], then: 'ask' },
+      what: { say: ["The Beacon. All of it, every ember, wherever it fell. It's still one fire, you know. It doesn't know that it's broken.", "I haven't had the heart to tell it."], then: 'ask' },
       died: { say: ['I know. I hear that as well.', 'I thought, if I kept hold of this end, it would come quietly.'], then: 'ask' },
       no: {
-        say: ["If I stop, it stops being a window. Then it's only glass, in everything, with teeth.", "I'm very tired, and I can't put it down. You would have to make me.", 'I wish you would try.'],
+        say: ["If I stop, it stops being a fire. Then it's only coals, in everything, with teeth.", "I'm very tired, and I can't put it down. You would have to make me.", 'I wish you would try.'],
         do: (t) => t.act('averil'),
       },
       again: { say: ['You got up. Oh, good. I listened for it all day.'], ask: [{ text: 'Put it down, Averil.', do: (t) => t.act('averil') }, { text: 'Not yet.' }] },
@@ -595,7 +596,7 @@ export const ENDINGS: Record<'killed' | 'given' | 'stolen' | 'home' | 'ended', {
     lines: [
       "It went the way water goes downhill. When it was over there was nothing left in your hand, not even Sedge's name.",
       'She slept by the Ladder for four days. Nan sat with her, and the hart stood over the two of them and would not be moved.',
-      'On the first clear night nobody called, and nothing answered. It was only a window, all over the valley, lying where it fell.',
+      'On the first clear night nobody called, and nothing answered. It was only a fire, all over the valley, burning down where it fell.',
     ],
   },
   ended: {
@@ -612,7 +613,7 @@ export const ENDINGS: Record<'killed' | 'given' | 'stolen' | 'home' | 'ended', {
 export const KNEELING: Scene = {
   say: ['It folds down on its knees in the water. The light in its chest is loose, and blue, and about the size of a hand.'],
   ask: [
-    { text: 'Hold the well-glass to its chest.', if: (t) => t.has('well-glass'), do: (t) => t.act('heal') },
+    { text: 'Hold the ember from the well to its chest.', if: (t) => t.has('well-glass'), do: (t) => t.act('heal') },
     { text: 'End it.', do: (t) => t.act('end') },
     { text: 'Lower your blade and step back.', do: (t) => t.act('spare') },
   ],
@@ -622,7 +623,7 @@ export const KNEELING: Scene = {
 export const AVERIL_KNEELING: Scene = {
   say: ['She goes down on her knees, in the two places where the grass is worn.', 'Quickly. I can hear myself. It won\'t last.'],
   ask: [
-    { text: "Hold Sedge's pane to her, and don't let go.", if: (t) => t.has('sedge-pane'), do: (t) => t.act('bring') },
+    { text: "Hold Sedge's plate to her, and don't let go.", if: (t) => t.has('sedge-pane'), do: (t) => t.act('bring') },
     { text: 'End it.', do: (t) => t.act('finish') },
   ],
 };

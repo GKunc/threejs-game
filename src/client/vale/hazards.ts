@@ -3,20 +3,21 @@ import { TICK_RATE } from '../../shared/config';
 import { PALETTE } from '../palette';
 import type { Vale } from '../../vale/land';
 import type { Hazard, Saga } from '../../vale/saga';
-import { glassMaterial, glint } from './glass';
+import { Masonry, at as placed } from '../masonry';
+import { emberMaterial, hot } from './ember';
 
 /** Points round a ring, and along a line. */
 const ROUND = 72;
 const ALONG = 40;
 const VERTS = 20000;
 
-/** Everything the great ones do to the ground, drawn as light lying on it: one mesh, made again every frame it's needed. */
+/** Everything the great ones do to the ground, drawn as heat lying on it: one mesh, made again every frame it's needed. */
 export class Hazards {
   readonly root = new THREE.Group();
   private readonly pos = new Float32Array(VERTS * 3);
   private readonly col = new Float32Array(VERTS * 3);
   private readonly mesh: THREE.Mesh;
-  private readonly panes: THREE.Mesh[] = [];
+  private readonly coals: THREE.Mesh[] = [];
   private readonly seen = new Map<number, { kind: Hazard['kind']; at: number; tick: number }>();
   /** Lines that have just sounded, still bright. */
   private readonly echoes: Array<{ ax: number; az: number; bx: number; bz: number; half: number; hue: number; age: number }> = [];
@@ -32,27 +33,25 @@ export class Hazards {
     this.mesh.renderOrder = 4;
     this.mesh.visible = false;
     this.root.add(this.mesh);
-    const shape = new THREE.OctahedronGeometry(0.9, 0).scale(0.62, 1.9, 0.16);
-    const glass = glassMaterial(1.5);
-    for (let hue = 0; hue < PALETTE.length; hue++) {
-      const colored = shape.clone();
-      const c = glint(hue, 1.1);
-      colored.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: colored.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
-      for (let i = 0; i < 2; i++) {
-        const m = new THREE.Mesh(colored, glass);
-        m.castShadow = true;
-        m.visible = false;
-        m.userData.hue = hue;
-        this.panes.push(m);
-        this.root.add(m);
-      }
+    // Lumps of the Beacon, with a bit of its cage still round them.
+    const lump = new Masonry(61);
+    lump.add(new THREE.DodecahedronGeometry(0.62), hot(1.1), undefined, 0.08, 0.3);
+    for (let i = 0; i < 9; i++) lump.add(new THREE.DodecahedronGeometry(0.34), 0x2a262b, placed(Math.sin(i * 2.4) * 0.44, (i / 8 - 0.5) * 1.15, Math.cos(i * 2.4) * 0.44, i, i * 2), 0.07, 0.25);
+    lump.add(new THREE.TorusGeometry(0.72, 0.07, 5, 9, 4.2), 0x3a3640, placed(0, 0, 0, 0.4, 1.2));
+    const [shape, stuff] = [lump.build(), emberMaterial(1.6)];
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(shape, stuff);
+      m.castShadow = true;
+      m.visible = false;
+      this.coals.push(m);
+      this.root.add(m);
     }
   }
 
   update(saga: Saga, dt: number, t: number) {
     this.n = 0;
     const now = new Set<number>();
-    for (const p of this.panes) p.visible = false;
+    for (const c of this.coals) c.visible = false;
     let falling = 0;
     for (const h of saga.hazards) {
       now.add(h.mark);
@@ -68,15 +67,14 @@ export class Hazards {
         const k = Math.max(0, Math.min(1, s.at / h.of));
         this.spot(h, k);
         if (!h.falls) continue;
-        // One pane for each, from as high up as it takes.
+        // One lump for each, from as high up as it takes.
         const drop = Math.max(0, s.at) / TICK_RATE;
         if (drop > 0.62) continue;
-        const pane = this.panes[(falling * 2 + (falling % 5)) % this.panes.length];
-        falling++;
-        pane.visible = true;
-        pane.position.set(h.x, h.y + 0.8 + drop * 26, h.z);
-        pane.rotation.set(0.12 * Math.sin(h.mark), h.mark * 1.7 + t * 5, 0.1);
-        pane.scale.setScalar(0.8 + (h.mark % 3) * 0.16);
+        const coal = this.coals[falling++ % this.coals.length];
+        coal.visible = true;
+        coal.position.set(h.x, h.y + 0.6 + drop * 26, h.z);
+        coal.rotation.set(h.mark + t * 3, h.mark * 1.7 + t * 2, 0);
+        coal.scale.setScalar(0.8 + (h.mark % 3) * 0.16);
       } else this.line(h, 1 - Math.max(0, Math.min(1, s.at / h.of)), h.hue, 1);
     }
     for (const id of this.seen.keys()) {
@@ -125,7 +123,7 @@ export class Hazards {
       return [x, this.land.heightAt(x, z) + up, z];
     };
     for (let i = 0; i < ROUND; i++) {
-      // The crest is broken glass, not water.
+      // Not water: whatever was lying about, thrown up as it goes past.
       const tall = (n: number) => 0.34 + 0.34 * Math.abs(Math.sin(n * 2.4 + h.mark)) + 0.05 * Math.sin(t * 20 + n);
       const j = i + 1;
       this.quad([...ring(i, -1.5, 0.07), 0], [...ring(j, -1.5, 0.07), 0], [...ring(j, -0.1, 0.09), 0.62 * fade], [...ring(i, -0.1, 0.09), 0.62 * fade]);
@@ -172,7 +170,7 @@ export class Hazards {
       q(inner, h.half, 0.07, 0.5 + k * 0.5, 0.24 + k * 0.4);
     }
   }
-  /** The note itself: a sheet of light standing on the line. */
+  /** The note itself, standing on the line. */
   private sounded(h: { ax: number; az: number; bx: number; bz: number; half: number; hue: number }, k: number) {
     ink.set(PALETTE[h.hue].glow).lerp(white, 0.35 * k);
     for (let i = 0; i < ALONG; i++) for (const side of [-h.half * 0.4, 0, h.half * 0.4]) this.quad(

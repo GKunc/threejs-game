@@ -578,7 +578,8 @@ export interface Person {
 /** Around anybody, whatever they're doing. */
 const REACH = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.4);
 
-export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepresentation): Person {
+/** `covered` leaves out the hair, for people with something over it. */
+export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepresentation, covered = false): Person {
   const look = LOOKS[lookIndex];
   const group = new THREE.Group();
   const bones = JOINTS.map(([x, y, z]) => {
@@ -625,7 +626,7 @@ export function makePerson(lookIndex: number, wool: number, dye: THREE.ColorRepr
 
   wear(headPiece(lookIndex), skin, true);
   const small: THREE.Object3D[] = [wear(browPiece(lookIndex), hair)];
-  const [locks, beard] = [hairPiece(lookIndex), beardPiece(lookIndex)];
+  const [locks, beard] = covered ? [null, null] : [hairPiece(lookIndex), beardPiece(lookIndex)];
   if (locks) wear(locks, hair, true);
   if (beard) wear(beard, hair);
   wear(tunicPiece, cloth, true);

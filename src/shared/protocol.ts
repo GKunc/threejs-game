@@ -1,6 +1,8 @@
 import { FIELDS, type PlayerState } from './player';
 import type { GameEvent, Phase, World } from './world';
 
+/** One of the Quenched, one of those who give the orders, or somebody who has listened to the embers for too long. */
+export type Dress = 'quenched' | 'warden' | 'charred';
 export interface RosterEntry {
   id: number;
   name: string;
@@ -13,8 +15,8 @@ export interface RosterEntry {
   calm?: boolean;
   /** What sort of creature, if it isn't a person. */
   kind?: string;
-  /** Has pieces of the window growing in them. */
-  glass?: boolean;
+  /** What they wear, or what has happened to them, that nobody else has. */
+  dress?: Dress;
   /** How big, next to anybody else of the kind. */
   size?: number;
 }

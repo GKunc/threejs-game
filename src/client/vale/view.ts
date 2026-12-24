@@ -3,7 +3,7 @@ import type { Vale } from '../../vale/land';
 import type { Hart, Saga } from '../../vale/saga';
 import { CHEST_FLAG } from '../../vale/state';
 import { seeded } from '../../solo/isles';
-import { softDot } from '../glazing';
+import { softDot } from '../paint';
 import { PALETTE } from '../palette';
 import { air, rainAt, shine } from './air';
 import { Hazards } from './hazards';
@@ -68,7 +68,7 @@ export class ValeView {
     this.hart.group.visible = false;
     this.root.add(this.hart.group, this.hartLight);
     this.sheep();
-    // A splinter lying on the ground, and a sliver of light standing over it.
+    // An ember lying on the ground, and a thread of light standing over it.
     const print = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([
       0, 0, -0.3, -0.12, 0, 0.1, 0.14, 0, 0.04, 0.1, 0, 0.3, -0.1, 0, 0.2, 0.2, 0, 0.17,
       0, 0.02, 0, 0.045, 0.34, 0, 0, 0.8, 0, 0, 0.02, 0, 0, 0.8, 0, -0.045, 0.34, 0,

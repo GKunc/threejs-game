@@ -1,20 +1,19 @@
 import { CHESTS, HEARTHS, PLACES, RIVER, ROADS } from '../../vale/places';
 import { LADDER, type Vale, curve } from '../../vale/land';
-import { PANES } from '../../vale/panes';
+import { PATCHES } from '../../vale/patches';
 import type { Saga } from '../../vale/saga';
 import { CHEST_FLAG, KEEPSAKES, type Keepsake } from '../../vale/state';
 import { QUESTS, QUEST_IDS } from '../../vale/tale';
 import { hasDone } from '../../solo/progress';
 import { $ } from '../hud';
-import { lancet } from '../palette';
 
 type P = [number, number];
 /** The mountains fill the corners; the map stops where you can't go. */
 const RIM = 452;
 
-/** Each pane: everything nearer to its own point than to anybody else's. */
+/** One patch of the map: everything nearer to its own point than to anybody else's. */
 function cut(i: number): P[] {
-  const [px, pz] = PANES[i];
+  const [px, pz] = PATCHES[i];
   let shape: P[] = [];
   // Rounded at the corners, like the valley.
   for (let k = 0; k < 40; k++) {
@@ -22,9 +21,9 @@ function cut(i: number): P[] {
     const r = RIM / (Math.abs(Math.cos(a)) ** 4 + Math.abs(Math.sin(a)) ** 4) ** 0.25;
     shape.push([Math.cos(a) * r, Math.sin(a) * r]);
   }
-  for (let j = 0; j < PANES.length && shape.length; j++) {
-    if (j === i || Math.hypot(PANES[j][0] - px, PANES[j][1] - pz) > 260) continue;
-    const [qx, qz] = PANES[j];
+  for (let j = 0; j < PATCHES.length && shape.length; j++) {
+    if (j === i || Math.hypot(PATCHES[j][0] - px, PATCHES[j][1] - pz) > 260) continue;
+    const [qx, qz] = PATCHES[j];
     const [nx, nz] = [qx - px, qz - pz];
     const side = (p: P) => (p[0] - (px + qx) / 2) * nx + (p[1] - (pz + qz) / 2) * nz;
     const next: P[] = [];
@@ -39,25 +38,36 @@ function cut(i: number): P[] {
   return shape;
 }
 
-/** What colour of glass suits what's there. */
-function tint(land: Vale, shape: P[]) {
-  let [wood, wheat, wet, high, water, n] = [0, 0, 0, 0, 0, 0];
-  const [cx, cz] = [shape.reduce((a, p) => a + p[0], 0) / shape.length, shape.reduce((a, p) => a + p[1], 0) / shape.length];
-  for (const [x, z] of shape) for (const t of [0.15, 0.45, 0.75]) {
-    const [u, v] = [cx + (x - cx) * t, cz + (z - cz) * t];
-    const y = land.heightAt(u, v);
-    n++;
-    wood += land.coverAt(u, v, 1);
-    wheat += land.coverAt(u, v, 2);
-    wet += land.coverAt(u, v, 3);
-    high += Math.max(0, Math.min(1, (y - 26) / 40));
-    if (y < 0) water++;
+/** Points across the picture of the ground. */
+const FINE = 300;
+/** The vale from above, lit from the north-west: grass, wood, wheat, marsh, rock, snow and water. */
+function survey(land: Vale) {
+  const c = document.createElement('canvas');
+  c.width = c.height = FINE;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(FINE, FINE);
+  const step = (RIM * 2) / FINE;
+  const heights = new Float32Array((FINE + 1) ** 2);
+  for (let j = 0; j <= FINE; j++) for (let i = 0; i <= FINE; i++) heights[j * (FINE + 1) + i] = land.heightAt(i * step - RIM, j * step - RIM);
+  for (let j = 0; j < FINE; j++) for (let i = 0; i < FINE; i++) {
+    const [x, z] = [(i + 0.5) * step - RIM, (j + 0.5) * step - RIM];
+    const y = heights[j * (FINE + 1) + i];
+    let ground = [124, 138, 84];
+    const over = (rgb: number[], k: number) => { const a = Math.max(0, Math.min(1, k)); ground = ground.map((v, n) => v + (rgb[n] - v) * a); };
+    over([62, 88, 60], land.coverAt(x, z, 1) * 0.85);
+    over([192, 162, 88], land.coverAt(x, z, 2) * 0.9);
+    over([92, 112, 88], land.coverAt(x, z, 3) * 0.6);
+    over([126, 118, 112], (y - 24) / 26);
+    over([226, 226, 230], (y - 74) / 30);
+    const slope = (heights[j * (FINE + 1) + i + 1] - y) * 0.7 + (heights[(j + 1) * (FINE + 1) + i] - y) * 0.7;
+    const lit = Math.max(0.55, Math.min(1.35, 1 + slope * 0.16));
+    if (y < 0) ground = [70, 104, 128];
+    const at = (j * FINE + i) * 4;
+    for (let n = 0; n < 3; n++) img.data[at + n] = ground[n] * (y < 0 ? 1 : lit);
+    img.data[at + 3] = 255;
   }
-  const mix: Array<[number, [number, number, number]]> = [
-    [0.35, [150, 178, 82]], [(wood / n) * 1.6, [38, 128, 92]], [(wheat / n) * 3, [240, 178, 56]], [(wet / n) * 0.7, [92, 150, 128]], [(high / n) * 2.2, [128, 108, 186]], [(water / n) * 2.6, [58, 112, 220]],
-  ];
-  const all = mix.reduce((a, [w]) => a + w, 0);
-  return [0, 1, 2].map((c) => Math.round(mix.reduce((a, [w, rgb]) => a + w * rgb[c], 0) / all));
+  g.putImageData(img, 0, 0);
+  return c.toDataURL('image/jpeg', 0.9);
 }
 
 const points = (s: P[]) => s.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join(' ');
@@ -69,9 +79,10 @@ const el = (tag: string, text = '', cls = '') => {
   return e;
 };
 
-/** The map of the vale, a window that fills with glass as you go, and the list of what you've promised people. */
+/** The map of the vale, which clears as you go, and the list of what you've promised people. */
 export class Chart {
-  private glass?: Array<{ shape: string; color: string }>;
+  private patches?: string[];
+  private picture = '';
   private chosen = '';
   private saga?: Saga;
 
@@ -102,15 +113,9 @@ export class Chart {
     const saga = this.saga!;
     const land = this.land();
     const { save } = saga;
-    this.glass ??= PANES.map((_, i) => {
-      const shape = cut(i);
-      if (shape.length < 3) return { shape: '', color: '' };
-      const k = 0.82 + ((i * 37) % 11) * 0.034;
-      return { shape: points(shape), color: `rgb(${tint(land, shape).map((c) => Math.min(255, Math.round(c * k))).join()})` };
-    });
-    const lit = new Set(save.seen);
-    const panes = this.glass.map((p, i) => (p.shape ? `<polygon points="${p.shape}"${lit.has(i) ? ` style="fill:${p.color}"` : ' class="dark"'}/>` : '')).join('');
-    const seen = this.glass.map((p, i) => (p.shape && lit.has(i) ? `<polygon points="${p.shape}"/>` : '')).join('');
+    this.patches ??= PATCHES.map((_, i) => { const shape = cut(i); return shape.length < 3 ? '' : points(shape); });
+    this.picture ||= survey(land);
+    const seen = save.seen.map((i) => (this.patches![i] ? `<polygon points="${this.patches![i]}"/>` : '')).join('');
     const known = PLACES.filter((p) => hasDone(saga.progress, `vale:${p.id}`));
     const rumours = PLACES.filter((p) => !known.includes(p) && saga.has(`rumour:${p.id}`));
     // Names keep out of each other's way by hand: there are only thirteen.
@@ -120,7 +125,7 @@ export class Chart {
       return `<text class="${cls}" x="${anchor === 'end' ? p.x + 60 : anchor === 'start' ? p.x - 60 : p.x}" y="${p.z + (under.has(p.id) ? 40 : -24)}" text-anchor="${anchor}">${text}</text>`;
     };
     const hearth = (h: (typeof HEARTHS)[number]) => `<g class="hearth${h.id === this.chosen ? ' chosen' : ''}" data-hearth="${h.id}" transform="translate(${h.x} ${h.z})" tabindex="0" role="button" aria-label="${h.name}" aria-pressed="${h.id === this.chosen}">
-      <circle r="24" class="reach"/><path d="${lancet(-9, -16, 18, 32)}"/><path class="flame" d="M0 -8Q6 0 4.5 6Q3 11 0 11Q-3 11 -4.5 6Q-6 0 0 -8Z"/></g>`;
+      <circle r="24" class="reach"/><circle r="14" class="disc"/><path class="flame" d="M0 -10Q7 -1 5.5 5Q4 10 0 10Q-4 10 -5.5 5Q-7 -1 0 -10Z"/></g>`;
     const tracked = saga.tracked;
     const goals = QUEST_IDS.flatMap((q) => {
       const stage = QUESTS[q].stages[save.quests[q]];
@@ -131,10 +136,14 @@ export class Chart {
     const you = saga.spot;
     const turn = (-you.yaw * 180) / Math.PI;
     $('chart').setAttribute('viewBox', `${-RIM - 14} ${-RIM - 14} ${RIM * 2 + 28} ${RIM * 2 + 28}`);
-    $('chart').innerHTML = `<defs><clipPath id="been">${seen || '<rect width="0" height="0"/>'}</clipPath></defs>
-      <g class="glass">${panes}</g>
-      <g clip-path="url(#been)"><path class="river" d="${path(RIVER)}"/>${ROADS.map((r) => `<path class="road" d="${path(r)}"/>`).join('')}</g>
-      <g class="marks">${lit.size ? `<path class="ladder" transform="translate(${LADDER.x} ${LADDER.z})" d="M-7 15V-22M7 15V-22M-7 -13H7M-7 -3H7M-7 7H7"/>` : ''}${chests.join('')}</g>
+    $('chart').innerHTML = `<defs>
+        <filter id="mist" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="13"/></filter>
+        <mask id="been"><g fill="#fff" stroke="#fff" stroke-width="14" filter="url(#mist)">${seen}</g></mask>
+        <clipPath id="edge"><rect x="${-RIM}" y="${-RIM}" width="${RIM * 2}" height="${RIM * 2}" rx="26"/></clipPath>
+      </defs>
+      <g clip-path="url(#edge)"><rect class="unknown" x="${-RIM}" y="${-RIM}" width="${RIM * 2}" height="${RIM * 2}"/>
+      <g mask="url(#been)"><image href="${this.picture}" x="${-RIM}" y="${-RIM}" width="${RIM * 2}" height="${RIM * 2}"/><path class="river" d="${path(RIVER)}"/>${ROADS.map((r) => `<path class="road" d="${path(r)}"/>`).join('')}</g></g>
+      <g class="marks">${save.seen.length ? `<path class="ladder" transform="translate(${LADDER.x} ${LADDER.z})" d="M-7 15V-22M7 15V-22M-7 -13H7M-7 -3H7M-7 7H7"/>` : ''}${chests.join('')}</g>
       ${HEARTHS.filter((h) => save.hearths.includes(h.id)).map(hearth).join('')}
       <g class="goals">${goals.join('')}</g>
       <g class="names">${known.map((p) => label(p, p.name)).join('')}${rumours.map((p) => `<circle class="rumour" cx="${p.x}" cy="${p.z}" r="7"/>${label(p, `${p.name}?`, 'rumour')}`).join('')}</g>

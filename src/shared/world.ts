@@ -372,7 +372,7 @@ export class World {
     if (p && isAlive(p)) this.kill(p, by, 'blade');
   }
 
-  /** Something that isn't a blade: a pane falling, a ring going through the ground. True if it landed. */
+  /** Something that isn't a blade: a lump of iron falling, a ring going through the ground. True if it landed. */
   strike(id: number, by: number, amount: number, from: { x: number; z: number }, shove = 0) {
     const t = this.players.get(id);
     const who = this.players.get(by);

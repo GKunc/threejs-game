@@ -58,8 +58,8 @@ export const BLADE_TRIALS: Trial[] = [
     waves: [3, 4], attackers: 2, xp: 100,
   },
   {
-    id: 'hourglass', title: 'The Hourglass', about: 'Six opponents, one glass of sand. Strike the gong and it starts to run.',
-    goal: 'Beat six before time runs out', tip: 'Go to them. Pull the next one in while the last is still breaking.',
+    id: 'hourglass', title: 'The Candle', about: 'Six opponents, one short candle. Strike the gong and I light it.',
+    goal: 'Beat six before the candle burns down', tip: 'Go to them. Pull the next one in while the last is still falling.',
     foes: ['Sister Ilse', 'Brother Rook', 'Sister Agnes', 'Brother Kit', 'Sister Bryn', 'Brother Tam'].map((n, i) => novice(n, 2 + (i % 4), 0.36, 75, 0.3)),
     waves: [2], relay: true, attackers: 2, seconds: 75, xp: 100,
   },

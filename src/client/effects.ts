@@ -3,12 +3,12 @@ import { ARENA, type Land } from '../shared/land';
 import { PALETTE } from './palette';
 
 const SPARKS = 360;
-const SHARDS = 260;
+const CINDERS = 260;
 
 interface Particle { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number }
 const particle = (): Particle => ({ p: new THREE.Vector3(0, -999, 0), v: new THREE.Vector3(), life: 0, max: 1 });
 
-/** Sparks, shock waves, and the burst of stained glass when somebody is beaten. */
+/** Sparks, shock waves, and the burst of embers and ash when somebody is beaten. */
 export class Effects {
   private readonly sparks = Array.from({ length: SPARKS }, particle);
   private readonly sparkColors = new Float32Array(SPARKS * 3);
@@ -16,13 +16,13 @@ export class Effects {
   private readonly points: THREE.Points;
   private nextSpark = 0;
 
-  private readonly shards = Array.from({ length: SHARDS }, () => ({ ...particle(), axis: new THREE.Vector3(), spin: 0, size: 1 }));
-  private readonly glass: THREE.InstancedMesh;
-  private nextShard = 0;
+  private readonly cinders = Array.from({ length: CINDERS }, () => ({ ...particle(), axis: new THREE.Vector3(), spin: 0, size: 1, hot: new THREE.Color() }));
+  private readonly lumps: THREE.InstancedMesh;
+  private nextCinder = 0;
 
   private readonly waves: Array<{ mesh: THREE.Mesh; v: THREE.Vector3; age: number; life: number; grow: number; strength: number }> = [];
   private readonly flash = new THREE.PointLight(0xffffff, 0, 9, 1.6);
-  /** What broken glass falls onto. */
+  /** What it all falls onto. */
   land: Land = ARENA;
 
   constructor(private readonly scene: THREE.Scene) {
@@ -34,15 +34,10 @@ export class Effects {
     }));
     this.points.frustumCulled = false;
 
-    const shard = new THREE.BufferGeometry();
-    shard.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.6, 0, -0.42, -0.4, 0, 0.5, -0.25, 0], 3));
-    shard.computeVertexNormals();
-    this.glass = new THREE.InstancedMesh(
-      shard, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.88 }), SHARDS,
-    );
-    this.glass.frustumCulled = false;
-    for (let i = 0; i < SHARDS; i++) this.glass.setColorAt(i, new THREE.Color(1, 1, 1));
-    scene.add(this.points, this.glass, this.flash);
+    this.lumps = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.3), new THREE.MeshBasicMaterial(), CINDERS);
+    this.lumps.frustumCulled = false;
+    for (let i = 0; i < CINDERS; i++) this.lumps.setColorAt(i, new THREE.Color(1, 1, 1));
+    scene.add(this.points, this.lumps, this.flash);
   }
 
   spark(at: THREE.Vector3, color: number, count: number, speed: number) {
@@ -62,12 +57,13 @@ export class Effects {
     this.flash.intensity = Math.max(this.flash.intensity, count * 0.9);
   }
 
-  shatter(at: { x: number; y: number; z: number }, color: number | THREE.Color, count = 64, wide = 1) {
-    const main = typeof color === 'number' ? new THREE.Color(PALETTE[color].glass) : color;
+  /** Lumps of coal and ash, and among them a few in the colour of whoever it was. */
+  burst(at: { x: number; y: number; z: number }, color: number | THREE.Color, count = 64, wide = 1) {
+    const main = typeof color === 'number' ? new THREE.Color(PALETTE[color].tint) : color;
     for (let i = 0; i < count; i++) {
-      const n = this.nextShard;
-      this.nextShard = (n + 1) % SHARDS;
-      const s = this.shards[n];
+      const n = this.nextCinder;
+      this.nextCinder = (n + 1) % CINDERS;
+      const s = this.cinders[n];
       const y = Math.random();
       const a = Math.random() * Math.PI * 2;
       const r = 0.34 * wide * (1 - y * 0.5);
@@ -76,15 +72,14 @@ export class Effects {
       s.v.set(Math.cos(a) * out, 1.5 + Math.random() * 5, Math.sin(a) * out);
       s.axis.randomDirection();
       s.spin = 4 + Math.random() * 14;
-      s.size = (0.1 + Math.random() * 0.24) * (0.6 + wide * 0.4);
+      s.size = (0.08 + Math.random() * 0.2) * (0.6 + wide * 0.4);
       s.life = s.max = 1.4 + Math.random() * 1.1;
-      const tint = i % 5 === 0 && typeof color === 'number' ? new THREE.Color(PALETTE[(color + 3) % PALETTE.length].glass) : main.clone();
-      this.glass.setColorAt(n, tint.multiplyScalar(0.7 + Math.random() * 0.8));
+      if (i % 6 === 0) s.hot.copy(main); else if (i % 6 < 3) s.hot.setRGB(0.05, 0.045, 0.055); else s.hot.setRGB(1.25, 0.24, 0.03);
+      s.hot.multiplyScalar(0.7 + Math.random() * 0.6);
     }
-    this.glass.instanceColor!.needsUpdate = true;
   }
 
-  /** A pale dome that rolls out in front of whoever pushed. */
+  /** Rings of disturbed air, rolling out in front of whoever pushed. */
   push(x: number, y: number, z: number, yaw: number) {
     const dir = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     for (let i = 0; i < 3; i++) {
@@ -92,7 +87,7 @@ export class Effects {
       mesh.position.set(x, y + 1.1, z).addScaledVector(dir, 0.5 - i * 0.5);
       mesh.rotation.y = yaw;
       this.scene.add(mesh);
-      this.waves.push({ mesh, v: dir.clone().multiplyScalar(19), age: 0, life: 0.38, grow: 7, strength: 0.13 });
+      this.waves.push({ mesh, v: dir.clone().multiplyScalar(19), age: 0, life: 0.38, grow: 5, strength: 0.3 - i * 0.08 });
     }
   }
 
@@ -153,7 +148,7 @@ export class Effects {
     pos.needsUpdate = true;
     this.points.geometry.attributes.color.needsUpdate = true;
 
-    this.shards.forEach((s, i) => {
+    this.cinders.forEach((s, i) => {
       s.life -= dt;
       if (s.life > 0) {
         s.v.y -= 15 * dt;
@@ -167,13 +162,15 @@ export class Effects {
         }
         rot.setFromAxisAngle(s.axis, s.spin * (s.max - s.life));
         scale.setScalar(s.size * Math.min(1, s.life * 2.5));
+        // They go out as they cool.
+        this.lumps.setColorAt(i, cooling.copy(s.hot).lerp(ash, 1 - (s.life / s.max) ** 1.4));
         matrix.compose(s.p, rot, scale);
       } else {
         matrix.makeScale(0, 0, 0);
       }
-      this.glass.setMatrixAt(i, matrix);
+      this.lumps.setMatrixAt(i, matrix);
     });
-    this.glass.instanceMatrix.needsUpdate = true;
+    this.lumps.instanceMatrix.needsUpdate = this.lumps.instanceColor!.needsUpdate = true;
 
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const w = this.waves[i];
@@ -205,14 +202,16 @@ function dot() {
   return new THREE.CanvasTexture(c);
 }
 
-const waveGeometry = new THREE.SphereGeometry(1, 20, 12, Math.PI * 1.18, Math.PI * 0.64, Math.PI * 0.2, Math.PI * 0.6);
+const waveGeometry = new THREE.RingGeometry(0.93, 1, 48);
 const waveMaterial = new THREE.MeshBasicMaterial({
-  color: 0xcfdcff, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  color: 0xe8dcc8, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
 });
 const hoopGeometry = new THREE.RingGeometry(0.86, 1, 56).rotateX(-Math.PI / 2);
 const hoopMaterial = new THREE.MeshBasicMaterial({
   transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
 });
+const ash = new THREE.Color(0x1b191e);
+const cooling = new THREE.Color();
 const rot = new THREE.Quaternion();
 const scale = new THREE.Vector3();
 const matrix = new THREE.Matrix4();

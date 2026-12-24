@@ -18,7 +18,7 @@ export const air = {
   /** Rain, 0 to 1. */
   wet: { value: 0 },
   wind: { value: 1 },
-  /** 1 while the monk is listening for glass. */
+  /** 1 while the monk is listening for embers. */
   listen: { value: 0 },
   /** 1 while something has put the lights out. */
   gloom: { value: 0 },

@@ -16,7 +16,7 @@ export const PLACES: Place[] = [
   { id: 'listeners', name: 'The Nine Listeners', about: 'Nine stones, all facing the same way. Up.', x: 300, z: -70, r: 24, xp: 15 },
   { id: 'toll', name: 'The Bulkhead', about: 'A door from some enormous ship, standing open across the road.', x: 118, z: -206, r: 18, xp: 10 },
   { id: 'wreck', name: 'Wreck of the Candour', about: 'She came down in one piece, and then she did not.', x: 252, z: -294, r: 30, xp: 15 },
-  { id: 'glassfall', name: 'Glassfall', about: 'The biggest piece of the window that anyone ever saw land.', x: 320, z: 245, r: 34, xp: 15 },
+  { id: 'glassfall', name: 'Cinderfall', about: 'The biggest piece of the Beacon that anyone ever saw land.', x: 320, z: 245, r: 34, xp: 15 },
   { id: 'lambdown', name: 'Lambdown', about: 'Forty sheep and one opinion.', x: 8, z: 292, r: 22, xp: 10 },
 ];
 export const placeOf = (id: string) => PLACES.find((p) => p.id === id)!;
@@ -31,7 +31,7 @@ export const HEARTHS: Hearth[] = [
   { id: 'hagwood', name: "Burners' Clearing", x: -230, z: -193 },
   { id: 'listeners', name: 'The Nine Listeners', x: 289, z: -40 },
   { id: 'wreck', name: 'Wreck of the Candour', x: 214, z: -270 },
-  { id: 'glassfall', name: 'Glassfall', x: 285, z: 205 },
+  { id: 'glassfall', name: 'Cinderfall', x: 285, z: 205 },
   { id: 'lambdown', name: 'Lambdown', x: 18, z: 280 },
 ];
 
@@ -59,7 +59,7 @@ export const ROADS: Spot[][] = [
   [[-148, -44], [-150, -120], [-140, -200], [-129, -256]],
 ];
 
-/** The flat at the edge of the mere where Patience fishes, the place at Glassfall where the saint knelt, and the middle of the Listeners. */
+/** The flat at the edge of the mere where Patience fishes, the place at Cinderfall where Vorrel knelt, and the middle of the Listeners. */
 export const SHALLOWS = { x: -201, z: 110 };
 export const KNEELER = { x: 315, z: 243 };
 export const LISTENERS = { x: 300, z: -70, ring: 12 };
@@ -90,7 +90,7 @@ export const PADS: Array<{ x: number; z: number; r: number; ease: number; h?: nu
   { x: 290, z: 86, r: 12, ease: 20 },
   { x: -348, z: 112, r: 11, ease: 14, h: 0.7 },
   { x: -276, z: 84, r: 5, ease: 14, h: 1.3 },
-  // Where the great ones are met: a flat a hand deep in water, and the bottom of the bowl at Glassfall.
+  // Where the great ones are met: a flat a hand deep in water, and the bottom of the bowl at Cinderfall.
   { x: SHALLOWS.x, z: SHALLOWS.z, r: 10, ease: 7, h: -0.07 },
   { x: KNEELER.x, z: KNEELER.z, r: 12, ease: 9, h: 9.2 },
 ];

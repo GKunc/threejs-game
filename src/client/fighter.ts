@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { FLASH, THROW, WHIRL } from '../shared/config';
 import { Action, type PlayerState, isGliding, strikeOf, swingOf } from '../shared/player';
-import { Masonry } from './masonry';
-import { CALM as CALM_MOOD, type Mood, shardsMaterial, splinter } from './vale/glass';
+import type { Dress } from '../shared/protocol';
+import { Masonry, at } from './masonry';
+import { CALM as CALM_MOOD, type Mood, burning, crust, hot, metal, spike } from './vale/ember';
 import { seeded } from '../solo/isles';
 import { Bone, GRIP, JOINTS, LENGTHS, LID_OPEN, LID_SHUT, LOOKS, type Person, makePerson } from './human';
 import { PALETTE } from './palette';
@@ -161,14 +162,16 @@ export class Fighter {
   private readonly cloth: THREE.Mesh;
   private nextBlink = 1;
 
-  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length], private readonly calm = false, size = 1, glass = false) {
+  constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length], private readonly calm = false, size = 1, dress?: Dress) {
     const glow = PALETTE[color].glow;
-    this.person = makePerson(look, robe, PALETTE[color].glass);
+    const quenched = dress === 'quenched' || dress === 'warden';
+    this.person = makePerson(look, robe, quenched ? 0x6a4a3e : PALETTE[color].tint, quenched);
     this.person.group.scale.multiplyScalar(size);
     this.sword = makeSword(glow);
     this.person.group.add(this.sword);
     this.root.add(this.person.group);
-    if (glass) this.overgrow();
+    if (dress === 'charred') this.char();
+    else if (quenched) this.quench(dress === 'warden');
     // The spread robe: on each side, from the fist to the hip and back to the hem.
     this.cloth = new THREE.Mesh(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(CLOTH.length * 6), 3)),
@@ -182,10 +185,10 @@ export class Fighter {
     this.root.add(this.light);
 
     this.shield = new THREE.Mesh(
-      new THREE.SphereGeometry(1.05, 16, 12),
-      new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: isMe ? 0.05 : 0.12, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.RingGeometry(0.62, 0.72, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
-    this.shield.position.y = 0.95;
+    this.shield.position.y = 0.06;
     this.root.add(this.shield);
 
     const g = new THREE.BufferGeometry();
@@ -211,25 +214,59 @@ export class Fighter {
     }
   }
 
-  /** Glass that has been listened to for too long. */
-  private overgrow() {
-    const rnd = seeded(77);
-    const grow = (bone: number, make: (w: Masonry) => void) => {
-      const w = new Masonry(bone + 3);
-      make(w);
-      const m = new THREE.Mesh(w.build(), shardsMaterial);
-      m.position.copy(joint(bone)).negate();
-      m.castShadow = true;
-      this.person.bones[bone].add(m);
-    };
-    grow(Bone.Chest, (w) => {
-      for (let i = 0; i < 15; i++) splinter(w, rnd, (rnd() - 0.62) * 0.34, 1.24 + rnd() * 0.24, 0.07 + rnd() * 0.05, 0.2 + rnd() * 0.36, rnd() < 0.2 ? 0 : 4, 0.6 + rnd() * 0.7, (rnd() - 0.4) * 1.1, 0.13);
-      for (let i = 0; i < 5; i++) splinter(w, rnd, -0.02 - rnd() * 0.1, 1.28 + rnd() * 0.12, -0.12, 0.08 + rnd() * 0.08, 4, -1.1, 0.4 + rnd(), 0.18);
+  /** Something hard fixed to one of their bones, given where it is on somebody standing with their arms out. */
+  private fix(bone: number, material: THREE.Material, make: (w: Masonry) => void) {
+    const w = new Masonry(bone + 3);
+    make(w);
+    const m = new THREE.Mesh(w.build(), material);
+    m.position.copy(joint(bone)).negate();
+    m.castShadow = true;
+    this.person.bones[bone].add(m);
+  }
+
+  /** The order that put the lights out. They wear a lantern with its shutters closed, and see out between the slats. */
+  private quench(warden: boolean) {
+    const [soot, iron, edge] = [0x211f27, 0x3b3743, warden ? 0x9a6f38 : 0x5a4a44];
+    const [x0, z0, low, high, wide] = [0, 0.012, 1.525, 1.79, 0.137];
+    const side = (n: number) => at(x0, 0, z0, (n / 6) * Math.PI * 2);
+    this.fix(Bone.Head, metal, (w) => {
+      w.add(new THREE.CylinderGeometry(wide * 0.88, wide * 0.8, high - low, 6).rotateY(Math.PI / 6), soot, at(x0, (low + high) / 2, z0));
+      for (let n = 0; n < 6; n++) {
+        const post = (n / 6) * Math.PI * 2 + Math.PI / 6;
+        w.add(new THREE.CylinderGeometry(0.0125, 0.0125, high - low + 0.02, 5), edge, at(x0 + Math.sin(post) * wide * 1.02, (low + high) / 2, z0 + Math.cos(post) * wide * 1.02));
+        for (let k = 0; k < 5; k++) w.add(new THREE.BoxGeometry(wide * 0.97, 0.046, 0.009), k % 2 ? iron : 0x4a4552, side(n).multiply(at(0, low + 0.033 + k * 0.05, wide * 0.89, 0, 0.5)));
+      }
+      w.add(new THREE.CylinderGeometry(wide * 1.12, wide * 1.12, 0.022, 6).rotateY(Math.PI / 6), edge, at(x0, low - 0.006, z0));
+      w.add(new THREE.CylinderGeometry(wide * 0.32, wide * 1.3, 0.095, 6).rotateY(Math.PI / 6), iron, at(x0, high + 0.045, z0));
+      w.add(new THREE.CylinderGeometry(wide * 0.26, wide * 0.32, 0.04, 6), edge, at(x0, high + 0.11, z0)).add(new THREE.TorusGeometry(0.036, 0.008, 5, 12), edge, at(x0, high + 0.155, z0));
+      // Those who give the orders have spikes round the rim, bent from the Beacon's own cage.
+      if (warden) for (let n = 0; n < 6; n++) { const a = (n / 6) * Math.PI * 2; w.add(new THREE.ConeGeometry(0.016, 0.17, 4), edge, at(x0 + Math.sin(a) * wide * 1.12, high + 0.085, z0 + Math.cos(a) * wide * 1.12, a, 0.3)); }
     });
-    grow(Bone.UpperL, (w) => { for (let i = 0; i < 9; i++) splinter(w, rnd, -0.2 - rnd() * 0.14, 1.49, 0.01 + (rnd() - 0.5) * 0.08, 0.14 + rnd() * 0.26, rnd() < 0.25 ? 0 : 4, (rnd() - 0.3) * 0.8, 0.1 + rnd() * 0.8, 0.15); });
-    grow(Bone.ForeL, (w) => { for (let i = 0; i < 8; i++) splinter(w, rnd, -0.48 - rnd() * 0.18, 1.48, 0.02 + (rnd() - 0.5) * 0.06, 0.1 + rnd() * 0.14, 4, (rnd() - 0.3), 0.5 + rnd() * 0.5, 0.18); });
+    this.fix(Bone.Head, burning, (w) => {
+      for (const n of [2, 3, 4]) for (let k = 0; k < 4; k++) w.add(new THREE.BoxGeometry(wide * 0.8, 0.0095, 0.005), hot(k === 2 ? 1.2 : 0.42), side(n).multiply(at(0, low + 0.058 + k * 0.05, wide * 0.885)), 0, 0.15);
+    });
+    for (const [bone, s] of [[Bone.UpperR, 1], [Bone.UpperL, -1]] as const) this.fix(bone, metal, (w) => {
+      for (let n = 0; n < (warden ? 4 : 3); n++) w.add(new THREE.CylinderGeometry(0.098 - n * 0.006, 0.112 - n * 0.006, 0.075, 7, 1, false, Math.PI * 0.1, Math.PI * 0.8).rotateZ(-s * Math.PI / 2).rotateX(-Math.PI / 2 + (s < 0 ? Math.PI : 0)), n % 2 ? soot : iron, at(s * (0.21 + n * 0.055), 1.478, 0.005, 0, 0, 1, s * -0.05));
+    });
+    this.fix(Bone.Chest, metal, (w) => {
+      // A closed shutter over the heart.
+      for (let k = 0; k < 4; k++) w.add(new THREE.BoxGeometry(0.2 - k * 0.014, 0.05, 0.016), k % 2 ? soot : iron, at(0, 1.395 - k * 0.05, -0.152 + k * 0.006, 0, 0.42));
+      for (const s of [-1, 1]) w.add(new THREE.BoxGeometry(0.018, 0.22, 0.03), edge, at(s * 0.106, 1.32, -0.142));
+    });
+  }
+
+  /** Somebody who has listened to the embers for too long: they have started to answer. */
+  private char() {
+    const rnd = seeded(77);
+    const grow = (bone: number, make: (w: Masonry) => void) => this.fix(bone, crust, make);
+    grow(Bone.Chest, (w) => {
+      for (let i = 0; i < 15; i++) spike(w, rnd, (rnd() - 0.62) * 0.34, 1.24 + rnd() * 0.24, 0.07 + rnd() * 0.05, 0.2 + rnd() * 0.36, 0.6 + rnd() * 0.7, (rnd() - 0.4) * 1.1, 0.13);
+      for (let i = 0; i < 5; i++) spike(w, rnd, -0.02 - rnd() * 0.1, 1.28 + rnd() * 0.12, -0.12, 0.08 + rnd() * 0.08, -1.1, 0.4 + rnd(), 0.18);
+    });
+    grow(Bone.UpperL, (w) => { for (let i = 0; i < 9; i++) spike(w, rnd, -0.2 - rnd() * 0.14, 1.49, 0.01 + (rnd() - 0.5) * 0.08, 0.14 + rnd() * 0.26, (rnd() - 0.3) * 0.8, 0.1 + rnd() * 0.8, 0.15); });
+    grow(Bone.ForeL, (w) => { for (let i = 0; i < 8; i++) spike(w, rnd, -0.48 - rnd() * 0.18, 1.48, 0.02 + (rnd() - 0.5) * 0.06, 0.1 + rnd() * 0.14, (rnd() - 0.3), 0.5 + rnd() * 0.5, 0.18); });
     // Half a crown, on the side she turned to the stones.
-    grow(Bone.Head, (w) => { for (let i = 0; i < 8; i++) { const a = -0.5 - (i / 7) * 2; splinter(w, rnd, Math.sin(a) * 0.088, 1.725 + Math.cos(i) * 0.014, Math.cos(a) * -0.088 + 0.03, 0.1 + Math.sin((i / 7) * Math.PI) * 0.16, i % 4 === 1 ? 5 : 4, Math.cos(a) * -0.3 + 0.1, -Math.sin(a) * 0.5, 0.14); } });
+    grow(Bone.Head, (w) => { for (let i = 0; i < 8; i++) { const a = -0.5 - (i / 7) * 2; spike(w, rnd, Math.sin(a) * 0.088, 1.725 + Math.cos(i) * 0.014, Math.cos(a) * -0.088 + 0.03, 0.1 + Math.sin((i / 7) * Math.PI) * 0.16, Math.cos(a) * -0.3 + 0.1, -Math.sin(a) * 0.5, 0.14); } });
   }
 
   /** How far they are from whoever is looking. */
@@ -248,7 +285,7 @@ export class Fighter {
   update(p: PlayerState, dt: number, t: number) {
     this.state = p;
     const alive = p.action !== Action.Dead;
-    // The moment of defeat is a burst of glass (see effects.ts), so there's no body to draw.
+    // The moment of defeat is a burst of embers (see effects.ts), so there's no body to draw.
     this.root.visible = alive;
     if (!alive) {
       this.trailPoints.length = 0;
@@ -583,7 +620,7 @@ export class Fighter {
     }
     g.fillStyle = '#161a33';
     g.fillRect(146, 84, 220, 20);
-    g.fillStyle = PALETTE[this.color].glass;
+    g.fillStyle = PALETTE[this.color].tint;
     g.fillRect(150, 88, 212 * Math.max(0, hp / max), 12);
     (this.tag!.material as THREE.SpriteMaterial).map!.needsUpdate = true;
   }

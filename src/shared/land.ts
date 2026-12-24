@@ -64,7 +64,7 @@ const SOLIDS = C.OBSTACLES.map((o) => pillar(o.x, o.z, o.r, -0.3, o.top));
 const R = C.ARENA_RADIUS;
 const ROCK: Circle = { x: 0, z: 0, r: R };
 
-/** The glass-floored abbey: one round floor over a long drop. */
+/** The abbey: one round floor over a long drop. */
 export const ARENA: Land = {
   step: 0.5,
   snap: 0,

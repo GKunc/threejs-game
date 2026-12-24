@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { type Isle, type Isles, ISLES, rim, seeded } from '../solo/isles';
 import { PALETTE } from './palette';
-import { Model, barge, glassy, greatShip, lampling, lit, skiff } from './ships';
+import { Model, barge, canvas, greatShip, lampling, lit, skiff } from './ships';
 
 /** Rounds that ships fly for ever. Each keeps clear of everything that stands up from an isle. */
 const ROUNDS: Array<{ points: Array<[number, number, number]>; ships: number; speed: number; big?: boolean }> = [
@@ -33,7 +33,7 @@ export class SkyLife {
     const fleet = (build: (m: Model) => void, count: number) => {
       const m = new Model(count * 7);
       build(m);
-      return [[m.body, body], [m.glass, glassy], [m.light, lit]].flatMap(([part, material]) => {
+      return [[m.body, body], [m.cloth, canvas], [m.light, lit]].flatMap(([part, material]) => {
         const p = part as Model['body'];
         if (p.empty) return [];
         const mesh = new THREE.InstancedMesh(p.build(), material as THREE.Material, count);
@@ -53,17 +53,17 @@ export class SkyLife {
     }
     this.small = fleet((m) => skiff(m, 5, undefined, false), this.flights.filter((f) => !f.big).length);
     this.large = fleet((m) => barge(m, 0), this.flights.filter((f) => f.big).length);
-    // Pale glass takes the colour it's given, so one model does for the lot.
-    for (const f of this.flights) if (!f.big) this.small[1].setColorAt(f.index, tint.set(PALETTE[[0, 1, 3, 2, 4, 3, 1][f.index]].glass));
+    // Pale cloth takes the colour it's given, so one model does for the lot.
+    for (const f of this.flights) if (!f.big) this.small[1].setColorAt(f.index, tint.set(PALETTE[[0, 1, 3, 2, 4, 3, 1][f.index]].tint));
 
     const g = new Model(5);
     greatShip(g);
     // Too far off for the fog to be right about it, so its colours already have the distance in them.
     const far = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, fog: false, emissive: 0x6a5078, emissiveIntensity: 0.32 });
-    const windows = lit.clone();
-    windows.fog = false;
-    windows.color.setScalar(1.1);
-    this.great.add(new THREE.Mesh(g.body.build(), far), new THREE.Mesh(g.light.build(), windows));
+    const lamps = lit.clone();
+    lamps.fog = false;
+    lamps.color.setScalar(1.1);
+    this.great.add(new THREE.Mesh(g.body.build(), far), new THREE.Mesh(g.light.build(), lamps));
     this.great.rotation.set(0.05, 1.05, 0.03);
     this.root.add(this.great);
 

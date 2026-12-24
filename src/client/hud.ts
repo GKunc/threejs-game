@@ -4,14 +4,11 @@ import type { KillKind } from '../shared/world';
 import type { Move } from '../solo/progress';
 import type { Status } from '../solo/scenario';
 import { isTouch } from './input';
-import { PALETTE, lancet } from './palette';
+import { PALETTE } from './palette';
 import type { Session } from './session';
 
 export const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 
-/** Health in one pane of the bar. */
-const PANE_HP = 10;
-const BOSS_PANES = 20;
 type Power = [name: string, key: string, cost: number, bit: number];
 const POWERS: Power[] = [
   ['Push', 'Q', COST.push, Key.Push], ['Pull', 'E', COST.pull, Key.Pull],
@@ -43,13 +40,13 @@ const CONTROLS: Array<[keys: string[], what: string, move?: Move | 'match' | 'so
   ? [[['Left thumb'], 'Move'], [['Right thumb'], 'Look around'], [['Swing'], 'Hold for a three-hit combo'],
     [['Guard'], 'Block. Raise it just before a hit to parry'], [['Push'], 'Sends hurt opponents flying', 'push'], [['Pull'], 'Brings people to you, and you to gold rings', 'pull'],
     [['Dash'], 'Goes through attacks', 'dash'], [['Jump'], 'Tap again in the air to leap', 'leap'], [['Jump'], 'Hold while falling to glide', 'glide'],
-    [['Hart'], 'Call the hart, get on, get off', 'vale'], [['Listen'], 'Hear where the glass has been', 'vale'], [['Drink'], 'Drink a draught', 'vale']]
+    [['Hart'], 'Call the hart, get on, get off', 'vale'], [['Listen'], 'Hear where the embers have been', 'vale'], [['Drink'], 'Drink a draught', 'vale']]
   : [[['W', 'A', 'S', 'D'], 'Move'], [['Left click'], 'Swing. Hold for a three-hit combo'],
     [['Right click'], 'Guard. Raise it just before a hit to parry'], [['Space'], 'Jump'], [['Space'], 'Again in the air to leap', 'leap'],
     [['Space'], 'Hold while falling to glide', 'glide'], [['Shift'], 'Dash through attacks', 'dash'],
     [['Q'], 'Push: weak on the healthy, sends the hurt flying', 'push'], [['E'], 'Pull someone towards you', 'pull'],
     [['F'], 'Throw your blade; it comes back', 'throw'], [['E'], 'Talk, take, open, sit down', 'vale'], [['X'], 'Call the hart, get on, get off', 'vale'],
-    [['V'], 'Hold to hear where the glass has been', 'vale'], [['H'], 'Drink a draught', 'vale'], [['Tab'], 'Map and skills', 'solo'], [['Tab'], 'Standings', 'match'], [['Esc'], 'Release the mouse']];
+    [['V'], 'Hold to hear where the embers have been', 'vale'], [['H'], 'Drink a draught', 'vale'], [['Tab'], 'Map and skills', 'solo'], [['Tab'], 'Standings', 'match'], [['Esc'], 'Release the mouse']];
 
 const keycap = (name: string) => {
   const kbd = document.createElement('kbd');
@@ -59,38 +56,29 @@ const keycap = (name: string) => {
 /** Text with its {words} turned into keys. */
 const rich = (text: string) => text.split(/\{(\w+)\}/).flatMap((piece, i): Array<string | HTMLElement> => (i % 2 ? WORDS[piece].map(keycap) : [piece]));
 
-/** A row of little windows: health, or how far along something is. */
-function glazing(svg: SVGSVGElement, count: number, step: number, width: number, height: number) {
-  return Array.from({ length: count }, (_, i) => {
-    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', lancet(3 + i * step, 3, width, height));
-    p.setAttribute('stroke', '#161a33');
-    p.setAttribute('stroke-width', '4');
-    p.setAttribute('stroke-linejoin', 'round');
-    svg.append(p);
-    return p;
-  });
-}
-function glaze(panes: SVGPathElement[], share: number, color: string, was = 0) {
-  panes.forEach((p, i) => {
-    const fill = Math.max(0, Math.min(1, share * panes.length - i));
-    const going = Math.max(0, Math.min(1, was * panes.length - i));
-    if (going - fill > 0.3) {
-      p.setAttribute('fill', '#f5ead4');
-      p.setAttribute('fill-opacity', String(0.25 + going * 0.6));
-      return;
-    }
-    p.setAttribute('fill', fill > 0 ? color : '#2a2e4d');
-    p.setAttribute('fill-opacity', fill > 0 ? String(0.35 + fill * 0.65) : '0.55');
-  });
+/** How much of something is left. What has just gone stays pale for a moment, so that you can see how much it was. */
+class Bar {
+  was = 1;
+  private readonly now: HTMLElement;
+  private readonly gone: HTMLElement;
+  constructor(id: string) {
+    this.gone = $(id).querySelector('.was')!;
+    this.now = $(id).querySelector('.now')!;
+  }
+  show(share: number) {
+    const k = Math.max(0, Math.min(1, share));
+    this.was = k > this.was ? k : this.was + (k - this.was) * 0.07;
+    this.now.style.transform = `scaleX(${k})`;
+    this.gone.style.transform = `scaleX(${this.was})`;
+  }
 }
 
 export class Hud {
-  private panes: SVGPathElement[] = [];
-  private readonly bossPanes = glazing($<SVGSVGElement>('boss-health'), BOSS_PANES, 25.8, 23, 24);
-  private pips: SVGPathElement[] = [];
+  private readonly health = new Bar('health');
+  private readonly bossHealth = new Bar('boss-health');
+  private most = 0;
   /** Whose health it is, since when, and how much of it was there a moment ago. */
-  private readonly foe = { name: '', since: 0, was: 1, says: 0 };
+  private readonly foe = { name: '', since: 0, says: 0 };
   private list: Power[] = [];
   private powers: HTMLElement[] = [];
   private lastGoal = '';
@@ -158,15 +146,9 @@ export class Hud {
 
     const me = s.me;
     if (me) {
-      const count = Math.round(me.maxHp / PANE_HP);
-      if (count !== this.panes.length) {
-        $('health').replaceChildren();
-        $('health').setAttribute('viewBox', `0 0 ${count * 32.6 + 4} 46`);
-        $('vitals').style.setProperty('--more', String(count - 10));
-        this.panes = glazing($<SVGSVGElement>('health'), count, 32.6, 29, 40);
-      }
-      const color = PALETTE[s.roster.get(s.id)?.color ?? 0].glass;
-      glaze(this.panes, me.hp / me.maxHp, color);
+      // More health is a longer bar.
+      if (me.maxHp !== this.most) $('vitals').style.setProperty('--more', String((this.most = me.maxHp) / 10 - 10));
+      this.health.show(me.hp / me.maxHp);
       $('health').classList.toggle('low', me.hp <= 30);
       ($('focus').firstElementChild as HTMLElement).style.transform = `scaleX(${me.focus / 100})`;
       $('focus').classList.toggle('short', me.focus < COST.dash);
@@ -195,15 +177,17 @@ export class Hud {
       const { foe } = this;
       const share = boss.hp / boss.maxHp;
       if (foe.name !== boss.name) {
-        Object.assign(foe, { name: boss.name, since: now, was: 0 });
+        Object.assign(foe, { name: boss.name, since: now });
+        this.bossHealth.was = 0;
         $('boss-name').textContent = boss.name;
-        const marks = (boss.turns ?? []).map((k) => `<path d="M${3 + k * 515} 27l5 6l-5 6l-5 -6z"/>`).join('');
-        $('boss-turns').innerHTML = marks;
+        $('boss-turns').replaceChildren(...(boss.turns ?? []).map((k) => {
+          const mark = document.createElement('b');
+          mark.style.left = `${k * 100}%`;
+          return mark;
+        }));
       }
-      // It lights up pane by pane when you meet, and what you've just broken takes a moment to go dark.
-      const shown = Math.min(share, (now - foe.since) / 900);
-      foe.was = shown > foe.was ? shown : foe.was + (shown - foe.was) * 0.07;
-      glaze(this.bossPanes, shown, PALETTE[boss.hue ?? 1].glass, foe.was);
+      // It fills when you meet.
+      this.bossHealth.show(Math.min(share, (now - foe.since) / 900));
       $('boss-says').classList.toggle('on', now < foe.says);
     } else this.foe.name = '';
     $('lesson').hidden = !panel;
@@ -216,11 +200,10 @@ export class Hud {
       $('lesson-count').toggleAttribute('hidden', total === 0);
       $('lesson-count').replaceChildren();
       if (total) {
-        $('lesson-count').setAttribute('viewBox', `0 0 ${total * 26 + 2} 36`);
-        this.pips = glazing($<SVGSVGElement>('lesson-count'), total, 26, 20, 30);
+        $('lesson-count').append(...Array.from({ length: total }, () => document.createElement('i')));
       }
     }
-    if (total) glaze(this.pips, Math.min(done, total) / total, PALETTE[3].glass);
+    if (total) [...$('lesson-count').children].forEach((pip, i) => pip.classList.toggle('on', i < done));
     if ($('lesson-hint').textContent !== hint) $('lesson-hint').textContent = hint;
   }
 
@@ -259,7 +242,7 @@ export class Hud {
       : `${name(killer)} struck down ${object}`;
     this.note(text);
     if (victim === s.id) this.banner(killer ? `${name(killer)} got you` : 'You fell', 2300);
-    else if (killer === s.id) this.banner(how === 'fall' ? 'Over the edge' : 'Shattered', 1100);
+    else if (killer === s.id) this.banner(how === 'fall' ? 'Over the edge' : 'Beaten', 1100);
   }
 
   /** A few big words, at once. */
@@ -306,7 +289,7 @@ export class Hud {
         return td;
       });
       const chip = document.createElement('i');
-      chip.style.setProperty('--c', PALETTE[r?.color ?? 0].glass);
+      chip.style.setProperty('--c', PALETTE[r?.color ?? 0].tint);
       cells[0].prepend(chip);
       tr.append(...cells);
       return tr;

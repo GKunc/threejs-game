@@ -18,7 +18,7 @@ export interface Boss {
   name: string; hp: number; maxHp: number;
   /** The shares of its health at which it changes how it fights. */
   turns?: number[];
-  /** Which glass its health is made of. */
+  /** Which colour its health is shown in. */
   hue?: number;
 }
 

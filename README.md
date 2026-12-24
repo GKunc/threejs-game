@@ -61,7 +61,7 @@ In the Undervale:
 |---|---|
 | Talk, take, open, sit down | E |
 | Call the hart, get on, get off | X |
-| Listen for glass | Hold V |
+| Listen for embers | Hold V |
 | Drink a draught | H |
 | Gallop | Hold Shift while riding |
 
@@ -71,51 +71,51 @@ Phones and tablets get on-screen controls.
 
 ![Riding a brass hart towards a half-timbered village, with forest and mountains behind it](docs/vale.jpg)
 
-**Go down to the Undervale** puts you in one unbroken valley under the isles: a village, a river and a mere, forest, marsh, high meadows and mountains all round. The great window's glass came down here too, and it landed on animals.
+**Go down to the Undervale** puts you in one unbroken valley under the isles: a village, a river and a mere, forest, marsh, high meadows and mountains all round. The Quenched, an order who put out their own lights, broke the great Beacon above the isles. Its embers came down here, and some of them landed in animals.
 
 - **The Miller's Son** is the main story. Something has been taking people off the mere road at night. You look over what it left, follow its trail, find out what it is, and decide what to do about it. There is more than one way to end it, and the village remembers which you chose.
 - **The Last Monk** follows it. Nan, down by the Ladder, has seen somebody standing among the Nine Listeners at night. It has two endings of its own.
 - **Bosses** wait at five points along the two stories, and each one wants something different from you. The next section has them, and gives some of the story away.
 - **The notice board** in Sallowford has three more jobs. One of them can be settled with money, words or a fight.
-- **Listening** shows you where glass has been: hold V and the trail lights up.
+- **Listening** shows you where embers have been: hold V and the trail lights up.
 - **The hart** comes when you call and carries you much faster than you can run.
 - **Hearths** are where you rest until the hour you want, brew draughts from emberwort, and wake after a defeat. You can travel between the ones you've found.
 - **Day, night and weather** pass while you play. People go home at night, and other things come out.
 
-![The map of the vale as a stained-glass window with dark panes where you haven't been, beside a journal of what you're doing](docs/undervale.jpg)
+![A painted map of the vale, dark where you haven't been, beside a journal of what you're doing](docs/undervale.jpg)
 
 The ferry at the Ladder goes up to the isles and back. Skills you earn in one place work in the other.
 
 ### The bosses
 
-![A saint made of red and gold stained glass, twice the player's height, sends a burning ring along the grass in a field of broken window panes](docs/boss.jpg)
+![An iron-armoured giant with a shuttered lantern for a head sends a burning ring along the grass, among fallen pieces of the Beacon's cage](docs/boss.jpg)
 
 | Boss | When | What to do |
 |---|---|---|
-| Patience, a glass heron | On the trail from the cart to the chapel | She waits for you to move. Step out of the beak's way, or guard just before it lands, and hit her while it's stuck |
-| The Snuffer, a boar | The night you take the glass from the well | Its front turns blades. Get it to charge into something hard |
+| Patience, a heron | On the trail from the cart to the chapel | She waits for you to move. Step out of the beak's way, or guard just before it lands, and hit her while it's stuck |
+| The Snuffer, a boar | The night you take the ember from the well | Its front turns blades. Get it to charge into something hard |
 | The Thing in the Mere | At the end of the miller's story | Halfway through, it puts its own lanterns out and starts to jump and dive |
-| The Saint Who Stood Up | At Glassfall, for the last monk | Rings run along the ground: jump them. Panes fall where the ground is marked: leave |
+| Vorrel, First of the Quenched | At Cinderfall, for the last monk | Rings run along the ground: jump them. Burning iron falls where the ground is marked: leave |
 | Averil | At the Nine Listeners, after nine at night | She fights the way you do, and the stones sing in lines: step off them |
 
 Every blow is announced before it lands. If you lose or run away, the boss gets its health back and waits for you. Most of them leave you something worth having, listed in the journal beside the map.
 
 ## The isles
 
-![A skyport beside a windmill: a small red ship with stained-glass fins on its landing pad, a radio mast, and other isles and a ringed planet beyond](docs/isles.jpg)
+![A skyport beside a windmill: a small red ship with painted fins on its landing pad, a radio mast, and other isles and a ringed planet beyond](docs/isles.jpg)
 
-**Explore the isles** wakes you in the abbey, in the middle of nine floating isles and a few hidden ones: a skyport beside an old windmill, a desert with something very large asleep in it, a choir under snow, a jungle of glowing mushrooms, a glass furnace, and the wreck of a ship that came to help. The great window broke, and its glass came down all over them. You start with a sword and a jump, and three ways out. Everything else you learn from the people who stayed behind:
+**Explore the isles** wakes you in the abbey, in the middle of nine floating isles and a few hidden ones: a skyport beside an old windmill, a desert with something very large asleep in it, a choir under snow, a jungle of glowing mushrooms, a furnace where somebody is trying to light the Beacon again, and the wreck of a ship that came to help. The Beacon's embers came down all over them. You start with a sword and a jump, and three ways out. Everything else you learn from the people who stayed behind:
 
 - **Teachers** stand under the tall lights. Each one teaches you a move, and each move gets you somewhere new: a leap crosses the broken spans, a dash goes through veils of light, a push knocks down a loose wall, a pull carries you to the gold rings, a thrown blade rings what's out of reach, and a glide takes you anywhere you can see.
-- **Glass** from the window is hidden on most isles. Every piece gives you more health.
+- **Embers** of the Beacon are hidden on most isles. Every one gives you more health.
 - **The Hours** are eight old machines, one to an isle, that used to ring the time. Stay and listen, and each of them tells you a piece of what happened.
 - **Bells** are where you wake if you fall in a fight. Ring one and you can travel back to it.
-- **The hollow** gather in places where splinters came down. They leave you alone until you come close.
+- **The Quenched** gather where embers came down. They wear shuttered lanterns for helmets and carry cinder-orange blades. They leave you alone until you come close.
 - **Gongs** start the four trials, the last of them a duel with Master Corvin, who teaches his Whirl to whoever beats him.
 
-![The map drawn in coloured glass, next to a window whose panes are the skills](docs/map.jpg)
+![The map of the isles, next to the list of skills](docs/map.jpg)
 
-**Tab** opens the map. Finding places, learning, and winning fights all earn experience. Every level is worth one point, and each point lights a pane of the window, which makes you better in some way. Points can be taken back and spent again at any time.
+**Tab** opens the map. Finding places, learning, and winning fights all earn experience. Every level is worth one point, and each point buys a skill, which makes you better in some way. Points can be taken back and spent again at any time.
 
 Skills only work in single player, so online duels stay even. Progress is saved in the browser: it stays on that device and goes if you clear the site's data.
 

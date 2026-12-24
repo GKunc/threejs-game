@@ -122,8 +122,8 @@ export class Tutor {
     });
     switch (id) {
       case 'wren': return [
-        say('Good, you are up. The great window broke in the night, and its glass came down all over the isles.'),
-        say('Some of our people touched it, and they are not themselves now. Show me you can still hold a sword.'),
+        say('Good, you are up. The Beacon was broken in the night, and its embers came down all over the isles.'),
+        say('It was our own people. They call themselves the Quenched, and they mean to put out the rest of us. Show me you can still hold a sword.'),
         {
           need: 1, spar: true, goal: 'Come close and hold {attack} until all three cuts have landed.',
           run: (events) => events.some((e) => e[0] === 'hit' && e[2] === this.me) && this.player.action === Action.Swing3,
@@ -175,7 +175,7 @@ export class Tutor {
         say('Ha! It works on people too. The more hurt they are, the farther they fly.'),
       ];
       case 'pull': return [
-        say('The windows sing if you wait. Most people do not wait.'),
+        say('The arches sing if you wait. Most people do not wait.'),
         {
           need: 1, spar: true, goal: 'Aim at me and press {pull}.',
           run: (events) => events.some((e) => e[0] === 'pull' && e[1] === this.me && e[2] === this.body.id),
@@ -184,7 +184,7 @@ export class Tutor {
         say('More of those hang off the east side, going up. Follow them and you will see everything.'),
       ];
       case 'throw': return [
-        say('These grew where the splinters fell. I hung bells in them. Nobody can reach, of course.'),
+        say('These grew where the embers fell. I hung bells in them. Nobody can reach, of course.'),
         {
           need: 3, goal: 'Ring all three. Aim at a glowing chime and press {throw}. Your blade comes back by itself.',
           start: () => { this.panel.done = this.ringing(); },

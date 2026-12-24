@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from '../solo/isles';
 
-/** Collects pieces of stone, wood and leaf and turns them into one mesh, so an isle full of ruins costs one draw call. */
 /** Bakes everything in a group that never moves into one mesh per material, so that it's drawn in one go. */
 export function fuse(group: THREE.Object3D) {
   group.updateMatrixWorld(true);
@@ -25,6 +24,7 @@ export function fuse(group: THREE.Object3D) {
   }
 }
 
+/** Collects pieces of stone, wood and leaf and turns them into one mesh, so an isle full of ruins costs one draw call. */
 export class Masonry {
   private readonly parts: THREE.BufferGeometry[] = [];
   private readonly rnd: () => number;
@@ -99,7 +99,7 @@ export function at(x: number, y: number, z: number, turn = 0, tilt = 0, size: nu
   );
 }
 
-/** The outline of a pointed-arch window, standing on the origin. */
+/** The outline of a pointed arch, standing on the origin. */
 export function lancetShape(w: number, h: number, inset = 0, close = true) {
   const s = new THREE.Shape();
   const half = w / 2 - inset;
@@ -114,10 +114,41 @@ export function lancetShape(w: number, h: number, inset = 0, close = true) {
   return s;
 }
 
-/** Stone around the glass. */
+/** The stone round a pointed arch. */
 export function lancetFrame(w: number, h: number, thick: number, depth: number) {
   const s = lancetShape(w + thick * 2, h + thick * 1.2);
   s.holes.push(lancetShape(w, h, 0.02));
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 7 });
   return g.translate(0, 0, -depth / 2);
+}
+
+/** A long cloth hung from its top edge, which is at the origin, with a flame sewn on it. `torn` is how much of the end has gone. */
+export function banner(work: Masonry, w: number, h: number, color: THREE.ColorRepresentation, place: THREE.Matrix4, torn = 0) {
+  const long = h * (1 - torn);
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2, 0);
+  if (torn) {
+    // Rags, longer on one side than on the other.
+    for (let n = 0; n <= 6; n++) s.lineTo(-w / 2 + (w * n) / 6, -long * (0.72 + (n / 6) * 0.2) - (n % 2 ? h * 0.13 : 0));
+  } else { s.lineTo(-w / 2, -h); s.lineTo(0, -h + w * 0.45); s.lineTo(w / 2, -h); }
+  s.lineTo(w / 2, 0);
+  s.closePath();
+  const cloth = new THREE.Color(color).lerp(new THREE.Color(0x4a3c3a), 0.35);
+  const sheet = (g: THREE.Shape, depth: number) => new THREE.ExtrudeGeometry(g, { depth, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -depth / 2);
+  work.add(sheet(s, 0.05), cloth, place, 0, 0.05);
+  work.add(new THREE.BoxGeometry(w + 0.35, 0.12, 0.14), 0x5a4636, place);
+  if (long * 0.62 < w) return;
+  const f = new THREE.Shape();
+  const [r, y] = [w * 0.27, -Math.min(h * 0.42, long * 0.45)];
+  f.moveTo(0, y + r * 1.7);
+  f.bezierCurveTo(r * 0.2, y + r * 0.8, r, y + r * 0.4, r * 0.85, y - r * 0.35);
+  f.bezierCurveTo(r * 0.7, y - r, -r * 0.7, y - r, -r * 0.85, y - r * 0.35);
+  f.bezierCurveTo(-r, y + r * 0.3, -r * 0.25, y + r * 0.5, 0, y + r * 1.7);
+  work.add(sheet(f, 0.08), 0xe6d3a8, place, 0, 0.04);
+}
+
+/** Wooden slats across an arch, tilted to keep the rain out. */
+export function louvre(work: Masonry, w: number, h: number, color: THREE.ColorRepresentation, place: THREE.Matrix4) {
+  work.add(new THREE.ShapeGeometry(lancetShape(w, h), 5), 0x1c1a26, place, 0, 0.02);
+  for (let y = 0.14; y < h - w * 0.4; y += 0.3) work.add(new THREE.BoxGeometry(w * (y > h - w ? 0.72 : 0.98), 0.2, 0.05), color, place.clone().multiply(at(0, y, 0.05, 0, -0.6)), 0, 0.14);
 }

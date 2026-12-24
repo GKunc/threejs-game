@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#1b2550">
-  <meta name="description" content="Ride through a valley that grew over the wreck of an enormous ship, laser sword in hand: hear people out, hunt what the broken glass got into, and live with what you choose.">
+  <meta name="description" content="Ride through a valley that grew over the wreck of an enormous ship, laser sword in hand: hear people out, hunt what the embers of a broken beacon got into, and live with what you choose.">
   <title>Star Monks</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
 </head>
@@ -13,7 +13,7 @@
 
   <main id="menu">
     <h1>Star Monks</h1>
-    <p class="pitch">The great window broke, and most of its glass came down in the valley under the isles, where people live. Some of it got into the animals. Go and see what you can do.</p>
+    <p class="pitch">The Quenched have broken the Beacon, and most of its embers came down in the valley under the isles, where people live. Some of them got into the animals. Go and see what you can do.</p>
     <form id="play">
       <label for="name">Your name</label>
       <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Novice">
@@ -53,13 +53,13 @@
       <p id="path-saving" hidden>This browser won't let the game save anything, so your progress lasts until you close the page.</p>
     </div>
     <div id="school">
-      <svg id="window" viewBox="0 0 320 560" role="group" aria-label="The window of the Blade"></svg>
-      <div id="pane" aria-live="polite">
-        <h3 id="pane-name"></h3>
-        <p id="pane-text"></p>
-        <p id="pane-note"></p>
+      <div id="skills" role="group" aria-label="Skills"></div>
+      <div id="skill" aria-live="polite">
+        <h3 id="skill-name"></h3>
+        <p id="skill-text"></p>
+        <p id="skill-note"></p>
         <div class="actions">
-          <button type="button" id="pane-light" class="primary">Light this pane</button>
+          <button type="button" id="skill-learn" class="primary">Learn this skill</button>
           <button type="button" id="take-back">Take back all points</button>
         </div>
       </div>
@@ -68,11 +68,11 @@
 
   <div id="hud" aria-hidden="true">
     <div id="clock"><span id="time">5:00</span><span id="leader"></span></div>
-    <div id="boss" hidden><span id="boss-name"></span><svg id="boss-health" viewBox="0 0 520 40"><g id="boss-turns"></g></svg><p id="boss-says" role="status"></p></div>
+    <div id="boss" hidden><span id="boss-name"></span><div id="boss-health" class="bar"><i class="was"></i><i class="now"></i><span id="boss-turns"></span></div><p id="boss-says" role="status"></p></div>
     <div id="lesson" hidden>
       <h2 id="lesson-title"></h2>
       <p id="lesson-goal"></p>
-      <svg id="lesson-count" viewBox="0 0 84 34"></svg>
+      <div id="lesson-count"></div>
       <p id="lesson-hint"></p>
     </div>
     <canvas id="compass" hidden></canvas>
@@ -80,7 +80,7 @@
     <ol id="feed"></ol>
     <div id="crosshair"></div>
     <div id="vitals">
-      <svg id="health" viewBox="0 0 330 46" role="img" aria-label="Health"></svg>
+      <div id="health" class="bar" role="img" aria-label="Health"><i class="was"></i><i class="now"></i></div>
       <div id="focus"><i></i></div>
     </div>
     <ul id="powers"></ul>

@@ -9,7 +9,7 @@ import { MOVES, type Move, type Progress, buildOf, hasDone, knowsMove, levelOf, 
 import type { Status } from '../solo/scenario';
 import { AVERIL, Averil, BEASTS, Beast, type BeastKind } from './beasts';
 import { GATE, LADDER, type Vale, curve } from './land';
-import { panesFrom } from './panes';
+import { patchesFrom } from './patches';
 import { CHESTS, HEARTHS, KNEELER, LISTENERS, type Place, SHALLOWS, SOUTH_GATE, type Spot, TRAILS, placeOf } from './places';
 import { CHEST_FLAG, DRAUGHT_HEAL, DRAUGHT_HERBS, GEAR, type Gear, KEEPSAKES, type Keepsake, VALE_WORTH, type ValeSave, chestOf, maxDraughts } from './state';
 import {
@@ -39,13 +39,13 @@ export type ValeNote =
   | { kind: 'keepsake'; name: string; does: string }
   | { kind: 'crash'; x: number; y: number; z: number }
   /** Something came down, or went off along a line. */
-  | { kind: 'burst'; how: 'pane' | 'body' | 'song'; x: number; y: number; z: number; hue: number; r: number }
+  | { kind: 'burst'; how: 'coal' | 'body' | 'song'; x: number; y: number; z: number; hue: number; r: number }
   | { kind: 'sing'; x: number; y: number; z: number; note: number }
   | { kind: 'level'; points: number }
   | { kind: 'woke'; yaw: number }
   | { kind: 'gate'; x: number; y: number; z: number }
   | { kind: 'lamps' }
-  | { kind: 'glass'; x: number; y: number; z: number }
+  | { kind: 'ember'; x: number; y: number; z: number }
   | { kind: 'ending'; title: string; lines: string[] }
   | { kind: 'shop'; who: 'edda' | 'maud' } | { kind: 'board' } | { kind: 'ferry' }
   | { kind: 'refused'; text: string }
@@ -82,7 +82,7 @@ const DOWN_TICKS = 85;
 const isNight = (h: number) => h >= 21 || h < 5;
 const turnTo = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
-export type Sort = BeastKind | 'keeper' | 'hollow' | 'warden' | 'averil';
+export type Sort = BeastKind | 'keeper' | 'quenched' | 'warden' | 'averil';
 interface LairSpec {
   id: string; x: number; z: number; r: number; who: Array<[Sort, number]>;
   /** How many go for you at once. */
@@ -100,10 +100,10 @@ interface LairSpec {
 const LAIRS: LairSpec[] = [
   { id: 'eastden', x: 290, z: 86, r: 17, who: [['hound', 4], ['alpha', 1]], attackers: 2 },
   { id: 'olddens', x: -318, z: -268, r: 16, who: [['hound', 3], ['alpha', 1]], attackers: 2 },
-  { id: 'glassfall', x: 318, z: 243, r: 24, who: [['glassback', 1]], attackers: 1, when: (s) => !['trail', 'saint'].includes(s.at('monk')) },
+  { id: 'glassfall', x: 318, z: 243, r: 24, who: [['cinderback', 1]], attackers: 1, when: (s) => !['trail', 'saint'].includes(s.at('monk')) },
   { id: 'reeds', x: -348, z: 112, r: 18, who: [['fenbull', 1]], attackers: 1 },
-  { id: 'wreck', x: 250, z: -293, r: 19, who: [['hollow', 3], ['warden', 1]], attackers: 2 },
-  { id: 'listeners', x: 300, z: -70, r: 18, who: [['hollow', 4]], attackers: 2, when: (s) => isNight(s.save.hour) && s.at('monk') !== 'night' && !s.quiet, nightly: true },
+  { id: 'wreck', x: 250, z: -293, r: 19, who: [['quenched', 3], ['warden', 1]], attackers: 2 },
+  { id: 'listeners', x: 300, z: -70, r: 18, who: [['quenched', 4]], attackers: 2, when: (s) => isNight(s.save.hour) && s.at('monk') !== 'night' && !s.quiet, nightly: true },
   { id: 'toll', x: 120, z: -199, r: 18, who: [['keeper', 4]], attackers: 2, when: (s) => s.has('toll-fight') },
   { id: 'patience', ...SHALLOWS, r: 16, who: [['heron', 1]], attackers: 1, great: true, when: (s) => ['trail', 'heron'].includes(s.at('miller')) },
   { id: 'snuffer', x: 60, z: 46, r: 26, who: [['boar', 1]], attackers: 1, great: true, home: SOUTH_GATE, when: (s) => s.at('miller') === 'snuffer' },
@@ -173,7 +173,7 @@ class Folk implements Brain {
 export class Saga implements Script, Tale {
   readonly status: Status = { line: '' };
   readonly hart: Hart = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, state: 'none' };
-  /** Set by whoever holds the key: the monk stands still inside and listens for glass. */
+  /** Set by whoever holds the key: the monk stands still inside and listens for embers. */
   listening = false;
   talk?: Talk;
   prompt?: Prompt;
@@ -260,10 +260,10 @@ export class Saga implements Script, Tale {
       this.raise(`rumour:${id}`);
       const p = placeOf(id);
       this.light(p.x, p.z, 40);
-    } else if (verb === 'wellglass') this.takeGlass();
+    } else if (verb === 'wellglass') this.takeEmber();
     else if (verb === 'tamglass') {
       this.keep('tam-glass');
-      this.notes.push({ kind: 'glass', x: this.player.x, y: this.player.y + 1.2, z: this.player.z });
+      this.notes.push({ kind: 'ember', x: this.player.x, y: this.player.y + 1.2, z: this.player.z });
     } else if (verb === 'gate') this.openGate();
     else if (verb === 'tollgone') this.raise('toll-over');
     else if (verb === 'tollfight') {
@@ -304,7 +304,7 @@ export class Saga implements Script, Tale {
   /** The one on its knees, waiting for you to make up your mind. */
   get kneeler() { return this.kneeling; }
   get lampsLit() { return !this.has('lamps-out'); }
-  /** Nobody is calling the glass any more. */
+  /** Nobody is calling the embers any more. */
   get quiet() { return ['home', 'ended', 'done'].includes(this.at('monk')); }
   /** How a creature feels, for whoever has to draw it. */
   moodOf(id: number): Mood {
@@ -328,7 +328,7 @@ export class Saga implements Script, Tale {
     const p = this.player;
     for (const e of events) {
       if ((e[0] === 'hit' || e[0] === 'glance') && (e[1] === this.me || e[2] === this.me)) this.lastTrouble = this.tick;
-      if (e[0] === 'glance' && e[2] === this.me) this.tip('front', "Its face is all glass, and nothing gets through that. Get round the side of it, or let it charge into something that won't move.");
+      if (e[0] === 'glance' && e[2] === this.me) this.tip('front', "Its face is all slag, and nothing gets through that. Get round the side of it, or let it charge into something that won't move.");
       if (e[0] === 'hit' && e[1] === this.me && this.riding) this.dismount();
       if (e[0] === 'kill' && e[1] === this.me) this.downAt = this.tick;
     }
@@ -402,7 +402,7 @@ export class Saga implements Script, Tale {
   }
 
   private light(x: number, z: number, reach?: number) {
-    for (const i of panesFrom(x, z, reach)) if (!this.save.seen.includes(i)) this.save.seen.push(i);
+    for (const i of patchesFrom(x, z, reach)) if (!this.save.seen.includes(i)) this.save.seen.push(i);
   }
 
   /** The clues that matter now. */
@@ -435,7 +435,7 @@ export class Saga implements Script, Tale {
     const end = CONCLUSIONS[`${c.quest}:${c.stage}`];
     this.notes.push({ kind: 'think', text: end.think });
     this.go(c.quest, end.to);
-    if (end.to === 'trail') this.tip('listen', 'Hold {listen} to listen. Glass that has passed this way will light up.');
+    if (end.to === 'trail') this.tip('listen', 'Hold {listen} to listen. Cinders dropped along the way will light up.');
   }
 
   private lookFor(p: PlayerState): Prompt | undefined {
@@ -454,7 +454,7 @@ export class Saga implements Script, Tale {
     }
     if (best) return { text: `Talk to ${best.name}`, act: () => this.speak(best!) };
     if (gap({ x: 51.5, z: 31.5 }) < 2.9) return { text: 'Read the board', act: () => this.notes.push({ kind: 'board' }) };
-    if (this.at('miller') === 'glass' && gap({ x: 58, z: 38 }) < 3.2) return { text: 'Take the glass out of the well', act: () => this.steal() };
+    if (this.at('miller') === 'glass' && gap({ x: 58, z: 38 }) < 3.2) return { text: 'Take the ember out of the well', act: () => this.steal() };
     const hearth = near(HEARTHS, 3);
     if (hearth) return { text: 'Sit by the fire', act: () => this.sit() };
     if (gap(LADDER) < 5.5) return { text: 'Call the ferry', act: () => this.notes.push({ kind: 'ferry' }) };
@@ -475,13 +475,13 @@ export class Saga implements Script, Tale {
       this.notes.push({ kind: 'think', text: 'Not with half the village watching. Tonight, when they are asleep. Or I could ask Aldith.' });
       return;
     }
-    this.takeGlass();
+    this.takeEmber();
   }
 
-  private takeGlass() {
+  private takeEmber() {
     this.raise('well-glass');
     this.raise('lamps-out');
-    this.notes.push({ kind: 'lamps' }, { kind: 'glass', x: 58, y: this.land.heightAt(58, 38) + 1.4, z: 38 });
+    this.notes.push({ kind: 'lamps' }, { kind: 'ember', x: 58, y: this.land.heightAt(58, 38) + 1.4, z: 38 });
     this.go('miller', 'snuffer');
     // It has been standing out there for years, waiting for exactly this.
     const l = this.lairs.find((o) => o.spec.id === 'snuffer')!;
@@ -809,7 +809,7 @@ export class Saga implements Script, Tale {
         if (far > FAR || (!post && this.speaker !== v)) this.dismiss(v.id, here);
         else if (post) here.post = post;
       } else if (post && far < NEAR) {
-        const id = this.room.addCharacter({ name: v.name, color: v.color, look: v.look, robe: v.robe, calm: true, size: v.size, glass: v.glass }, { side: NEUTRAL, fallCost: 0 }, (n) => {
+        const id = this.room.addCharacter({ name: v.name, color: v.color, look: v.look, robe: v.robe, calm: true, size: v.size, dress: v.dress }, { side: NEUTRAL, fallCost: 0 }, (n) => {
           const brain = new Folk(n, v, this.me, this.land, post);
           this.folk.set(v.id, brain);
           return brain;
@@ -873,16 +873,16 @@ export class Saga implements Script, Tale {
         });
     } else if (sort === 'averil') {
       const { look, robe } = VILLAGERS.find((v) => v.id === 'listener')!;
-      id = this.room.addCharacter({ name: AVERIL.name, color: Hue.amethyst, look, robe, glass: true }, Averil.build(), (m) => {
+      id = this.room.addCharacter({ name: AVERIL.name, color: Hue.amethyst, look, robe, dress: 'charred' }, Averil.build(), (m) => {
         const brain = new Averil(m, { x: spec.x, z: spec.z, r: spec.r }, this.me, yaw);
         l.foes.set(m, brain);
         return brain;
       });
     } else {
       const chief = sort === 'warden' || (sort === 'keeper' && n === 0);
-      const hollow = sort !== 'keeper';
-      const name = sort === 'warden' ? 'First Mate' : hollow ? ['Hollow Hand', 'Hollow Pilot', 'Hollow Cook', 'Hollow Stoker'][n % 4] : ['Gant', 'Dace', 'Little Rook', 'Morrow'][n % 4];
-      id = this.room.addCharacter({ name, color: hollow ? Hue.pearl : Hue.ruby, look: sort === 'keeper' ? [4, 0, 6, 2][n % 4] : [4, 3, 0, 2, 6][n % 5], robe: hollow ? 0x2a2b45 : 0x5b3f3a },
+      const theirs = sort !== 'keeper';
+      const name = sort === 'warden' ? 'Quenched Mate' : theirs ? ['Quenched Hand', 'Quenched Pilot', 'Quenched Cook', 'Quenched Stoker'][n % 4] : ['Gant', 'Dace', 'Little Rook', 'Morrow'][n % 4];
+      id = this.room.addCharacter({ name, color: theirs ? C.CINDER : Hue.ruby, look: sort === 'keeper' ? [4, 0, 6, 2][n % 4] : [4, 3, 0, 2, 6][n % 5], robe: theirs ? C.SOOT : 0x5b3f3a, ...(theirs ? { dress: sort === 'warden' ? 'warden' as const : 'quenched' as const } : {}) },
         { side: 2, fallCost: 0, maxHp: chief ? 170 : 84, might: chief ? 0.72 : 0.52, traits: chief ? Trait.FourthCut : 0 }, (m) => {
           const brain = new Guard(m, chief ? 0.45 : 0.28, spec, this.me, yaw);
           l.foes.set(m, brain);
@@ -967,7 +967,7 @@ export class Saga implements Script, Tale {
     if (nature?.title && !(first instanceof Guard)) {
       const rising = first instanceof Beast ? BEASTS[first.kind].rising ?? 0 : 30;
       first.pause = rising;
-      // Nobody gets to hit a saint while she's getting up.
+      // Nobody gets to hit her while she's getting up.
       if (rising > 60) f.shield = rising;
       this.notes.push({ kind: 'boss', who: first instanceof Beast ? first.kind : 'averil', name: nature.name, title: nature.title, x: f.x, y: f.y, z: f.z });
     } else this.notes.push({ kind: 'roused', x: f.x, y: f.y, z: f.z, beast: first instanceof Beast });
@@ -1011,7 +1011,7 @@ export class Saga implements Script, Tale {
     }
     if (id === 'saint') {
       this.raise('sedge-pane');
-      this.notes.push({ kind: 'think', text: 'One pane has not broken. Low down on the left of it, very small, somebody has scratched a name: Sedge.' });
+      this.notes.push({ kind: 'think', text: 'One plate of her armour has not cracked. Low down on the left of it, very small, somebody has scratched a name: Sedge.' });
       this.go('monk', 'pane');
     }
     if (id === 'eastden' && this.at('teeth') && this.at('teeth') !== 'done') this.go('teeth', 'paid');
@@ -1114,7 +1114,7 @@ export class Saga implements Script, Tale {
       if (--h.left > 0) continue;
       over();
       if (h.kind === 'spot') {
-        this.notes.push({ kind: 'burst', how: h.falls ? 'pane' : 'body', x: h.x, y: h.y, z: h.z, hue: h.hue, r: h.r });
+        this.notes.push({ kind: 'burst', how: h.falls ? 'coal' : 'body', x: h.x, y: h.y, z: h.z, hue: h.hue, r: h.r });
         if (Math.hypot(p.x - h.x, p.z - h.z) < h.r + 0.2 && Math.abs(p.y - h.y) < 1.7) lands(h, h.damage, h, 8);
       } else {
         const [dx, dz] = [h.bx - h.ax, h.bz - h.az];
@@ -1196,7 +1196,7 @@ export class Saga implements Script, Tale {
       this.go('monk', 'ended');
       return;
     }
-    this.notes.push({ kind: 'glass', x: f.x, y: f.y + 1.3, z: f.z });
+    this.notes.push({ kind: 'ember', x: f.x, y: f.y + 1.3, z: f.z });
     this.drop(l);
     this.raise('averil-home');
     this.save.flags.splice(this.save.flags.indexOf('sedge-pane'), 1);
@@ -1212,7 +1212,7 @@ export class Saga implements Script, Tale {
     const village = Math.hypot(p.x - 59, p.z - 38) < 56;
     if ((village && (this.lampsLit || this.has('glass-given'))) || HEARTHS.some((h) => Math.hypot(h.x - p.x, h.z - p.z) < 18)) return;
     if (--this.prowlIn > 0) return;
-    // With nobody calling it, the glass keeps more to itself.
+    // With nobody calling them, the animals keep more to themselves.
     this.prowlIn = (this.lampsLit ? 110 : 75) * (this.quiet ? 2.2 : 1) * C.TICK_RATE * (0.7 + this.world.random() * 0.8);
     const a = p.yaw + Math.PI + (this.world.random() - 0.5) * 2.6;
     const [x, z] = [p.x - Math.sin(a) * 40, p.z - Math.cos(a) * 40];
@@ -1232,7 +1232,7 @@ export class Saga implements Script, Tale {
       const [id, b] = [...l.foes][0] ?? [];
       if (!(b instanceof Beast) || !id) return;
       const f = this.world.players.get(id)!;
-      // At a quarter of its strength the glass is hardly holding on.
+      // At a quarter of its strength the ember is hardly holding on.
       if (!b.still && !b.fleeing && isAlive(f) && f.hp < f.maxHp * 0.27) this.kneel(b, f);
       if (b.fleeing && (this.gapTo(id) > 34 || !this.night)) this.drop(l);
       return;
@@ -1281,7 +1281,7 @@ export class Saga implements Script, Tale {
       this.go('miller', 'killed');
       return;
     }
-    this.notes.push({ kind: 'glass', x: f.x, y: f.y + 1.3, z: f.z });
+    this.notes.push({ kind: 'ember', x: f.x, y: f.y + 1.3, z: f.z });
     this.drop(l);
     this.raise('tam-home');
     this.save.flags.splice(this.save.flags.indexOf('well-glass'), 1);
@@ -1372,7 +1372,7 @@ export class Saga implements Script, Tale {
 
 interface Mood { awake: boolean; phase: number; ready?: 'whirl' | 'flash'; singing?: boolean }
 const CALM: Mood = { awake: false, phase: 0 };
-const COLORS: Partial<Record<BeastKind, number>> = { lantern: Hue.sapphire, fenbull: Hue.emerald, glassback: Hue.amethyst, heron: Hue.sapphire, boar: Hue.amber, saint: Hue.ruby };
+const COLORS: Partial<Record<BeastKind, number>> = { lantern: Hue.sapphire, fenbull: Hue.emerald, cinderback: Hue.amethyst, heron: Hue.sapphire, boar: Hue.amber, saint: C.CINDER };
 const STAGE_ONE: Record<QuestId, string> = { miller: 'nan', monk: 'nan', teeth: 'cart', toll: 'gate', reeds: 'basket' };
 
 /** Tracks along a line, a pace apart, left and right. */

@@ -3,7 +3,7 @@ import * as C from '../src/shared/config';
 import { Action, type Input, Key, LEAP_LOCK, Special, Trait, isAlive } from '../src/shared/player';
 import { World, type Build } from '../src/shared/world';
 import {
-  BLADE, GLASS, LESSONS_ID, LEVELS, type Progress, STYLE_XP, WHIRL_FROM, WORTH, buildOf, canLight, fresh, levelOf, parse, pointsOf, record,
+  BLADE, EMBERS, LESSONS_ID, LEVELS, type Progress, STYLE_XP, WHIRL_FROM, WORTH, buildOf, canLearn, fresh, levelOf, parse, pointsOf, record,
   specialsOf, xpOf,
 } from '../src/solo/progress';
 import { Isles } from '../src/solo/isles';
@@ -64,7 +64,7 @@ describe('special abilities', () => {
   });
 });
 
-describe('panes of the Blade', () => {
+describe('skills of the Blade', () => {
   it('Long Reach lands a cut that would have missed', () => {
     for (const [traits, hp] of [[0, 100], [Trait.LongReach, 82]]) {
       const { others: [b], run } = floor({ traits }, [0, -3.3]);
@@ -163,7 +163,7 @@ describe('scripted fights', () => {
     }
   });
 
-  it('the hourglass runs out on someone who only waits', () => {
+  it('the candle burns down on someone who only waits', () => {
     const trial = BLADE_TRIALS.find((t) => t.seconds)!;
     const run = new TrialRun({ ...trial, foes: trial.foes.map((f) => ({ ...f, might: 0 })) });
     const game = play(run, { side: 1, fallCost: 0 });
@@ -197,7 +197,7 @@ describe('progress', () => {
     expect(xpOf(p)).toBe(125);
   });
 
-  it('there is a point for every pane, and it takes most of what the isles have to earn them all', () => {
+  it('there is a point for every skill, and it takes most of what the isles have to earn them all', () => {
     expect(LEVELS.length).toBe(BLADE.length);
     const vale = VALE_WORTH.reduce((n, [, xp]) => n + xp, 0);
     const all = [...WORTH.values()].reduce((a, b) => a + b, 0) - vale;
@@ -205,15 +205,15 @@ describe('progress', () => {
     expect(all).toBeLessThan(LEVELS.at(-1)! * 1.85);
   });
 
-  it('panes open in order', () => {
+  it('skills open in order', () => {
     const p = fresh();
     for (const [id, xp] of WORTH) record(p, id, xp);
     const flash = BLADE.find((x) => x.id === 'flash')!;
-    for (const pane of BLADE.slice(0, 3)) {
-      expect(canLight(p, flash)).toBe(false);
-      p.panes.push(pane.id);
+    for (const skill of BLADE.slice(0, 3)) {
+      expect(canLearn(p, flash)).toBe(false);
+      p.panes.push(skill.id);
     }
-    expect(canLight(p, flash)).toBe(true);
+    expect(canLearn(p, flash)).toBe(true);
     p.panes.push('flash');
     expect(specialsOf(p)).toEqual([Special.Whirl, Special.Flash]);
   });
@@ -241,8 +241,8 @@ describe('progress', () => {
     expect(parse('{"best":{"lessons":100,"courtyard":120},"panes":["wind"]}')).toEqual(known({ best: { lessons: 100, courtyard: 120 }, panes: ['wind'] }));
   });
 
-  it('there is glass for every pane of health', () => {
-    expect(new Isles().glass.map((g) => g.id).sort()).toEqual([...GLASS].sort());
+  it('there is an ember for every piece of health', () => {
+    expect(new Isles().embers.map((g) => g.id).sort()).toEqual([...EMBERS].sort());
   });
 
   it('levels keep getting harder to reach', () => {

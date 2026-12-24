@@ -5,8 +5,8 @@ import type { Circle } from '../shared/land';
 import { Action, BLOWS, type Input, Key, type PlayerState, Special, Trait, isAlive, setAction, strikeOf } from '../shared/player';
 import type { Build, World } from '../shared/world';
 
-/** The creatures the glass got into. */
-export type BeastKind = 'hound' | 'alpha' | 'fenbull' | 'glassback' | 'heron' | 'boar' | 'lantern' | 'saint';
+/** The creatures an ember got into. */
+export type BeastKind = 'hound' | 'alpha' | 'fenbull' | 'cinderback' | 'heron' | 'boar' | 'lantern' | 'saint';
 
 interface Move {
   action: number; blow: Blow; from: number; to: number; weight: number; rest: number;
@@ -43,12 +43,12 @@ const move = (action: number, from: number, to: number, weight: number, rest: nu
 
 export const BEASTS: Record<BeastKind, Nature> = {
   hound: {
-    name: 'Splinterhound', size: 1, turn: 0.2, circle: 5,
+    name: 'Cinderhound', size: 1, turn: 0.2, circle: 5,
     build: { maxHp: 52, might: 0.75, pace: 1.22, bulk: 0.1 },
     moves: [move(Action.Bite, 0, 1.9, 3, 26), move(Action.Pounce, 3, 6.5, 2, 44)],
   },
   alpha: {
-    name: 'Old Splinter', size: 1.5, turn: 0.15, circle: 5,
+    name: 'Old Cinder', size: 1.5, turn: 0.15, circle: 5,
     build: { maxHp: 190, might: 1.05, pace: 1.2, bulk: 0.35, poise: 62 },
     moves: [move(Action.Bite, 0, 2.2, 3, 22), move(Action.Pounce, 3, 7.5, 2, 34), move(Action.Swipe, 0, 2.6, 1, 34)],
   },
@@ -57,14 +57,14 @@ export const BEASTS: Record<BeastKind, Nature> = {
     build: { maxHp: 430, might: 1, pace: 0.62, bulk: 0.95, poise: 105 },
     moves: [move(Action.Swipe, 0, 3, 3, 34), move(Action.Slam, 0, 3.8, 2, 48), move(Action.Charge, 6, 17, 3, 50)],
   },
-  glassback: {
-    name: 'Glassback', size: 0.86, turn: 0.085, circle: 6,
+  cinderback: {
+    name: 'Cinderback', size: 0.86, turn: 0.085, circle: 6,
     build: { maxHp: 320, might: 0.95, pace: 0.7, bulk: 0.8, poise: 90 },
     moves: [move(Action.Swipe, 0, 2.9, 2, 32), move(Action.Slam, 0, 3.6, 2, 46), move(Action.Charge, 6, 16, 3, 44)],
   },
   // The story's own, in the order you meet them.
   heron: {
-    name: 'Patience', title: 'She has been fishing here since the window fell.', size: 1, turn: 0.15, circle: 5.4, rising: 34, rooted: true, patient: true, temper: 38,
+    name: 'Patience', title: 'She has been fishing here since the Beacon fell.', size: 1, turn: 0.15, circle: 5.4, rising: 34, rooted: true, patient: true, temper: 38,
     build: { maxHp: 380, might: 1, pace: 0.8, bulk: 0.35, poise: 130 },
     moves: [move(Action.Stab, 0, 3.4, 4, 40), move(Action.Gust, 0, 4.2, 1, 52), move(Action.Dive, 5, 14, 2, 56)],
     phases: [{
@@ -91,14 +91,14 @@ export const BEASTS: Record<BeastKind, Nature> = {
     }],
   },
   saint: {
-    name: 'The Saint Who Stood Up', title: 'Three hundred years on her knees, and then somebody called.', size: 1, turn: 0.055, circle: 3, rising: 84, rooted: true, temper: 70,
+    name: 'Vorrel, First of the Quenched', title: 'Three hundred years on her knees, and then somebody called.', size: 1, turn: 0.055, circle: 3, rising: 84, rooted: true, temper: 70,
     build: { maxHp: 1080, might: 1.1, pace: 0.42, bulk: 0.95, poise: 230 },
     moves: [move(Action.Reap, 0, 4.4, 4, 34), move(Action.Quake, 0, 7, 3, 48), move(Action.Call, 4.5, 24, 3, 60)],
     phases: [{
-      below: 0.66, says: 'Her mantle is coming away in panes.', pace: 0.55, turn: 0.07,
+      below: 0.66, says: 'Her cloak has burned away.', pace: 0.55, turn: 0.07,
       moves: [move(Action.Reap, 0, 4.4, 4, 26, Action.Reap, 0.45), move(Action.Quake, 0, 8, 3, 38), move(Action.Call, 4.5, 24, 3, 44, Action.Quake, 0.4)],
     }, {
-      below: 0.33, says: 'There is not much left of her but the lead.', pace: 0.9, turn: 0.1,
+      below: 0.33, says: 'There is not much left of her but the fire.', pace: 0.9, turn: 0.1,
       moves: [move(Action.Reap, 0, 4.4, 4, 18, Action.Reap, 0.6), move(Action.Quake, 0, 9, 3, 30, Action.Reap, 0.4), move(Action.Call, 3, 24, 3, 34, Action.Quake, 0.6)],
     }],
   },

@@ -188,17 +188,17 @@ export class Heavens {
     mesh.renderOrder = -5;
     this.root.add(mesh);
 
-    // Lit windows on the undersides, for anybody waving from below.
+    // Lamps on the undersides, for anybody waving from below.
     const pts: number[] = [];
     for (const [x, y, z, r] of [[150, 330, 90, 44], [-60, 380, -60, 52], [-250, 340, 120, 40], [260, 390, -160, 48], [-180, 360, -260, 36]] as const) {
       for (let k = 0; k < 5; k++) pts.push(x + (rnd() - 0.5) * r * 1.1, y - r * (0.25 + rnd() * 0.3), z + (rnd() - 0.5) * r * 1.1);
     }
-    const windows = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.ShaderMaterial({
+    const lamps = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: skyUniforms(),
       vertexShader: 'void main(){ gl_PointSize = 3.4; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform float night, wet; void main(){ gl_FragColor = vec4(vec3(1.0, 0.72, 0.36) * (0.12 + night) * (1.0 - wet), 1.0); }',
     }));
-    this.root.add(windows);
+    this.root.add(lamps);
   }
 
   private streaks() {

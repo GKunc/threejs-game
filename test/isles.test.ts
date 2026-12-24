@@ -60,7 +60,7 @@ describe('the lay of the isles', () => {
       stuck(a.id, a.to.x, a.to.z, a.to.y, 0.45);
       expect(Math.abs(land.groundAt(a.to.x, a.to.z, a.to.y + 0.5) - a.to.y)).toBeLessThan(0.3);
     }
-    for (const g of land.glass) expect(Math.abs(land.groundAt(g.x, g.z, g.y + 0.3) - g.y), g.id).toBeLessThan(0.4);
+    for (const g of land.embers) expect(Math.abs(land.groundAt(g.x, g.z, g.y + 0.3) - g.y), g.id).toBeLessThan(0.4);
   });
 
   it('no slope is too steep to walk, and rings and camps are clear of the edge', () => {

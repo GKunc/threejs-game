@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { Action, BLOWS, type PlayerState } from '../../shared/player';
-import { at } from '../masonry';
+import { Masonry, at } from '../masonry';
 import { bendLimb } from '../rig';
 import { rod } from '../ships';
-import { LEAD, Leaded, type Mood, burning, eased, follow, glassMaterial, glint, lay, metal, mostly } from './glass';
+import { type Mood, Plated, burning, crust, eased, follow, hot, lay, metal, mostly, solid } from './ember';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const [SAPPHIRE, RUBY, AMBER, PEARL, EMERALD] = [0, 1, 3, 5, 2];
+const [SLATE, DARK, WHITE, HORN] = [0x9ea6a8, 0x3c4048, 0xefe9de, 0xd09440];
 const RINGS = 9;
 const FEATHERS = 9;
 
@@ -30,10 +30,9 @@ const BLOWN: Record<number, [Pose, Pose, Pose]> = {
 };
 const REELING = pose({ head: V(0.35, 1.45, -1.25), beak: 0.95, open: 0.35, pitch: 0.24, drop: 0.42, wing: 0.55, up: -0.42 });
 
-/** A heron out of the bottom corner of the window, with a neck like a drawn bow. */
+/** A heron three times the size of any other, with a coal in her crop and a neck like a drawn bow. */
 export class Bird {
   readonly group = new THREE.Group();
-  private readonly glass = glassMaterial(0.9);
   private readonly body = new THREE.Group();
   private readonly rings: THREE.Object3D[] = [];
   private readonly head = new THREE.Group();
@@ -45,37 +44,41 @@ export class Bird {
   private gait = 0;
 
   constructor() {
-    const { glass, group } = this;
-    const blue = mostly(SAPPHIRE, [PEARL, SAPPHIRE, EMERALD], 0.24, 0.22, 0.95);
-    const pale = mostly(PEARL, [SAPPHIRE], 0.25, 0.4, 0.95);
+    const { group } = this;
+    const grey = mostly(SLATE, [0xb4b9b6, 0x868f93], 0.4, 0.84, 1.1);
+    const pale = mostly(WHITE, [0xcfd3d6], 0.3, 0.88, 1.05);
 
-    const body = new Leaded(3);
-    body.put(new THREE.SphereGeometry(0.5, 9, 7), (x, y, z, r) => (y < -0.12 ? pale : blue)(x, y, z, r), at(0, 0, 0, 0, -0.2, [0.8, 0.86, 1.62]));
-    for (let i = -2; i <= 2; i++) body.put(new THREE.ConeGeometry(0.11, 0.85, 4).rotateX(Math.PI / 2), blue, at(i * 0.08, -0.12 - Math.abs(i) * 0.03, 1.02, i * 0.13, 0.28));
-    body.into(this.body, glass);
+    const body = new Plated(3, 0);
+    body.put(new THREE.SphereGeometry(0.5, 9, 7), (x, y, z, r) => (y < -0.12 ? pale : grey)(x, y, z, r), at(0, 0, 0, 0, -0.2, [0.8, 0.86, 1.62]));
+    for (let i = -2; i <= 2; i++) body.put(new THREE.ConeGeometry(0.11, 0.85, 4).rotateX(Math.PI / 2), grey, at(i * 0.08, -0.12 - Math.abs(i) * 0.03, 1.02, i * 0.13, 0.28));
+    body.into(this.body, solid);
     group.add(this.body);
 
     // The neck is rings on a curve, each a little narrower than the last.
     for (let i = 0; i < RINGS; i++) {
       const r = 0.2 - (i / RINGS) * 0.105;
       const ring = new THREE.Group();
-      new Leaded(20 + i, 0.011).put(new THREE.CylinderGeometry(r, r * 0.92, 1, 7, 1, true).translate(0, -0.5, 0), (x, y, z, k) => (z < 0 && i > 1 ? (i % 3 === 0 ? glint(RUBY, 0.5 + k() * 0.4) : pale(x, y, z, k)) : blue(x, y, z, k))).into(ring, glass);
+      new Plated(20 + i, 0).put(new THREE.CylinderGeometry(r, r * 0.92, 1, 7, 1, true).translate(0, -0.5, 0), (x, y, z, k) => (z < 0 && i > 1 ? (i % 3 === 0 ? new THREE.Color(DARK) : pale(x, y, z, k)) : grey(x, y, z, k))).into(ring, solid);
       this.rings.push(ring);
       group.add(ring);
     }
 
-    const skull = new Leaded(41, 0.01);
+    const skull = new Plated(41, 0);
     skull.put(new THREE.SphereGeometry(0.17, 8, 6), pale, at(0, 0, 0, 0, 0, [0.84, 0.9, 1.3]));
-    skull.put(new THREE.ConeGeometry(0.095, 1.18, 5).rotateX(-Math.PI / 2), mostly(AMBER, [RUBY], 0.12, 0.5, 1.1), at(0, 0.012, -0.72, 0, 0, [0.9, 0.62, 1]));
-    for (const [x, up, long] of [[0, 0.32, 1.02], [0.06, 0.24, 0.84], [-0.06, 0.2, 0.7]]) skull.put(new THREE.ConeGeometry(0.035, long, 3).rotateX(Math.PI / 2), mostly(SAPPHIRE, [RUBY], 0.2, 0.5, 1), at(x, 0.1, 0.12 + long / 2, x * 2, up));
-    skull.into(this.head, glass);
+    skull.put(new THREE.ConeGeometry(0.095, 1.18, 5).rotateX(-Math.PI / 2), mostly(HORN, [0xb06f2c], 0.3), at(0, 0.012, -0.72, 0, 0, [0.9, 0.62, 1]));
+    for (const [x, up, long] of [[0, 0.32, 1.02], [0.06, 0.24, 0.84], [-0.06, 0.2, 0.7]]) skull.put(new THREE.ConeGeometry(0.035, long, 3).rotateX(Math.PI / 2), mostly(DARK, [0x1f2631], 0.3), at(x, 0.1, 0.12 + long / 2, x * 2, up));
+    skull.into(this.head, solid);
     const eyes = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 5), burning.clone());
     (eyes.material as THREE.MeshBasicMaterial).vertexColors = false;
-    (eyes.material as THREE.MeshBasicMaterial).color.copy(glint(AMBER, 2.4));
+    (eyes.material as THREE.MeshBasicMaterial).color.set(0xffb030).multiplyScalar(1.6);
     for (const s of [-1, 1]) { const e = eyes.clone(); e.position.set(s * 0.12, 0.045, -0.12); this.head.add(e); }
-    new Leaded(43, 0.01).put(new THREE.ConeGeometry(0.07, 1.02, 4).rotateX(-Math.PI / 2).translate(0, 0, -0.56), mostly(AMBER, [RUBY], 0.1, 0.4, 0.9), at(0, -0.05, -0.04, 0, 0, [0.9, 0.5, 1])).into(this.lower, glass);
+    new Plated(43, 0).put(new THREE.ConeGeometry(0.07, 1.02, 4).rotateX(-Math.PI / 2).translate(0, 0, -0.56), mostly(HORN, [0x9a5f28], 0.4), at(0, -0.05, -0.04, 0, 0, [0.9, 0.5, 1])).into(this.lower, solid);
     this.head.add(this.lower);
     group.add(this.head);
+    // What she swallowed, still alight under the feathers.
+    const crop = new THREE.Mesh(new Masonry(9).add(new THREE.DodecahedronGeometry(0.1), hot(0.75), undefined, 0.03, 0.3).build(), crust);
+    crop.position.set(0, -0.06, -0.76);
+    this.body.add(crop);
 
     for (const side of [1, -1]) {
       const root = new THREE.Group();
@@ -85,20 +88,20 @@ export class Bird {
         const f = new THREE.Group();
         const s = new THREE.Shape();
         s.moveTo(-0.05, 0).lineTo(-0.15, long * 0.55).lineTo(-0.1, long * 0.86).lineTo(0, long).lineTo(0.1, long * 0.86).lineTo(0.15, long * 0.55).lineTo(0.05, 0).closePath();
-        const leaded = new Leaded(60 + i, 0.012);
+        const vane = new Plated(60 + i, 0);
         const flat = new THREE.ShapeGeometry(s).rotateX(Math.PI / 2);
-        const paint = (x: number, y: number, z: number, k: () => number) => (z > long * 0.8 ? glint(i % 2 ? RUBY : PEARL, 0.6 + k() * 0.5) : blue(x, y, z, k));
-        // Glass on both sides, or it's only a wing from below.
-        leaded.put(flat, paint, at(0, -0.008, 0));
-        leaded.put(flat.clone().rotateZ(Math.PI), paint, at(0, 0.008, 0));
-        leaded.into(f, glass);
+        const paint = (x: number, y: number, z: number, k: () => number) => (z > long * 0.8 ? new THREE.Color(DARK).multiplyScalar(0.8 + k() * 0.4) : grey(x, y, z, k));
+        // Both sides, or it's only a wing from below.
+        vane.put(flat, paint, at(0, -0.008, 0));
+        vane.put(flat.clone().rotateZ(Math.PI), paint, at(0, 0.008, 0));
+        vane.into(f, solid);
         f.position.set(0, i * 0.006, 0);
         root.add(f);
         feathers.push(f);
       }
-      const shoulder = new Leaded(80, 0.012);
-      shoulder.put(new THREE.SphereGeometry(0.2, 7, 5), blue, at(0, 0, 0.12, 0, 0, [0.7, 0.8, 1.7]));
-      shoulder.into(root, glass);
+      const shoulder = new Plated(80, 0);
+      shoulder.put(new THREE.SphereGeometry(0.2, 7, 5), grey, at(0, 0, 0.12, 0, 0, [0.7, 0.8, 1.7]));
+      shoulder.into(root, solid);
       root.position.set(side * 0.3, 0.16, -0.32);
       this.body.add(root);
       this.wings.push({ root, feathers });
@@ -123,7 +126,7 @@ export class Bird {
     }
   }
 
-  afar() { /* It's only a few hundred panes. */ }
+  afar() { /* It's only a few hundred faces. */ }
 
   act(p: PlayerState, dt: number, t: number, mood: Mood, m: { speed: number; turn: number; air: number }) {
     const { now, group } = this;
@@ -205,7 +208,6 @@ export class Bird {
   }
 
   dispose() {
-    this.glass.dispose();
     this.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   }
 }
@@ -214,5 +216,6 @@ const UPPER = 0.98;
 const SHIN = 1.02;
 const dark = metal.clone();
 dark.vertexColors = false;
-dark.color.set(LEAD).lerp(new THREE.Color(0x6a5a44), 0.4);
+dark.metalness = 0;
+dark.color.set(0x5a5040);
 const [head, neck, bend1, bend2, from, next, goal, v] = Array.from({ length: 8 }, () => V());

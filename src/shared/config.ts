@@ -109,7 +109,7 @@ export const DIVE: Blow = { windup: 16, active: 0, total: 74, damage: 26, arc: M
 export const REAP: Blow = { windup: 21, active: 5, total: 58, damage: 26, arc: 1.5, range: 3.9, shove: 10 };
 /** A blow to the ground that goes on through it, in a ring. Jump the ring. */
 export const QUAKE: Blow = { windup: 27, active: 3, total: 82, damage: 30, arc: Math.PI, range: 2.8, shove: 11, heavy: true, height: 0.9 };
-/** Brings glass down out of the sky. */
+/** Brings burning iron down out of the sky. */
 export const CALL: Blow = { windup: 26, active: 0, total: 70, damage: 22, arc: 0, range: 2.1, heavy: true };
 /** How fast the ring goes, how high you have to be to miss it, and what's left of the blow in it. */
 export const WAVE = { speed: 10.5, clear: 0.5, share: 0.65 };
@@ -141,3 +141,7 @@ export const MAX_REWIND = 10;
 export const INTERP_TICKS = 4;
 
 export const BLADE_COLORS = ['sapphire', 'ruby', 'emerald', 'amber', 'amethyst', 'pearl'] as const;
+/** What the Quenched carry. It comes after the colours that players can choose from. */
+export const CINDER = BLADE_COLORS.length;
+/** Their robes. */
+export const SOOT = 0x26232c;

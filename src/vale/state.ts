@@ -8,12 +8,12 @@ export const GEAR = {
   flask: { name: 'Another flask', does: 'Carry one more draught.', price: [30, 60] },
 } as const;
 export type Gear = keyof typeof GEAR;
-/** Things worth carrying, and what each does for you. */
+/** Things worth carrying, and what each does for you. Ids are what saves hold, so they outlive the names. */
 export const KEEPSAKES = {
   'patience-feather': { name: "Patience's feather", does: 'You are a little quicker on your feet in a fight.' },
   'snuffer-tusk': { name: "The Snuffer's tusk", does: 'Your blade does 8% more damage.' },
-  'tam-glass': { name: "Tam's glass", does: '20 more health.' },
-  'saint-lead': { name: "Lead from the saint's hem", does: 'You take 8% less damage.' },
+  'tam-glass': { name: "Tam's ember", does: '20 more health.' },
+  'saint-lead': { name: "Iron from Vorrel's hem", does: 'You take 8% less damage.' },
   'averil-breath': { name: "Averil's way of breathing", does: 'Your focus comes back faster in a fight.' },
   'sedge-set': { name: 'A blade set straight', does: 'Your blade does 8% more damage.' },
 } as const;
@@ -37,7 +37,7 @@ export interface ValeSave {
   /** Hearths you can come back to, and the last one. */
   hearths: string[];
   at: string;
-  /** Panes of the map that have been lit by going there. */
+  /** Patches of the map that have been cleared by going there. */
   seen: number[];
   /** The quest the compass follows. */
   tracked: string;

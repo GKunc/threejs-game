@@ -270,7 +270,7 @@ export class Ground {
           // Far off, fewer and fatter blades look the same as many thin ones, and don't shimmer.
           float fat = 1.0 + smoothstep(8.0, 46.0, dist) * 1.7;
           vec3 transformed = vec3(position.x * cs - position.z * sn, position.y, position.x * sn + position.z * cs) * vec3(fat, 1.0, fat);
-          // Here and there a spike of lupin, in the colours of the window.
+          // Here and there a spike of lupin, in the colours the Beacon burned.
           float drifts = textureLod(grain, at * 0.021 + 0.37, 0.0).r;
           float lupin = step(0.93 - smoothstep(0.55, 0.85, drifts) * 0.32, fract(seat.z * 17.31)) * smoothstep(0.42, 0.6, drifts) * (1.0 - corn) * (1.0 - reeds) * (1.0 - smoothstep(0.2, 0.5, c.g));
           tall *= 1.0 + lupin * 0.35;

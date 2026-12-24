@@ -199,20 +199,20 @@ describe('things to find', () => {
     expect(w.me.y).toBeGreaterThan(7);
   });
 
-  it('glass makes you sturdier, for good, once', () => {
+  it('embers make you sturdier, for good, once', () => {
     const w = explore(known());
-    const [x, z] = [w.land.glass[0].x, w.land.glass[0].z];
-    w.put(x, z, w.land.glass[0].y);
+    const [x, z] = [w.land.embers[0].x, w.land.embers[0].z];
+    w.put(x, z, w.land.embers[0].y);
     w.wait(30);
-    expect(w.notes.filter((n) => n.kind === 'glass')).toHaveLength(1);
+    expect(w.notes.filter((n) => n.kind === 'ember')).toHaveLength(1);
     expect([w.me.maxHp, w.me.hp]).toEqual([110, 110]);
     expect(buildOf(w.journey.progress).maxHp).toBe(110);
   });
 
-  it('every piece of glass can be picked up from where it lies', () => {
+  it('every ember can be picked up from where it lies', () => {
     const w = explore(known({ best: { [LESSONS_ID]: 100, ...allMoves } }));
-    for (const g of w.land.glass) w.put(g.x + 0.6, g.z, g.y);
-    expect(w.me.maxHp).toBe(100 + 10 * w.land.glass.length);
+    for (const g of w.land.embers) w.put(g.x + 0.6, g.z, g.y);
+    expect(w.me.maxHp).toBe(100 + 10 * w.land.embers.length);
   });
 
   it('three chimes call up the bridge to the Ember Court, and it stays', () => {
@@ -386,7 +386,7 @@ describe('trials out on the isles', () => {
 describe('the map', () => {
   it('knows who and what is on each isle', () => {
     const p = known({ found: ['glass:orchard'] });
-    expect(findings(p, 'orchard')).toMatchObject({ teacher: { id: 'leap' }, bell: { id: 'orchard' }, camp: { id: 'orchard' }, glass: true });
+    expect(findings(p, 'orchard')).toMatchObject({ teacher: { id: 'leap' }, bell: { id: 'orchard' }, camp: { id: 'orchard' }, ember: true });
     expect(findings(p, 'ember').trials.map((t) => t.id)).toEqual([WHIRL_FROM]);
     expect(findings(p, 'abbey').teacher?.id).toBe('wren');
     const all = ['orchard', 'windmoor', 'cloister', 'choir', 'belfry', 'keep', 'garden', 'ember', 'hermit', 'abbey'].map((id) => findings(p, id));

@@ -32,7 +32,7 @@ export type Fixture =
   | { kind: 'ruin'; x: number; y: number; z: number; turn: number; long: number; h: number }
   | { kind: 'arch'; x: number; y: number; z: number; turn: number; w: number; h: number; hue: number }
   | { kind: 'step'; x: number; y: number; z: number; r: number }
-  | { kind: 'shard'; x: number; y: number; z: number; h: number; lean: number; turn: number; hue: number }
+  | { kind: 'plate'; x: number; y: number; z: number; h: number; lean: number; turn: number; hue: number }
   | { kind: 'hull'; x: number; y: number; z: number; turn: number }
   | { kind: 'gate'; x: number; y: number; z: number; turn: number }
   | { kind: 'ladder'; x: number; y: number; z: number; turn: number }
@@ -270,7 +270,7 @@ export class Vale implements Land {
     // The ridge the Bulkhead closes.
     const gap = Math.hypot(x - RIDGE.gap[0], z - RIDGE.gap[1]);
     y += RIDGE.h * (1 - smooth(3, 30, away([RIDGE.ax, RIDGE.az, RIDGE.bx, RIDGE.bz], x, z))) * smooth(7, 20, gap) * (0.75 + 0.5 * noise(x / 13, z / 13, 5));
-    // Glassfall: a bowl with a lip.
+    // Cinderfall: a bowl with a lip.
     const pit = Math.hypot(x - 320, z - 245);
     y += 5 * smooth(62, 36, pit) - 13 * smooth(36, 6, pit);
     // Marsh, west and south of the mere: hummocks and puddles.
@@ -454,7 +454,7 @@ export class Vale implements Land {
       add({ kind: 'listener', x, y: y(x, z), z, turn: noise(n, 5) * 0.4, h });
       this.solid(pillar(x, z, 0.85, 0, y(x, z) + h));
     }
-    // Glassfall: panes as tall as houses, standing where they stuck.
+    // Cinderfall: iron as tall as houses, standing where they stuck.
     const rnd = seeded(77);
     for (let n = 0; n < 34; n++) {
       const a = rnd() * Math.PI * 2;
@@ -463,9 +463,9 @@ export class Vale implements Land {
       if (this.coverAt(x, z, 0) > 0.1 || Math.hypot(x - 326, z - 252) < 4) continue;
       const h = (n < 9 ? 7 + rnd() * 9 : 1.4 + rnd() * 3.4) * (1 - d / 90);
       const [lean, turn, hue] = [(rnd() - 0.5) * 0.7, rnd() * 6.3, Math.floor(rnd() * 5)];
-      // All but the tallest keep their distance from where the saint kneels: it's her pane.
+      // All but the tallest keep their distance from where Vorrel kneels: it's hers.
       if (h < 13 && Math.hypot(x - KNEELER.x, z - KNEELER.z) < 10.5) continue;
-      add({ kind: 'shard', x, y: y(x, z), z, h, lean, turn, hue });
+      add({ kind: 'plate', x, y: y(x, z), z, h, lean, turn, hue });
       this.solid(pillar(x, z, Math.min(0.9, 0.25 + h * 0.07), 0, y(x, z) + h * 0.8));
     }
     // Fences round the wheat, with gaps where the road needs one.

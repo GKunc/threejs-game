@@ -7,7 +7,7 @@ import type { GameEvent } from '../shared/world';
 import { ARENA } from '../shared/land';
 import { HOURS, Isles } from '../solo/isles';
 import { Journey, type Note } from '../solo/journey';
-import { GLASS, MOVES, WHIRL_FROM, buildOf, levelOf, pointsOf, specialsOf } from '../solo/progress';
+import { EMBERS, MOVES, WHIRL_FROM, buildOf, levelOf, pointsOf, specialsOf } from '../solo/progress';
 import { Sound } from './audio';
 import { Effects } from './effects';
 import { Fighter, makeSword, pickLook } from './fighter';
@@ -16,7 +16,7 @@ import { prepareLooks } from './human';
 import { $, HOW, Hud } from './hud';
 import { Controls, isTouch } from './input';
 import { IslesView } from './isles';
-import { PALETTE, lancet } from './palette';
+import { PALETTE } from './palette';
 import { PathScreen, loadProgress, saveProgress } from './path';
 import { detail } from './sdf';
 import { Session } from './session';
@@ -58,17 +58,16 @@ const invited = new URLSearchParams(location.search).get('room')?.toUpperCase() 
 let inviteCode = ROOM_CODE.test(invited) ? invited : '';
 const nameBox = $<HTMLInputElement>('name');
 nameBox.value = store.get('name') ?? '';
-let color = Number(store.get('color') ?? 0) % PALETTE.length || 0;
+let color = Number(store.get('color') ?? 0) % C.BLADE_COLORS.length || 0;
 
-PALETTE.forEach((c, i) => {
+PALETTE.slice(0, C.BLADE_COLORS.length).forEach((c, i) => {
   const label = document.createElement('label');
-  label.style.setProperty('--c', c.glass);
+  label.style.setProperty('--c', c.tint);
   label.title = c.name;
   const input = document.createElement('input');
   Object.assign(input, { type: 'radio', name: 'color', checked: i === color, ariaLabel: c.name });
   input.addEventListener('change', () => { color = i; store.set('color', String(i)); });
-  label.append(input);
-  label.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 38 62"><path d="${lancet(3, 3, 32, 56)}" fill="${c.glass}" stroke="#161a33" stroke-width="5" stroke-linejoin="round"/><path d="M19 6V58M5 34H33" stroke="#161a33" stroke-width="2.5"/></svg>`);
+  label.append(input, document.createElement('i'));
   $('colors').append(label);
 });
 
@@ -278,11 +277,11 @@ function tell(n: Note) {
     hud.tell(n.isle.name, n.isle.about);
     hud.note(`${n.isle.secret ? 'A hidden place' : 'A new isle'}: ${xpText(n.xp)}`);
     sound.discover();
-  } else if (n.kind === 'glass') {
-    effects.shatter({ x: at!.x, y: at!.y - 0.9, z: at!.z }, new THREE.Color(0xdfe8ff));
+  } else if (n.kind === 'ember') {
+    effects.burst({ x: at!.x, y: at!.y - 0.9, z: at!.z }, new THREE.Color(0xdfe8ff));
     effects.spark(at!, 0xffe2b0, 40, 6);
     sound.chime(0.9, true);
-    hud.tell('Glass from the great window', `Your health grows. You have ${n.count} of ${GLASS.length}.`);
+    hud.tell('An ember of the Beacon', `Your health grows. You have ${n.count} of ${EMBERS.length}.`);
   } else if (n.kind === 'bell') {
     view.ring(n.id);
     sound.bell(1);
@@ -315,7 +314,7 @@ function tell(n: Note) {
   } else if (n.kind === 'wall') {
     sound.crumble(1);
     shake = Math.max(shake, 0.35);
-    for (let i = 0; i < 3; i++) effects.shatter({ x: at!.x + (i - 1) * 1.6, y: at!.y, z: at!.z }, new THREE.Color(0xa09080));
+    for (let i = 0; i < 3; i++) effects.burst({ x: at!.x + (i - 1) * 1.6, y: at!.y, z: at!.z }, new THREE.Color(0xa09080));
   } else if (n.kind === 'chime') {
     view.ring(n.id);
     effects.spark(at!, 0xffd9a0, 26, 5);
@@ -331,7 +330,7 @@ function tell(n: Note) {
   } else if (n.kind === 'hour') {
     sound.chime(0.7, true);
     hud.note(`${n.name} told you a story: ${xpText(n.xp)}`);
-    if (n.left === 0) hud.tell('All eight Hours have spoken', 'The window was how the ship could see. Whoever mends it decides where she goes.', 4200);
+    if (n.left === 0) hud.tell('All eight Hours have spoken', 'The Beacon was how the ship could see. Whoever lights it again decides where she goes.', 4200);
     else hud.note(n.left === 1 ? 'One more of the Hours to find' : `${n.left} more of the Hours to find`);
   } else if (n.kind === 'praise') sound.chime(0.7, n.last);
   else if (n.kind === 'fling') {
@@ -499,8 +498,8 @@ function onEvents(events: GameEvent[]) {
         shake = Math.max(shake, 0.4);
       } else if (!mute() && e[2] === session.id) hud.banner('Over the edge', 1100);
     } else if (e[0] === 'kill') {
-      if (e[3] !== 'fall') effects.shatter(p, f.color);
-      sound.shatter(loudness(p) * (e[3] === 'fall' ? 0.4 : 1));
+      if (e[3] !== 'fall') effects.burst(p, f.color);
+      sound.burst(loudness(p) * (e[3] === 'fall' ? 0.4 : 1));
       if (!mute()) hud.kill(session, e[1], e[2], e[3]);
     }
   }
@@ -593,7 +592,7 @@ function frame(now: number) {
       // Only earlier arrivals count as taken, so everyone in the room sees the same faces.
       const taken = new Set([...fighters].filter(([id]) => id < p.id).map(([, other]) => other.look));
       const look = r.look ?? pickLook(r.name, p.id, taken);
-      f = r.kind ? new Creature(r.name, r.color, r.kind as BeastKind, r.size ?? 1) : new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm, r.size, r.glass);
+      f = r.kind ? new Creature(r.name, r.color, r.kind as BeastKind, r.size ?? 1) : new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm, r.size, r.dress);
       fighters.set(p.id, f);
       stage.scene.add(f.root, f.trail);
     }

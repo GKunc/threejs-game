@@ -1,35 +1,18 @@
-import { CAMPS, GONGS, HOURS, ISLES, type Isle, TEACHERS, BELLS, rim, seeded } from '../solo/isles';
+import { CAMPS, GONGS, HOURS, ISLES, type Isle, TEACHERS, BELLS, rim } from '../solo/isles';
 import type { Isles } from '../solo/isles';
 import { findings } from '../solo/journey';
 import { MOVES, type Move, type Progress, WORTH, hasDone, hasFound, isMove, knowsMove } from '../solo/progress';
 import { $ } from './hud';
-import { PALETTE, lancet } from './palette';
+import { PALETTE } from './palette';
 
 const known = (p: Progress, i: Isle) => i.id === 'abbey' || hasDone(p, `isle:${i.id}`);
 
-/** An isle cut into panes from a point near its middle, the way a glazier would do it. */
-function panes(i: Isle) {
-  const rnd = seeded(Math.abs(Math.round(i.seed)) + 21);
-  const cx = i.x + (rnd() - 0.5) * i.r * 0.4;
-  const cz = i.z + (rnd() - 0.5) * i.r * 0.4;
-  const cuts = i.secret ? 4 : i.r > 20 ? 9 : 7;
-  const start = rnd() * 6;
-  const at = (a: number) => {
-    const r = rim(i, a);
-    return `${(i.x + Math.cos(a) * r).toFixed(1)},${(i.z + Math.sin(a) * r).toFixed(1)}`;
-  };
-  return Array.from({ length: cuts }, (_, n) => {
-    const steps = Math.ceil(48 / cuts);
-    const arc = Array.from({ length: steps + 1 }, (_s, k) => at(start + ((n + k / steps) / cuts) * Math.PI * 2)).join(' ');
-    return { points: `${cx.toFixed(1)},${cz.toFixed(1)} ${arc}`, light: 0.72 + rnd() * 0.5 };
-  });
-}
 const outline = (i: Isle) => Array.from({ length: 48 }, (_, n) => {
   const a = (n / 48) * Math.PI * 2;
   return `${(i.x + Math.cos(a) * rim(i, a)).toFixed(1)},${(i.z + Math.sin(a) * rim(i, a)).toFixed(1)}`;
 }).join(' ');
 
-/** The isles as a window: dark where you haven't been, coloured glass where you have. */
+/** The isles from above: an outline where you haven't been, filled in where you have. */
 export class MapView {
   private chosen = 'abbey';
   private you = { x: 0, z: 0, yaw: 0, isle: 'abbey' };
@@ -68,8 +51,7 @@ export class MapView {
     const isle = (i: Isle) => {
       const seen = known(p, i);
       const name = seen ? i.name : 'Somewhere you have not been';
-      return `<g class="isle${seen ? '' : ' dim'}${i.id === this.chosen ? ' chosen' : ''}" data-isle="${i.id}" tabindex="0" role="button" aria-pressed="${i.id === this.chosen}" aria-label="${name}" style="--c:${PALETTE[i.hue].glass}">
-        ${seen ? panes(i).map((f) => `<polygon points="${f.points}" style="--l:${f.light.toFixed(2)}"/>`).join('') : ''}
+      return `<g class="isle${seen ? '' : ' dim'}${i.id === this.chosen ? ' chosen' : ''}" data-isle="${i.id}" tabindex="0" role="button" aria-pressed="${i.id === this.chosen}" aria-label="${name}" style="--c:${PALETTE[i.hue].tint}">
         <polygon class="rim" points="${outline(i)}"/></g>`;
     };
     const spans = land.bridges.filter((b) => !b.gone).map((b) => `<line x1="${b.ax}" y1="${b.az}" x2="${b.bx}" y2="${b.bz}"/>`).join('');
@@ -82,7 +64,7 @@ export class MapView {
       ...CAMPS.filter((c) => here(c) && !hasDone(p, `camp:${c.id}`)).map((c) => mark(c.x, c.z, 'camp', '<path d="M-3.6 3L-1.6 -4L-0.4 3ZM0.2 3L2 -2.4L3.8 3Z"/>')),
       ...HOURS.filter((h) => { const i = ISLES.find((o) => o.id === h.isle)!; return known(p, i) && !hasDone(p, `hour:${h.id}`); }).map((h) => mark(h.x, h.z, 'hour', '<path d="M-3 4V-0.6Q-3 -3.6 0 -5.4Q3 -3.6 3 -0.6V4Z"/><circle r="1.5" cy="-0.6"/>')),
       // Their lights can be seen from anywhere, so they're on the map from the start.
-      ...TEACHERS.filter((t) => isMove(t.id) && !knowsMove(p, t.id as Move)).map((t) => mark(t.x, t.z, 'light', `<circle r="7" style="fill:${PALETTE[t.color].glass}"/><path d="${lancet(-2.6, -5.5, 5.2, 11)}" style="fill:${PALETTE[t.color].glass}"/>`)),
+      ...TEACHERS.filter((t) => isMove(t.id) && !knowsMove(p, t.id as Move)).map((t) => mark(t.x, t.z, 'light', `<circle r="7" style="fill:${PALETTE[t.color].tint}"/><circle r="3.2" style="fill:${PALETTE[t.color].tint}"/>`)),
     ].join('');
     const names = drawn.filter((i) => known(p, i)).map((i) => {
       const words = i.name.split(' ');
@@ -112,8 +94,8 @@ export class MapView {
     const facts: string[] = [];
     if (seen) {
       if (f.teacher && isMove(f.teacher.id)) facts.push(light ? `${f.teacher.name} can teach you` : `${f.teacher.name} taught you to ${MOVES[f.teacher.id].name.toLowerCase()}`);
-      if (f.hasGlass) facts.push(f.glass ? 'You found the glass' : 'There is glass to find');
-      if (f.camp) facts.push(hasDone(p, `camp:${f.camp.id}`) ? 'You beat the hollow' : 'The hollow gather here');
+      if (f.hasEmber) facts.push(f.ember ? 'You found the ember' : 'There is an ember to find');
+      if (f.camp) facts.push(hasDone(p, `camp:${f.camp.id}`) ? 'You beat the Quenched' : 'The Quenched gather here');
       if (f.hour) facts.push(hasDone(p, `hour:${f.hour.id}`) ? `${f.hour.name} told you a story` : 'An old machine lives here');
       for (const t of f.trials) facts.push(hasDone(p, t.id) ? `${t.title}: ${p.best[t.id]} of ${WORTH.get(t.id)} XP` : `A trial: ${t.title}`);
     }

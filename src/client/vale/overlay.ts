@@ -3,7 +3,7 @@ import { HEARTHS } from '../../vale/places';
 import type { Saga } from '../../vale/saga';
 import { maxDraughts } from '../../vale/state';
 import { $ } from '../hud';
-import { PALETTE, lancet } from '../palette';
+import { PALETTE } from '../palette';
 
 const W = 460;
 const H = 44;
@@ -86,7 +86,7 @@ export class Overlay {
     const to = (x: number, z: number) => at(Math.atan2(x - p.x, -(z - p.z)));
     g.lineJoin = 'round';
     g.textAlign = 'center';
-    // The lead it's all set in.
+    // Dark behind the line, so that it shows against the sky.
     g.strokeStyle = 'rgba(22,26,51,0.75)';
     g.lineWidth = 5;
     g.beginPath();
@@ -116,8 +116,8 @@ export class Overlay {
       g.fillStyle = '#f5ead4';
       g.fillText(name, s.x, 19);
     }
-    const window_ = (x: number, w: number, h: number, color: string, a: number) => {
-      const path = new Path2D(lancet(x - w / 2, 27 - h / 2, w, h));
+    const mark = (x: number, w: number, h: number, color: string, a: number) => {
+      const path = new Path2D(`M${x} ${27 - h / 2}L${x + w / 2} 27L${x} ${27 + h / 2}L${x - w / 2} 27Z`);
       g.globalAlpha = a;
       g.fillStyle = color;
       g.fill(path);
@@ -128,23 +128,23 @@ export class Overlay {
     for (const h of HEARTHS) {
       if (!saga.save.hearths.includes(h.id) || Math.hypot(h.x - p.x, h.z - p.z) > 220) continue;
       const s = to(h.x, h.z);
-      if (s) window_(s.x, 8, 13, '#e8833a', s.a * 0.9);
+      if (s) mark(s.x, 10, 13, '#e8833a', s.a * 0.9);
     }
     if (Math.hypot(LADDER.x - p.x, LADDER.z - p.z) < 220) {
       const s = to(LADDER.x, LADDER.z);
-      if (s) window_(s.x, 8, 13, PALETTE[0].glass, s.a * 0.9);
+      if (s) mark(s.x, 10, 13, PALETTE[0].tint, s.a * 0.9);
     }
     const h = saga.hart;
     if (h.state === 'stand' && Math.hypot(h.x - p.x, h.z - p.z) > 12) {
       const s = to(h.x, h.z);
-      if (s) window_(s.x, 8, 13, '#c98f4e', s.a);
+      if (s) mark(s.x, 10, 13, '#c98f4e', s.a);
     }
     const goal = saga.tracked?.at;
     if (goal) {
       const s = to(goal[0], goal[1]);
       // Behind you it waits at the edge, on the side that's quicker to turn to.
       const off = Math.atan2(Math.sin(Math.atan2(goal[0] - p.x, -(goal[1] - p.z)) + yaw), Math.cos(Math.atan2(goal[0] - p.x, -(goal[1] - p.z)) + yaw));
-      window_(s ? s.x : off > 0 ? W - 14 : 14, 14, 25, '#f5b32e', 1);
+      mark(s ? s.x : off > 0 ? W - 14 : 14, 17, 25, '#f5b32e', 1);
     }
     g.globalAlpha = 1;
   }
