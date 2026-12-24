@@ -52,8 +52,8 @@ To make the allowance go further: empty rooms shut down, idle players are droppe
 | Dash through attacks | Shift |
 | Jump, then leap | Space, then Space again in the air |
 | Glide (single player) | Hold Space in the air, once you've learned it |
-| Special abilities (single player) | R and C, once you've earned them |
-| Map (single player) | Tab or M |
+| Special abilities (single player) | R, C and G, in the order you learned them |
+| Map, skills, blades and robes (single player) | Tab or M |
 
 In the Undervale:
 
@@ -76,7 +76,8 @@ Phones and tablets get on-screen controls.
 - **The Miller's Son** is the main story. Something has been taking people off the mere road at night. You look over what it left, follow its trail, find out what it is, and decide what to do about it. There is more than one way to end it, and the village remembers which you chose.
 - **The Last Monk** follows it. Nan, down by the Ladder, has seen somebody standing among the Nine Listeners at night. It has two endings of its own.
 - **Bosses** wait at five points along the two stories, and each one wants something different from you. The next section has them, and gives some of the story away.
-- **The notice board** in Sallowford has three more jobs. One of them can be settled with money, words or a fight.
+- **Smaller jobs** are on the notice board in Sallowford, and with people elsewhere in the valley. A hollow diamond on the compass is somebody with work for you. There are seven besides the two stories, among them a door you can get through with money, words or a fight, a night spent keeping a charcoal fire alight, a ride against the clock, and three verses that nobody has made sense of.
+- **The roads** have people on them. You may meet robbers, a patrol of the Quenched, a pedlar, somebody who needs help, or Rowan Pike, who only wants a fight and a handshake.
 - **Listening** shows you where embers have been: hold V and the trail lights up.
 - **The hart** comes when you call and carries you much faster than you can run.
 - **Hearths** are where you rest until the hour you want, brew draughts from emberwort, and wake after a defeat. You can travel between the ones you've found.
@@ -85,6 +86,12 @@ Phones and tablets get on-screen controls.
 ![A painted map of the vale, dark where you haven't been, beside a journal of what you're doing](docs/undervale.jpg)
 
 The ferry at the Ladder goes up to the isles and back. Skills you earn in one place work in the other.
+
+### After the stories
+
+- **The Reeve's List:** Aldith Crane has five names written down, and none of them is a person. Each is bigger than anything of its kind you met before.
+- **The Nine Listeners** remember who you fought. Kneel there after nine at night and you can ask for Patience, the Snuffer, Vorrel or Averil again. They come back a little stronger every time.
+- **Fights on the road** get harder as you do.
 
 ### The bosses
 
@@ -113,17 +120,26 @@ Every blow is announced before it lands. If you lose or run away, the boss gets 
 - **The Quenched** gather where embers came down. They wear shuttered lanterns for helmets and carry cinder-orange blades. They leave you alone until you come close.
 - **Gongs** start the four trials, the last of them a duel with Master Corvin, who teaches his Whirl to whoever beats him.
 
-![The map of the isles, next to the list of skills](docs/map.jpg)
+## Skills, blades and robes
 
-**Tab** opens the map. Finding places, learning, and winning fights all earn experience. Every level is worth one point, and each point buys a skill, which makes you better in some way. Points can be taken back and spent again at any time.
+![Two lists of skills side by side, The Blade and The Open Hand, with some learned and some ready to learn](docs/map.jpg)
 
-Skills only work in single player, so online duels stay even. Progress is saved in the browser: it stays on that device and goes if you clear the site's data.
+**Tab** opens the map, your skills, and what you carry and wear. Finding places, learning, winning fights and finishing jobs all earn experience. Every level is worth one point, and each point buys a skill. Points can be taken back and spent again at any time. There are two schools:
+
+- **The Blade** makes your cuts longer, quicker and harder, and ends in Flash, a dash that cuts everyone on the way.
+- **The Open Hand** does the same for push, pull and throw, and ends in Heave, which throws everyone around you into the air.
+
+![A monk in a white mantle and a quilted vest, holding a curved blue blade on a long staff, beside lists of blades and robes](docs/robes.jpg)
+
+**Blades and robes** can be bought, earned or found, and all of them show on your monk. The four blades trade speed, reach and strength against each other. Each of the five robes is good for one thing, such as more health or faster running. The list says where to look for the ones you don't have.
+
+Skills, blades and robes only work in single player, so online duels stay even. Progress is saved in the browser: it stays on that device and goes if you clear the site's data.
 
 ## How it's put together
 
 - `src/shared`: the rules of the game. `config.ts` holds every balance number. The browser and the server run this same code.
-- `src/solo`: single player. `isles.ts` lays out the world and everyone in it, `journey.ts` runs it, `teachers.ts` holds the lessons, `trials.ts` the fights at the gongs, and `progress.ts` the skills and levels. It's a script on top of a normal room that runs inside the browser.
-- `src/vale`: the Undervale. `land.ts` shapes the ground, `places.ts` lays out everything on it, `tale.ts` holds every quest and conversation, `beasts.ts` how the animals fight, and `saga.ts` runs it all. `src/client/vale` draws it.
+- `src/solo`: single player. `isles.ts` lays out the world and everyone in it, `journey.ts` runs it, `teachers.ts` holds the lessons, `trials.ts` the fights at the gongs, `progress.ts` the skills and levels, and `outfit.ts` the blades and robes. It's a script on top of a normal room that runs inside the browser.
+- `src/vale`: the Undervale. `land.ts` shapes the ground, `places.ts` lays out everything on it, `tale.ts` holds every quest and conversation, `beasts.ts` how the animals fight, `lairs.ts` who waits where, `roads.ts` the meetings on the road, `jobs.ts` the two timed jobs, `hunts.ts` what there is after the stories, and `saga.ts` runs it all. `src/client/vale` draws it.
 - `src/server`: the Cloudflare Worker. Each room is a Durable Object that has the final say on every hit; a lobby object handles quick play.
 - `src/client`: graphics, sound, controls, and the prediction that makes your own fighter respond instantly.
 
@@ -131,7 +147,7 @@ Your fighter moves immediately in your browser and is corrected by the server if
 
 There are no model, texture or sound files. Everything is generated in code, so the download is about 480 KB.
 
-That includes the people. `human.ts` sculpts them out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. To add a face, add a line to `LOOKS` in `human.ts`.
+That includes the people. `human.ts` sculpts them out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. To add a face, add a line to `LOOKS` in `human.ts`. Blades are drawn in `swords.ts`, and cloaks, capes and quilting in `garb.ts`.
 
 Add `?quality=low`, `medium` or `high` to the address to override the automatic graphics setting.
 

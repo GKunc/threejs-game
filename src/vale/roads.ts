@@ -174,7 +174,7 @@ export class Roads {
         saga.tell({ kind: 'herb', x, y: saga.land.heightAt(x, z) + 0.4, z, n: saga.save.herbs });
         this.won('hounds', 0);
       });
-    } else if (kind === 'pedlar') guest('pedlar', { name: 'Tansy Fob', color: Hue.emerald, look: 5, robe: 0x7a7654, garb: 'marsh' });
+    } else if (kind === 'pedlar') guest('pedlar', { name: 'Tansy Fob', color: Hue.emerald, look: 5, robe: 0x7a6248, garb: 'pedlar' });
     else if (kind === 'hurt') {
       now.stage = 'hurt';
       guest('hurt', { hurt: true });

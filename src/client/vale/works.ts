@@ -88,6 +88,9 @@ export class Works {
   readonly smoke: Array<{ x: number; y: number; z: number; s: number }> = [];
   readonly lids = new Map<string, THREE.Object3D>();
   private readonly stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, flatShading: true });
+  /** How hot the charcoal is, from 0 to 1. It gets there in its own time. */
+  heat = 0.3;
+  private readonly coals = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private readonly wicks = new Map<string, THREE.Mesh>();
   private readonly ember = glowing(air.night, 0.9, 0.9);
   private readonly home = glowing(air.night, 0.06, 1.7);
@@ -209,6 +212,7 @@ export class Works {
         s.put(new THREE.SphereGeometry(2.5, 11, 6, 0, 6.29, 0, 1.6), 0x3d342f, at(0, -0.15, 0, 0, 0, [1, 1.05, 1]), 0.13);
         for (let i = 0; i < 9; i++) s.rod([Math.cos(i * 0.7) * 2.6, 0, Math.sin(i * 0.7) * 2.6], [Math.cos(i * 0.7) * 1.1, 2.3, Math.sin(i * 0.7) * 1.1], 0.09, 0.07, BEAM, 5);
         this.smoke.push({ x: f.x, y: f.y + 2.4, z: f.z, s: 1.5 });
+        this.vent(f);
         return;
       }
       case 'wheel': return this.waterWheel(f);
@@ -295,6 +299,40 @@ export class Works {
     s.put(new THREE.CylinderGeometry(0.15 * k, 0.12 * k, 0.06 * k, 6), IRON, at(x, y - 0.17 * k, z));
     s.rod([x, y + 0.34 * k, z], [x, y + 0.62 * k, z], 0.015, 0.015, IRON, 4);
     for (let i = 0; i < 3; i++) s.rod([x + Math.cos(i * 2.1) * 0.14 * k, y - 0.15 * k, z + Math.sin(i * 2.1) * 0.14 * k], [x + Math.cos(i * 2.1) * 0.14 * k, y + 0.16 * k, z + Math.sin(i * 2.1) * 0.14 * k], 0.014, 0.014, IRON, 4);
+  }
+
+  /** The holes round the bottom of a charcoal heap, and the cracks above them, with the fire showing through. */
+  private vent(f: { x: number; y: number; z: number; turn: number }) {
+    const { rnd } = this;
+    const pos: number[] = [], col: number[] = [];
+    /** A spot on the outside of the heap. */
+    const out = (a: number, e: number): [number, number, number] => [Math.cos(a) * Math.cos(e) * 2.58, -0.15 + Math.sin(e) * 2.7, Math.sin(a) * Math.cos(e) * 2.58];
+    const tri = (...ps: Array<[a: number, e: number, k: number]>) => { for (const [a, e, k] of ps) { pos.push(...out(a, e)); col.push(k, k ** 1.6 * 0.42, k ** 3 * 0.1); } };
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.7 + 0.35;
+      const [w, h] = [0.1 + rnd() * 0.05, 0.36 + rnd() * 0.08];
+      // An arch, hottest in the middle.
+      const rim: Array<[number, number]> = [[-w, 0.09], [-w, h - 0.1], [-w * 0.6, h - 0.02], [0, h], [w * 0.6, h - 0.02], [w, h - 0.1], [w, 0.09]];
+      for (let k = 0; k < rim.length; k++) {
+        const [p, q] = [rim[k], rim[(k + 1) % rim.length]];
+        tri([a, 0.2, 1.7], [a + p[0], p[1], 0.55], [a + q[0], q[1], 0.55]);
+      }
+      // And up from there, wherever the turf has split.
+      let [x, y] = [a, h + 0.06];
+      for (let k = 0; k < 6 && y < 1.25; k++) {
+        const [nx, ny] = [x + (rnd() - 0.5) * 0.26, y + 0.1 + rnd() * 0.08];
+        const [t, u] = [0.022 * (1 - k / 7), 0.022 * (1 - (k + 1) / 7)];
+        const [hot, cool] = [1 - k * 0.13, 1 - (k + 1) * 0.13];
+        tri([x - t, y, hot], [x + t, y, hot], [nx - u, ny, cool]);
+        tri([x + t, y, hot], [nx + u, ny, cool], [nx - u, ny, cool]);
+        [x, y] = [nx, ny];
+      }
+    }
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const m = new THREE.Mesh(g, this.coals);
+    m.position.set(f.x, f.y, f.z);
+    m.rotation.y = f.turn;
+    this.root.add(m);
   }
 
   /** A pitched roof in rows of shingles, its ridge along x. */
@@ -778,8 +816,12 @@ export class Works {
   /** What changes as things happen: the mill, the boom, the well, and what's been opened. */
   kindle(lit: (id: string) => boolean) { for (const [id, m] of this.wicks) m.visible = lit(id); }
 
-  update(dt: number, now: { turning: boolean; open: boolean; well: boolean; chests: (id: string) => boolean }) {
+  update(dt: number, now: { turning: boolean; open: boolean; well: boolean; heat: number; chests: (id: string) => boolean }) {
     const ease = 1 - Math.exp(-3 * dt);
+    this.heat += (now.heat - this.heat) * ease;
+    const breath = 1 + Math.sin(air.time.value * 2.3) * 0.08 + Math.sin(air.time.value * 7.1) * 0.04;
+    // Dull red when it's nearly out, and close to white when it's just been fed.
+    this.coals.color.setRGB(0.12 + this.heat * 1.5, 0.05 + this.heat ** 1.5 * 1.9, 0.02 + this.heat ** 2 * 1.4).multiplyScalar(breath);
     this.spin += ((now.turning ? 0.55 : 0) - this.spin) * (1 - Math.exp(-0.5 * dt));
     this.wheel.rotation.z -= this.spin * dt;
     const arm = this.boom.children[0];

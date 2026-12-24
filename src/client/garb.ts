@@ -35,6 +35,8 @@ const GARBS: Record<string, { wool: number; cloak?: Cut; cape?: Cut }> = {
     cloak: { hem: 0.62, flare: 0.9, folds: 0.8, main: 0x5f7a9a, bands: [[0.93, 1, 0xd9c7a0]] },
     cape: { hem: 1.27, flare: 1, folds: 0.55, main: 0x6d89a9, bands: [[0.86, 1, 0xd9c7a0]] },
   },
+  // Nobody but the pedlar has this one, and most of it is pack.
+  pedlar: { wool: 0x7a6248, cape: { hem: 1.3, flare: 0.95, folds: 0.6, main: 0x5d6f4c } },
   pilgrim: { wool: 0xd9ceb8, cloak: { hem: 0.4, flare: 1.1, folds: 1.1, main: 0xe6dcc6 }, cape: { hem: 1.36, flare: 0.86, folds: 0.4, main: 0xd8ccb2 } },
   ember: { wool: 0x37323a, cloak: { hem: 0.44, flare: 1.15, folds: 1.25, main: 0x2e2931, bands: [[0.95, 1, 0x140f12]] }, cape: { hem: 1.38, flare: 0.92, folds: 0.6, main: 0x38323c } },
 };
@@ -232,6 +234,34 @@ const platesGeometry = () => once('plates', () => {
   return rigidly(w.build(), armBone);
 });
 
+/** Everything Tansy Fob owns, and is prepared to part with. */
+const packGeometry = () => once('pack', () => {
+  const w = new Masonry(53);
+  const [leather, dark, brass, iron] = [0x8a5a34, 0x5a3a24, 0xc9a352, 0x565c68];
+  const roll = (r: number, long: number) => new THREE.CylinderGeometry(r, r, long, 12).rotateZ(Math.PI / 2);
+  w.add(new THREE.BoxGeometry(0.46, 0.6, 0.27), leather, at(0, 1.21, 0.33), 0, 0.05);
+  w.add(new THREE.BoxGeometry(0.49, 0.26, 0.3), dark, at(0, 1.42, 0.335), 0, 0.04);
+  for (const s of [-1, 1]) {
+    w.add(new THREE.BoxGeometry(0.045, 0.64, 0.02), 0x3f2a1c, at(s * 0.13, 1.21, 0.485));
+    w.add(new THREE.BoxGeometry(0.06, 0.05, 0.03), brass, at(s * 0.13, 1.27, 0.49));
+    // Pockets, and both of them full.
+    w.add(new THREE.BoxGeometry(0.11, 0.24, 0.2), 0x76502f, at(s * 0.275, 1.08, 0.33), 0, 0.05);
+    // The straps, over the shoulders and back under the arms.
+    w.add(new THREE.TorusGeometry(0.155, 0.018, 6, 18, Math.PI * 1.15).scale(1, 1.05, 1.8).rotateY(Math.PI / 2), 0x3f2a1c, at(s * 0.125, 1.375, 0.03, 0.35));
+  }
+  // A blanket on top and another below, and cloth by the yard.
+  w.add(roll(0.095, 0.62), 0x9a4a3c, at(0, 1.64, 0.33), 0, 0.04);
+  for (const x of [-0.18, 0.18]) w.add(roll(0.101, 0.04), dark, at(x, 1.64, 0.33));
+  w.add(roll(0.075, 0.54), 0x4f6d86, at(0, 0.86, 0.33), 0, 0.04);
+  for (const [x, h, c] of [[-0.14, 0.36, 0xd2a13c], [-0.05, 0.28, 0x3f7f74], [0.05, 0.42, 0x7d4f86], [0.14, 0.31, 0xd9cdb4]]) w.add(new THREE.CylinderGeometry(0.036, 0.036, h, 9), c, at(x, 1.62 + h / 2, 0.42, 0.1, 0, 1, x * -0.8), 0, 0.03);
+  // Pans, on the outside, so you hear them first.
+  w.add(new THREE.CylinderGeometry(0.115, 0.09, 0.05, 14).rotateZ(Math.PI / 2), iron, at(0.36, 1.22, 0.35), 0, 0.04);
+  w.add(new THREE.BoxGeometry(0.016, 0.2, 0.03), iron, at(0.36, 1.42, 0.35));
+  w.add(new THREE.CylinderGeometry(0.075, 0.06, 0.09, 12), brass, at(-0.36, 1.1, 0.36), 0, 0.04);
+  w.add(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 4), 0x2b2119, at(-0.36, 1.23, 0.36));
+  return rigidly(w.build(), () => Bone.Chest);
+});
+
 export function dress(garb: string | undefined, quilt: number, wool: number, fit: Fitting) {
   const both = { side: THREE.DoubleSide } as const;
   const g = garb ? GARBS[garb] : undefined;
@@ -258,5 +288,6 @@ export function dress(garb: string | undefined, quilt: number, wool: number, fit
       fit.wear(seamsOn(garb, g.cloak), lit);
     }
   }
+  if (garb === 'pedlar') fit.wear(packGeometry(), fit.cloth(0xffffff, 0.8, both), true);
   if (g.cape) fit.wear(capeGeometry(garb, g.cape), fit.cloth(0xffffff, 0.95, both), true);
 }

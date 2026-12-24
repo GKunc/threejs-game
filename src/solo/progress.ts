@@ -32,7 +32,7 @@ export const HAND: Skill[] = [
   { id: 'gather', name: 'Gather', text: 'Your pull brings three people at once, and drags at the footing of anything too big to move.', after: 1, trait: Trait.Gather, needs: 'pull' },
   { id: 'long', name: 'Long Throw', text: 'Your thrown blade flies half as far again, and cuts deeper on the way out and on the way back.', after: 1, trait: Trait.LongThrow, needs: 'throw' },
   { id: 'weight', name: 'Dead Weight', text: 'Push and pull do harm by themselves, and are twice as hard on the footing of anything big.', after: 2, trait: Trait.DeadWeight, needs: 'push' },
-  { id: 'heave', name: 'Heave', text: 'A special ability. Strike the ground with an open hand. Everyone around you goes up in the air, and big creatures lose their footing.', after: 3, special: Special.Heave },
+  { id: 'heave', name: 'Heave', text: 'A special ability. Strike the ground, and no blow can stop you. Everyone around you goes up in the air, and big creatures lose their footing.', after: 3, special: Special.Heave },
 ];
 /** The two things there are to get better at. */
 export const SCHOOLS = [{ name: 'The Blade', skills: BLADE }, { name: 'The Open Hand', skills: HAND }] as const;

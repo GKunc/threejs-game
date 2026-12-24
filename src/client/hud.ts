@@ -183,6 +183,7 @@ export class Hud {
         Object.assign(foe, { name: boss.name, since: now });
         this.bossHealth.was = 0;
         $('boss-name').textContent = boss.name;
+        $('boss').classList.toggle('fire', !!boss.fire);
         $('boss-turns').replaceChildren(...(boss.turns ?? []).map((k) => {
           const mark = document.createElement('b');
           mark.style.left = `${k * 100}%`;

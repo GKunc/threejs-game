@@ -20,6 +20,8 @@ export interface Boss {
   turns?: number[];
   /** Which colour its health is shown in. */
   hue?: number;
+  /** It isn't somebody at all, but something to keep burning. */
+  fire?: boolean;
 }
 
 /** Somebody talking, or setting an exercise. Words in {braces} are controls, shown as keys or as button names. */

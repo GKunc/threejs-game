@@ -162,6 +162,16 @@ describe('skills of the Open Hand', () => {
       expect(others[3].hp).toBe(100);
     }
   });
+
+  it('nobody can knock you out of Heave, though it still hurts', () => {
+    const { w, a, others: [b], run } = floor({ slotC: Special.Heave }, [2, 0]);
+    run(3, Key.SpecialC);
+    w.strike(1, 2, 20, b);
+    expect(a.action).toBe(Action.Heave);
+    expect(a.hp).toBe(80);
+    run(C.HEAVE.windup + 2);
+    expect(b.y).toBeGreaterThan(0.5);
+  });
 });
 
 describe('blades', () => {

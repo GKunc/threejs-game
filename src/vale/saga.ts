@@ -332,6 +332,7 @@ export class Saga implements Script, Tale {
     if (this.tick % 6 === 0) {
       this.explore(p);
       this.hearken(p);
+      if (!still && !this.fighting && this.offers.some((o) => Math.hypot(o.at[0] - p.x, o.at[1] - p.z) < 60)) this.tip('offer', 'A hollow diamond on the compass is somebody with work for you.');
     }
     this.follow(p);
     if (this.tick % 3 === 0) this.prompt = still ? undefined : this.lookFor(p);
@@ -1445,7 +1446,7 @@ export class Saga implements Script, Tale {
 
   private show() {
     const { status } = this;
-    status.boss = this.watch.on ? { name: 'The charcoal', hp: this.watch.heat, maxHp: 100, hue: Hue.amber } : undefined;
+    status.boss = this.watch.on ? { name: 'The charcoal', hp: this.watch.heat, maxHp: 100, hue: Hue.amber, fire: true } : undefined;
     status.cue = undefined;
     for (const l of this.lairs) {
       if (!l.awake) continue;

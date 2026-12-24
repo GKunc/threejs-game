@@ -5,7 +5,7 @@ import { Vale } from '../../vale/land';
 import { Saga, type Shop, type ValeNote } from '../../vale/saga';
 import { DRAUGHT_HEAL, GEAR, type Gear, SPRIG_PRICE, type ValeSave, WARES, type Ware, maxDraughts, parseVale } from '../../vale/state';
 import { hiltOf, robeOf } from '../../solo/outfit';
-import { NOTICES, OLD_NOTICE, STAGES } from '../../vale/tale';
+import { NOTICES, OLD_NOTICE, QUESTS, STAGES } from '../../vale/tale';
 import type { Sound } from '../audio';
 import type { Effects } from '../effects';
 import { $, type Hud } from '../hud';
@@ -307,7 +307,7 @@ export class ValePlay {
     if (this.panel === 'board') {
       const open = this.notices;
       const list: Option[] = [
-        ...open.map((n) => ({ text: n.by, detail: `${n.coin} coin`, about: n.text })),
+        ...open.map((n) => ({ text: QUESTS[n.quest].name, detail: `${n.coin} coin`, about: `${n.text} Signed, ${n.by}.` })),
         { text: 'An old notice', about: OLD_NOTICE },
         { text: 'Leave the board' },
       ];

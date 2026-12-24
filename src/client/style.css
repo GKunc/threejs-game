@@ -219,6 +219,7 @@ kbd {
 #boss { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 50%; width: min(520px, 60vw); transform: translateX(-50%); text-align: center; }
 #boss-name { font: 600 30px/1 var(--display); }
 #boss-health { height: 18px; margin-top: 7px; overflow: visible; }
+#boss.fire .now { background: #f59a2e; }
 /* Where it's going to change its mind. */
 #boss-turns b { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; background: var(--vellum); }
 #boss-says { min-height: 1.2em; margin: 7px auto 0; font-size: 20px; line-height: 1.2; font-weight: 600; text-wrap: balance; opacity: 0; transition: opacity 0.5s; }
@@ -455,6 +456,8 @@ body:has(#talk:not([hidden])) #touch { visibility: hidden !important; }
 .touch #use { padding-left: 16px; top: 54%; font-size: 19px; }
 @media (max-height: 520px) {
   body { font-size: 17px; }
+  /* Clear of whatever is being said in the middle. */
+  .touch [data-world='vale'] #feed { max-width: calc(50vw - 226px); font-size: 15px; line-height: 1.2; }
   h1 { font-size: 72px; }
   h2 { font-size: 38px; }
   #menu { gap: 8px; justify-content: flex-start; }

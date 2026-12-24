@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Vale } from '../../vale/land';
 import type { Hart, Saga } from '../../vale/saga';
-import { WAYSIDE } from '../../vale/places';
+import { KILNS, WAYSIDE } from '../../vale/places';
 import { CHEST_FLAG } from '../../vale/state';
 import { seeded } from '../../solo/isles';
 import { softDot } from '../paint';
@@ -34,7 +34,7 @@ export class ValeView {
   private readonly woods: Woods;
   private readonly lamps: THREE.PointLight[] = [];
   private readonly living: Living;
-  private readonly spots: Array<{ x: number; y: number; z: number; village: boolean; fire: boolean; id?: string }>;
+  private readonly spots: Array<{ x: number; y: number; z: number; village: boolean; fire: boolean; id?: string; coal?: boolean }>;
   /** Lamps on the open road that somebody has seen to. */
   private lit = '';
   private readonly hart = new Animal('hart');
@@ -63,7 +63,9 @@ export class ValeView {
     this.sun.shadow.normalBias = 0.05;
     Object.assign(this.sun.shadow.camera, { left: -SHADE, bottom: -SHADE, right: SHADE, top: SHADE, near: 5, far: 190 });
     this.root.add(this.sun, this.sun.target, this.hemi);
-    this.spots = [...land.lamps.map((l) => ({ ...l, fire: false })), ...this.works.fires.map((f) => ({ x: f.x, y: f.y + 0.9, z: f.z, village: false, fire: true }))];
+    this.spots = [...land.lamps.map((l) => ({ ...l, fire: false })), ...this.works.fires.map((f) => ({ x: f.x, y: f.y + 0.9, z: f.z, village: false, fire: true })),
+      // In front of each heap, or the light would be inside it.
+      ...KILNS.map(([x, z], i) => ({ x: x + [2.6, -1.6][i], y: land.heightAt(x, z) + 1.1, z: z + [1.6, 2.8][i], village: false, fire: true, coal: true }))];
     for (let i = 0; i < LAMPS; i++) {
       const l = new THREE.PointLight(0xffb467, 0, 17, 1.5);
       this.lamps.push(l);
@@ -115,7 +117,7 @@ export class ValeView {
     this.ground.update(camera);
     this.woods.update(camera, level, (id) => !!saga?.picked(id), t);
     this.works.update(dt, {
-      turning: !saga?.has('tam-dead'), open: !!saga?.has('gate-open'), well: lit, chests: (id) => !!saga?.has(CHEST_FLAG(id)),
+      turning: !saga?.has('tam-dead'), open: !!saga?.has('gate-open'), well: lit, heat: saga?.watch.on ? saga.watch.heat / 100 : saga?.night ? 0.34 : 0.2, chests: (id) => !!saga?.has(CHEST_FLAG(id)),
     });
     const kept = WAYSIDE.filter((l) => saga?.has(`lit:${l.id}`)).map((l) => l.id).join();
     if (kept !== this.lit) {
@@ -154,9 +156,9 @@ export class ValeView {
       });
     }
     for (const l of this.lamps) {
-      const { village, fire } = l.userData as { village: boolean; fire: boolean };
+      const { village, fire, coal } = l.userData as { village: boolean; fire: boolean; coal?: boolean };
       const flicker = fire ? 0.86 + 0.14 * Math.sin(t * 11 + l.position.x) * Math.sin(t * 7.3) : 1;
-      l.intensity = (fire ? 16 : 26) * flicker * (village ? air.lamps.value * air.dusk.value : fire ? 0.35 + air.dusk.value * 0.65 : air.dusk.value);
+      l.intensity = (coal ? 4 + this.works.heat * 34 : fire ? 16 : 26) * flicker * (village ? air.lamps.value * air.dusk.value : fire ? 0.35 + air.dusk.value * 0.65 : air.dusk.value);
     }
   }
 

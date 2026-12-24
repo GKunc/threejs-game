@@ -450,7 +450,8 @@ export class World {
     this.events.push([glances ? 'glance' : 'hit', t.id, by.id, amount]);
     if (t.hp <= 0) this.kill(t, by.id, how);
     else if (this.sturdy(t)) this.shake(t, amount);
-    else stun(t, C.HIT_STUN);
+    // Heave is for when there are too many of them, so none of them gets to stop it.
+    else if (t.action !== Action.Heave) stun(t, C.HIT_STUN);
   }
 
   private sturdy(t: PlayerState) { return this.extra.get(t.id)!.build.poise > 0; }
