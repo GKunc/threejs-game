@@ -391,7 +391,7 @@ export class Saga implements Script, Tale {
     if (this.at('miller') === 'glass' && gap({ x: 58, z: 38 }) < 3.2) return { text: 'Take the glass out of the well', act: () => this.steal() };
     const hearth = near(HEARTHS, 3);
     if (hearth) return { text: 'Sit by the fire', act: () => this.sit() };
-    if (gap(LADDER) < 4) return { text: 'Call the ferry', act: () => this.notes.push({ kind: 'ferry' }) };
+    if (gap(LADDER) < 5.5) return { text: 'Call the ferry', act: () => this.notes.push({ kind: 'ferry' }) };
     if (this.hart.state === 'stand' && gap(this.hart) < 3) return { text: 'Ride', act: () => this.mount() };
     return undefined;
   }

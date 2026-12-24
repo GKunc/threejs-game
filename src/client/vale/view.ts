@@ -64,8 +64,13 @@ export class ValeView {
     this.hart.group.visible = false;
     this.root.add(this.hart.group, this.hartLight);
     this.sheep();
-    const print = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.17, -0.07, 0, 0.06, 0.08, 0, 0.02, 0.06, 0, 0.17, -0.06, 0, 0.12, 0.12, 0, 0.1], 3));
-    this.traces = new THREE.InstancedMesh(print, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }), 260);
+    // A splinter lying on the ground, and a sliver of light standing over it.
+    const print = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([
+      0, 0, -0.3, -0.12, 0, 0.1, 0.14, 0, 0.04, 0.1, 0, 0.3, -0.1, 0, 0.2, 0.2, 0, 0.17,
+      0, 0.02, 0, 0.045, 0.34, 0, 0, 0.8, 0, 0, 0.02, 0, 0, 0.8, 0, -0.045, 0.34, 0,
+      0, 0.02, 0, 0, 0.34, 0.045, 0, 0.8, 0, 0, 0.02, 0, 0, 0.8, 0, 0, 0.34, -0.045,
+    ], 3));
+    this.traces = new THREE.InstancedMesh(print, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false }), 260);
     this.traces.frustumCulled = false;
     this.traces.count = 0;
     this.traces.renderOrder = 3;
@@ -209,15 +214,20 @@ export class ValeView {
     if (this.tracesOf !== trail) {
       this.tracesOf = trail;
       const mine = trail.slice(0, 260);
-      mine.forEach((p, i) => {
-        this.traces.setMatrixAt(i, m1.makeRotationY(p.yaw).setPosition(p.x, p.y + 0.05, p.z));
-        this.traces.setColorAt(i, c1.set(PALETTE[p.hue].glow));
-      });
+      mine.forEach((p, i) => this.traces.setMatrixAt(i, m1.makeRotationY(p.yaw).setPosition(p.x, p.y + 0.06, p.z)));
       this.traces.count = mine.length;
       this.traces.instanceMatrix.needsUpdate = true;
+    }
+    if (trail.length) {
+      // Heard more than seen: it shows through whatever is in the way, but not from far off, and it chimes along the path.
+      for (let i = 0; i < this.traces.count; i++) {
+        const p = trail[i];
+        const near = 1 - THREE.MathUtils.smoothstep(Math.hypot(p.x - eye.x, p.z - eye.z), 26, 62);
+        const run = 0.62 + 0.38 * Math.max(0, Math.sin(t * 3.4 - i * 0.55)) ** 3;
+        this.traces.setColorAt(i, c1.set(PALETTE[p.hue].glow).multiplyScalar(near * run * (0.1 + listen * 1.5)));
+      }
       if (this.traces.instanceColor) this.traces.instanceColor.needsUpdate = true;
     }
-    (this.traces.material as THREE.MeshBasicMaterial).opacity = 0.05 + listen * 1.6;
     let n = 0;
     const mark = (x: number, y: number, z: number, size: number, color: number, much: number) => {
       if (n >= MARKS || much < 0.02) return;
@@ -227,9 +237,10 @@ export class ValeView {
       m.scale.setScalar(size);
       m.material.color.set(color);
       m.material.opacity = much;
+      m.material.depthTest = listen < 0.4;
     };
     if (saga) {
-      for (const c of saga.clues) if (!c.found) mark(c.x, c.ground + c.y, c.z, 0.6 + Math.sin(t * 2.6 + c.x) * 0.12 + listen * 0.5, 0xffd9a0, 0.55 + listen * 0.45);
+      for (const c of saga.clues) if (!c.found) mark(c.x, c.ground + c.y, c.z, 0.95 + Math.sin(t * 2.6 + c.x) * 0.2 + listen * 0.5, 0xffc46a, 1);
       if (listen > 0.02) {
         const lights: Array<[number, number, number, number, number]> = [];
         for (const h of this.land.herbs) if (!saga.picked(h.id)) lights.push([h.x, h.y + 0.35, h.z, 1, 0xffa04a]);

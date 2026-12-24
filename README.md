@@ -1,8 +1,8 @@
 # Star Monks
 
-Laser-sword fights in the browser: a single-player path with skills to earn, and online duels for up to eight. Built with Three.js and hosted on Cloudflare's free plan.
+A laser-sword game in the browser: an open valley to ride across, with people who need things and choices that stay made; floating isles above it to learn your moves on; and online duels for up to eight. Built with Three.js and hosted on Cloudflare's free plan.
 
-![The Star Monks menu in front of the abbey: a stained-glass floor under broken arches, with ships and floating isles beyond](docs/screenshot.jpg)
+![The Star Monks menu: a monk with a blue blade beside a brass hart with lanterns in its antlers, looking over a village at dusk, with mountains and a ringed planet beyond](docs/screenshot.jpg)
 
 *Star Monks is a working title. The setting, names and art are original.*
 
@@ -47,7 +47,7 @@ To make the allowance go further: empty rooms shut down, idle players are droppe
 | Swing | Left click; hold for a three-hit combo |
 | Guard | Right click; raise it just before a hit to parry |
 | Push | Q. Weak on healthy opponents, sends hurt ones flying |
-| Pull | E |
+| Pull | E, on the isles and in duels |
 | Throw blade | F or middle click |
 | Dash through attacks | Shift |
 | Jump, then leap | Space, then Space again in the air |
@@ -55,13 +55,40 @@ To make the allowance go further: empty rooms shut down, idle players are droppe
 | Special abilities (single player) | R and C, once you've earned them |
 | Map (single player) | Tab or M |
 
+In the Undervale:
+
+| | |
+|---|---|
+| Talk, take, open, sit down | E |
+| Call the hart, get on, get off | X |
+| Listen for glass | Hold V |
+| Drink a draught | H |
+| Gallop | Hold Shift while riding |
+
 Phones and tablets get on-screen controls.
+
+## The Undervale
+
+![Riding a brass hart towards a half-timbered village, with forest and mountains behind it](docs/vale.jpg)
+
+**Go down to the Undervale** puts you in one unbroken valley under the isles: a village, a river and a mere, forest, marsh, high meadows and mountains all round. The great window's glass came down here too, and it landed on animals.
+
+- **The Miller's Son** is the main story. Something has been taking people off the mere road at night. You look over what it left, follow its trail, find out what it is, and decide what to do about it. There is more than one way to end it, and the village remembers which you chose.
+- **The notice board** in Sallowford has three more jobs. One of them can be settled with money, words or a fight.
+- **Listening** shows you where glass has been: hold V and the trail lights up.
+- **The hart** comes when you call and carries you much faster than you can run.
+- **Hearths** are where you rest until the hour you want, brew draughts from emberwort, and wake after a defeat. You can travel between the ones you've found.
+- **Day, night and weather** pass while you play. People go home at night, and other things come out.
+
+![The map of the vale as a stained-glass window with dark panes where you haven't been, beside a journal of what you're doing](docs/undervale.jpg)
+
+The ferry at the Ladder goes up to the isles and back. Skills you earn in one place work in the other.
 
 ## The isles
 
 ![A skyport beside a windmill: a small red ship with stained-glass fins on its landing pad, a radio mast, and other isles and a ringed planet beyond](docs/isles.jpg)
 
-**Play solo** wakes you in the abbey, in the middle of nine floating isles and a few hidden ones: a skyport beside an old windmill, a desert with something very large asleep in it, a choir under snow, a jungle of glowing mushrooms, a glass furnace, and the wreck of a ship that came to help. The great window broke, and its glass came down all over them. You start with a sword and a jump, and three ways out. Everything else you learn from the people who stayed behind:
+**Explore the isles** wakes you in the abbey, in the middle of nine floating isles and a few hidden ones: a skyport beside an old windmill, a desert with something very large asleep in it, a choir under snow, a jungle of glowing mushrooms, a glass furnace, and the wreck of a ship that came to help. The great window broke, and its glass came down all over them. You start with a sword and a jump, and three ways out. Everything else you learn from the people who stayed behind:
 
 - **Teachers** stand under the tall lights. Each one teaches you a move, and each move gets you somewhere new: a leap crosses the broken spans, a dash goes through veils of light, a push knocks down a loose wall, a pull carries you to the gold rings, a thrown blade rings what's out of reach, and a glide takes you anywhere you can see.
 - **Glass** from the window is hidden on most isles. Every piece gives you more health.
@@ -80,6 +107,7 @@ Skills only work in single player, so online duels stay even. Progress is saved 
 
 - `src/shared`: the rules of the game. `config.ts` holds every balance number. The browser and the server run this same code.
 - `src/solo`: single player. `isles.ts` lays out the world and everyone in it, `journey.ts` runs it, `teachers.ts` holds the lessons, `trials.ts` the fights at the gongs, and `progress.ts` the skills and levels. It's a script on top of a normal room that runs inside the browser.
+- `src/vale`: the Undervale. `land.ts` shapes the ground, `places.ts` lays out everything on it, `tale.ts` holds every quest and conversation, `beasts.ts` how the animals fight, and `saga.ts` runs it all. `src/client/vale` draws it.
 - `src/server`: the Cloudflare Worker. Each room is a Durable Object that has the final say on every hit; a lobby object handles quick play.
 - `src/client`: graphics, sound, controls, and the prediction that makes your own fighter respond instantly.
 

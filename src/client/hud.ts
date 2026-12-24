@@ -226,6 +226,7 @@ export class Hud {
     const text = killer === 0 ? `${name(victim)} fell off`
       : how === 'fall' ? `${name(killer)} knocked ${object} off`
       : how === 'throw' ? `${name(killer)} hit ${object} with a thrown blade`
+      : victim === s.id ? `${name(killer)} struck you down`
       : `${name(killer)} struck down ${object}`;
     this.note(text);
     if (victim === s.id) this.banner(killer ? `${name(killer)} got you` : 'You fell', 2300);

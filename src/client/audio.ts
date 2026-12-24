@@ -46,7 +46,7 @@ export class Sound {
   setWind(volume: number, speed: number) {
     if (!this.wind || !this.ctx) return;
     this.wind.gain.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.35);
-    this.wind.band.frequency.setTargetAtTime(240 + speed * 700, this.ctx.currentTime, 0.3);
+    this.wind.band.frequency.setTargetAtTime(Math.max(90, 240 + speed * 700), this.ctx.currentTime, 0.3);
   }
 
   swing(volume: number, heavy: boolean) {

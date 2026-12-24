@@ -27,16 +27,16 @@ export const air = {
 interface Look { low: number; mid: number; top: number; light: number; power: number; above: number; below: number; fill: number }
 /** The sky and the light at these hours, and in between a mixture. */
 const HOURS: Array<[number, Look]> = [
-  [0, { low: 0x33446e, mid: 0x1b2654, top: 0x0a1030, light: 0x9db4ea, power: 1.15, above: 0x5d75c4, below: 0x2c3052, fill: 1.05 }],
-  [4.6, { low: 0x435078, mid: 0x26305f, top: 0x0f1639, light: 0x9db4ea, power: 0.95, above: 0x5d75c4, below: 0x2c3052, fill: 1.05 }],
+  [0, { low: 0x33446e, mid: 0x1b2654, top: 0x0a1030, light: 0x9db4ea, power: 1.15, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
+  [4.6, { low: 0x435078, mid: 0x26305f, top: 0x0f1639, light: 0x9db4ea, power: 0.95, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
   [5.9, { low: 0xf0a585, mid: 0x9d7ba3, top: 0x35467f, light: 0xffa67c, power: 1.5, above: 0x8a94d0, below: 0x7a5a5c, fill: 1.1 }],
   [8, { low: 0xeddcc2, mid: 0xa5c0d8, top: 0x4c7cbc, light: 0xffdfb0, power: 2.9, above: 0xa9c4ea, below: 0x7a6a50, fill: 1.15 }],
   [12.5, { low: 0xd9e3e4, mid: 0x98c0e0, top: 0x3d75c0, light: 0xfff0d6, power: 3.3, above: 0xb4d0f0, below: 0x7c7052, fill: 1.2 }],
   [16.5, { low: 0xf3d3a2, mid: 0xb4bccb, top: 0x4872b4, light: 0xffd092, power: 3.1, above: 0xa9bce6, below: 0x80684c, fill: 1.15 }],
   [18.8, { low: 0xf79a68, mid: 0xb0749a, top: 0x33427f, light: 0xff9558, power: 2.5, above: 0x8b8cc8, below: 0x7c5450, fill: 1.1 }],
-  [20.4, { low: 0xa8627c, mid: 0x584a86, top: 0x1b2456, light: 0xd98a86, power: 0.9, above: 0x6d76bc, below: 0x4a3c56, fill: 1.05 }],
-  [21.6, { low: 0x3d4a74, mid: 0x222c5c, top: 0x0c1236, light: 0x9db4ea, power: 1.05, above: 0x5d75c4, below: 0x2c3052, fill: 1.05 }],
-  [24, { low: 0x33446e, mid: 0x1b2654, top: 0x0a1030, light: 0x9db4ea, power: 1.15, above: 0x5d75c4, below: 0x2c3052, fill: 1.05 }],
+  [20.4, { low: 0xa8627c, mid: 0x584a86, top: 0x1b2456, light: 0xd98a86, power: 1.15, above: 0x7a82cc, below: 0x584868, fill: 1.45 }],
+  [21.6, { low: 0x3d4a74, mid: 0x222c5c, top: 0x0c1236, light: 0x9db4ea, power: 1.05, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
+  [24, { low: 0x33446e, mid: 0x1b2654, top: 0x0a1030, light: 0x9db4ea, power: 1.15, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
 ];
 const scratch = new THREE.Color();
 const grey = new THREE.Color(0x7d8694);

@@ -33,7 +33,7 @@ export class Woods {
   constructor(private readonly land: Vale, bake: Bake) {
     const needles = leafMaterial(needlePicture(), 0.4);
     const leaves = leafMaterial(leafPicture(), 0.42);
-    const bark = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const bark = barkMaterial();
     const forms: Record<TreeKind, Array<[THREE.BufferGeometry, THREE.Material]>> = {
       pine: pine(needles, bark), broad: broad(leaves, bark), birch: birch(leaves, bark), dead: dead(leaves, bark),
     };
@@ -192,10 +192,36 @@ const SWAY = /* glsl */ `
   transformed.z += sin(gustT * 0.8 + 1.0) * up * up * 0.14 * wind;
   transformed += sin(time * vec3(3.1, 3.7, 2.6) + position.yzx * 3.0 + rootAt.x) * 0.028 * wind * uv.y;`;
 
+/** Whatever comes between the camera and you thins out, in a pattern too fine to notice. */
+const THIN = /* glsl */ `
+  {
+    vec3 line = feet + vec3(0.0, 1.3, 0.0) - cameraPosition;
+    vec3 from = seenAs - cameraPosition;
+    float along = clamp(dot(from, line) / dot(line, line), 0.0, 1.0);
+    float gap = min(length(from - line * along) - 0.25, length(from) * 0.62 - 0.3);
+    float speck = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (gap < 0.35 + speck * 1.0) discard;
+  }`;
+
+function barkMaterial() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { feet: air.feet });
+    s.vertexShader = `varying vec3 seenAs;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        seenAs = (instanceMatrix * vec4(transformed, 1.0)).xyz;
+      #else
+        seenAs = transformed;
+      #endif`);
+    s.fragmentShader = `uniform vec3 feet; varying vec3 seenAs;\n${s.fragmentShader}`.replace('#include <clipping_planes_fragment>', THIN);
+  };
+  return m;
+}
+
 function leafMaterial(map: THREE.Texture, cut: number) {
   const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: cut, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { time: air.time, wind: air.wind, sunAt: air.sun, glow: air.glow, night: air.night, wet: air.wet });
+    Object.assign(s.uniforms, { time: air.time, wind: air.wind, sunAt: air.sun, glow: air.glow, night: air.night, wet: air.wet, feet: air.feet });
     s.vertexShader = `uniform float time, wind; varying vec3 seenAs; varying float shade;\n${s.vertexShader}`
       .replace('#include <begin_vertex>', `${SWAY}
         #ifdef USE_INSTANCING
@@ -204,7 +230,8 @@ function leafMaterial(map: THREE.Texture, cut: number) {
         #else
           shade = 1.0; seenAs = transformed;
         #endif`);
-    s.fragmentShader = `uniform vec3 sunAt, glow; uniform float night, wet; varying vec3 seenAs; varying float shade;\n${s.fragmentShader}`
+    s.fragmentShader = `uniform vec3 sunAt, glow, feet; uniform float night, wet; varying vec3 seenAs; varying float shade;\n${s.fragmentShader}`
+      .replace('#include <clipping_planes_fragment>', THIN)
       // Both sides of a leaf are lit as if they were the outside of the crown.
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -384,11 +411,12 @@ function pine(leaf: THREE.Material, bark: THREE.Material): Parts {
   const w = new Masonry(5);
   branch(w, [[0, -0.4, 0], [0.05, 3.5, 0], [0, 8, 0.05], [0.04, 11.8, 0]], 0.3, 0.04, 0x55402f, 6);
   const f = new Foliage();
-  const [low, high] = [new THREE.Color(0x24402f), new THREE.Color(0x4d6e3f)];
-  const tiers = 13;
+  const [low, high] = [new THREE.Color(0x35604a), new THREE.Color(0x74995a)];
+  // The lowest boughs are above your head, or there'd be no walking in a wood.
+  const tiers = 12;
   for (let i = 0; i < tiers; i++) {
     const u = i / (tiers - 1);
-    const y = 1.7 + u * 10.2;
+    const y = 3.7 + u * 8.2;
     const long = (1 - u) ** 0.85 * 2.75 + 0.32;
     const n = Math.max(4, Math.round(8 - u * 4));
     for (let k = 0; k < n; k++) {
