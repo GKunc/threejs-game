@@ -108,6 +108,9 @@ export class ValePlay {
     this.a.saveProgress();
   }
 
+  /** Whether whoever is speaking is in the middle of a sentence. */
+  get uttering() { return this.speech.saying; }
+
   /** True while there's something to read, and the monk shouldn't be running about. */
   get reading() { return this.speech.open || !$('ending').hidden; }
 
@@ -263,7 +266,7 @@ export class ValePlay {
     this.from.set(speaker.x + Math.sin(a) * back, speaker.y + speaker.h * 0.94, speaker.z + Math.cos(a) * back);
     this.from.y = Math.max(this.from.y, this.land.heightAt(this.from.x, this.from.z) + 0.5);
     // They sit above the words, not behind them.
-    this.to.set(speaker.x, speaker.y + (big ? -0.35 : speaker.h * 0.7), speaker.z);
+    this.to.set(speaker.x, speaker.y + (big ? -0.35 : speaker.h * 0.835), speaker.z);
     if (innerWidth < 760) this.to.y -= 0.12;
     const k = this.speaking ? 1 - Math.exp(-7 * dt) : 1;
     this.speaking = true;

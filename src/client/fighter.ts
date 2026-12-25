@@ -32,7 +32,15 @@ const EMPTY = pose([0.36, 1.28, -0.44], [0, 0.3, -1], [-0.32, 1.02, -0.12], 0.05
 // Arms out, face down, the robe filled with wind.
 const GLIDE_POSE = pose([0.66, 1.52, -0.02], [0.72, 0.06, -0.55], [-0.66, 1.52, -0.02], 0.5, 0);
 const RIDING = pose([0.13, 1.12, -0.34], [-0.9, 0.3, -0.3], [-0.13, 1.12, -0.34], 0.06, 0);
-const CALM = pose([0.1, 1.0, -0.27], [-0.9, 0.3, -0.3], [-0.12, 0.99, -0.29], 0, 0);
+/** With nothing to do: arms down, one hand on the belt, or both in front. */
+const CALMS = [
+  pose([0.29, 0.87, -0.05], [-0.9, 0.3, -0.3], [-0.29, 0.87, -0.03], 0, 0),
+  pose([0.2, 1.05, -0.17], [-0.9, 0.3, -0.3], [-0.29, 0.87, -0.04], 0, 0.06),
+  pose([0.065, 0.99, -0.25], [-0.9, 0.3, -0.3], [-0.075, 0.985, -0.27], 0.02, 0),
+];
+const CALM = CALMS[0];
+/** Telling somebody something. */
+const TELLING = pose([0.2, 1.08, -0.3], [-0.9, 0.3, -0.3], [-0.24, 0.98, -0.22], 0.02, 0.05);
 const KNELT = pose([0.14, 0.94, -0.28], [-0.9, 0.3, -0.3], [-0.14, 0.94, -0.28], 0.3, 0);
 /** Arms a little out from the sides and the face up, as if it had started to rain. */
 const SINGING = pose([0.44, 1.22, -0.2], [0.3, -0.92, -0.2], [-0.44, 1.26, -0.2], -0.3, 0);
@@ -141,6 +149,25 @@ export class Fighter {
   private gliding = 0;
   private readonly cloth: THREE.Mesh;
   private nextBlink = 1;
+  /** How far their mouth is open. */
+  private speech = 0;
+  /** The ground where a foot might go, given somewhere to start looking down from. Without it, it's as flat as a floor. */
+  ground?: (x: number, z: number, from: number) => number;
+  /** Something they're looking at, in the world: whoever is talking to them, or walking past. */
+  watching?: THREE.Vector3;
+  /** Whether they're saying something. */
+  talking = false;
+  private said = 0;
+  private readonly glance = { yaw: 0, pitch: 0, eyeX: 0, eyeY: 0, dartX: 0, dartY: 0, next: 0 };
+  /** How far the hips and feet have yet to follow the shoulders round. */
+  private lag = 0;
+  private bank = 0;
+  private readonly speeds = { hand: V(0, 0, 0), dir: V(0, 0, 0), off: V(0, 0, 0), lean: [0], twist: [0], both: [0] };
+  /** Things that hang, and swing when whoever is wearing them stops. */
+  private readonly hem = new Swing(70, 7.5);
+  private readonly tail = new Swing(85, 6);
+  /** The ground under each foot, above or below where they stand, and how it slopes. */
+  private readonly under = [{ h: 0, tip: 0, x: 0.1, z: -0.1 }, { h: 0, tip: 0, x: -0.1, z: 0.1 }];
 
   constructor(readonly name: string, readonly color: number, id: number, isMe: boolean, readonly look: number, robe = WOOL[id % WOOL.length], private readonly calm = false, size = 1, dress?: Dress, readonly garb = '', readonly quilt = 0) {
     const glow = PALETTE[color].glow;
@@ -264,12 +291,12 @@ export class Fighter {
     // Right up against the camera, a name would cover everything.
     // One with a bar of health across the screen doesn't need it written over their head as well.
     if (this.tag) this.tag.visible = distance > 3.2 && !(this.mood.awake && this.state.maxHp >= 170);
-    const far = distance > (this.far ? 17 : 20);
-    if (far === this.far) return;
-    this.far = far;
-    this.person.afar(far);
+    this.far = distance > (this.far ? 17 : 20);
+    this.close = distance < (this.close ? 9 : 7.5);
+    this.person.seen(this.far, this.close);
   }
   private far = false;
+  private close = false;
 
   update(p: PlayerState, dt: number, t: number) {
     this.state = p;
@@ -324,8 +351,12 @@ export class Fighter {
     this.seated += ((this.seat ? 1 : 0) - this.seated) * ease(14);
     if (this.seat) { this.running = this.airborne = this.gliding = 0; }
     const run = this.running * (1 - this.airborne);
-    const turned = Math.abs(Math.atan2(Math.sin(p.yaw - this.lastYaw), Math.cos(p.yaw - this.lastYaw))) / Math.max(dt, 0.001);
+    const swung = Math.atan2(Math.sin(p.yaw - this.lastYaw), Math.cos(p.yaw - this.lastYaw));
+    const turned = Math.abs(swung) / Math.max(dt, 0.001);
     this.lastYaw = p.yaw;
+    // The shoulders go first. The hips and the feet come round after them.
+    this.lag = clamp((this.lag - swung) * Math.exp(-(6 + this.running * 5) * dt), -0.75, 0.75) * (this.seat || Math.abs(swung) > 1.2 ? 0 : 1);
+    this.bank += (clamp((swung / Math.max(dt, 0.001)) * speed * 0.012, -0.22, 0.22) - this.bank) * ease(6);
     // Turning on the spot takes small steps, or the feet would skate round.
     this.shuffle += (clamp(turned / 5, 0, 1) * (1 - this.running) - this.shuffle) * ease(8);
     // Landing bends the knees; a spring straightens them again.
@@ -341,13 +372,15 @@ export class Fighter {
     // ---- Upper body pose
     const { target, snap } = this.poseFor(p);
     const n = this.now;
-    const k = ease(snap ? 55 : 14);
-    n.hand.lerp(target.hand, k);
-    n.dir.lerp(target.dir, k).normalize();
-    n.off.lerp(target.off, k);
-    n.lean += (target.lean - n.lean) * k;
-    n.twist += (target.twist - n.twist) * k;
-    n.both += (target.both - n.both) * ease(20);
+    // Everything starts gently and stops gently. A cut has less time for either.
+    const quick = snap ? 62 : 17;
+    const v = this.speeds;
+    glide(n.hand, v.hand, target.hand, quick, dt);
+    glide(n.dir, v.dir, target.dir, quick, dt).normalize();
+    glide(n.off, v.off, target.off, snap ? 40 : 14, dt);
+    n.lean = settle(n.lean, v.lean, target.lean, snap ? 46 : 13, dt);
+    n.twist = settle(n.twist, v.twist, target.twist, snap ? 52 : 15, dt);
+    n.both = settle(n.both, v.both, target.both, 26, dt);
 
     // ---- Steps
     const length = 1.05 + speed * 0.29;
@@ -360,12 +393,17 @@ export class Fighter {
     let heading = speed > 0.6 ? Math.atan2(-side, forward) : 0;
     if (Math.abs(heading) > 1.75) heading -= Math.sign(heading) * Math.PI;
     this.hipYaw += (clamp(heading, -0.95, 0.95) * this.running - this.hipYaw) * ease(10);
+    const idle = (1 - run) * (1 - this.seated) * (1 - this.knelt) * (1 - this.airborne);
+    // Nobody stands still: the weight goes from one foot to the other, every few seconds.
+    const rest = Math.sin(t * 0.43 + p.id * 1.7) + Math.sin(t * 0.29 + p.id) * 0.5;
+    const shift = clamp(rest, -1, 1) * idle * (this.armed ? 0.4 : 1);
 
     // In the saddle you lean into a gallop, and nothing else you do with your feet matters.
     const lean = this.seat ? clamp(speed / 11, 0, 1.7) : clamp(forward / 7, -1.2, 1.2);
     const tilt = this.seat ? 0 : clamp(side / 7, -1.2, 1.2);
-    const body = q1.setFromEuler(euler.set(-lean * (0.12 + dash * 0.24 + this.gliding * 0.5), 0, -tilt * (0.08 + dash * 0.24 + this.gliding * 0.2)));
-    const hips = v1.set(tilt * -0.02, JOINTS[Bone.Hips][1] - this.crouch + bounce + breathe * 0.004, lean * 0.03);
+    const body = q1.setFromEuler(euler.set(-lean * (0.12 + dash * 0.24 + this.gliding * 0.5), 0, -tilt * (0.08 + dash * 0.24 + this.gliding * 0.2) + this.bank + shift * 0.012));
+    const down = this.feel(p, dt, idle + run);
+    const hips = v1.set(tilt * -0.02 + shift * 0.017 + Math.sin(wave) * 0.012 * run, JOINTS[Bone.Hips][1] - this.crouch + bounce + breathe * 0.004 + down - Math.abs(shift) * 0.004, lean * 0.03 - n.lean * 0.05);
     if (this.seat) hips.lerp(this.seat, this.seated);
     this.knelt += ((this.down ? 1 : 0) - this.knelt) * ease(5);
     if (this.knelt > 0.01) hips.lerp(v10.set(0, 0.31, 0.16), this.knelt);
@@ -373,34 +411,43 @@ export class Fighter {
     bones[Bone.Hem].scale.set(1 + this.knelt * 0.22, 1 - this.knelt * 0.66, 1 + this.knelt * 0.3);
     // A cloak spreads out over the hart behind them.
     if (this.seat && isCloaked(this.garb)) bones[Bone.Hem].scale.set(1, 1 - this.seated * 0.62, 1 + this.seated * 0.75);
-    const hipsQ = q2.copy(body).multiply(yawQ(this.hipYaw + Math.sin(wave) * 0.12 * run));
-    const chestQ = q3.copy(body).multiply(yawQ(n.twist - Math.sin(wave) * 0.1 * run)).multiply(pitchQ(-n.lean + breathe * 0.012));
+    const hipsQ = q2.copy(body).multiply(yawQ(this.hipYaw + this.lag * 0.8 + n.twist * 0.28 * (1 - this.running * 0.6) + Math.sin(wave) * 0.12 * run)).multiply(rollQ(shift * -0.035 + Math.cos(wave) * 0.03 * run));
+    const chestQ = q3.copy(body).multiply(yawQ(n.twist - Math.sin(wave) * 0.1 * run)).multiply(pitchQ(-n.lean + breathe * 0.012)).multiply(rollQ(shift * 0.03));
     const spineQ = q4.copy(hipsQ).slerp(chestQ, 0.5);
     const spine = v2.copy(joint(Bone.Spine)).sub(joint(Bone.Hips)).applyQuaternion(hipsQ).add(hips);
     const chest = v3.copy(joint(Bone.Chest)).sub(joint(Bone.Spine)).applyQuaternion(spineQ).add(spine);
     const head = v4.copy(joint(Bone.Head)).sub(joint(Bone.Chest)).applyQuaternion(chestQ).add(chest);
     // Eyes stay on the opponent while the shoulders turn.
     const gaze = q5.copy(chestQ).slerp(pitchQ(clamp(p.pitch, -0.6, 0.6) * 0.7), p.action === Action.Stun ? 0.2 : 0.78);
+    this.look_(p, dt, t, head, idle);
+    gaze.multiply(yawQ(this.glance.yaw)).multiply(pitchQ(this.glance.pitch));
 
     place(bones[Bone.Hips], hips, hipsQ);
     place(bones[Bone.Spine], spine, spineQ);
     place(bones[Bone.Chest], chest, chestQ);
     place(bones[Bone.Head], head, gaze);
+    place(bones[Bone.Jaw], v5.copy(joint(Bone.Jaw)).sub(joint(Bone.Head)).applyQuaternion(gaze).add(head), q6.copy(gaze).multiply(pitchQ(-this.speech)));
+    place(bones[Bone.Tail], v5.copy(joint(Bone.Tail)).sub(joint(Bone.Head)).applyQuaternion(gaze).add(head), q6.copy(gaze).slerp(chestQ, 0.6).multiply(q7.setFromEuler(euler.set(Math.max(-0.06, this.tail.x), 0, this.tail.z))));
     // The hem of the robe lags behind, and lifts in a fall.
-    q6.setFromEuler(euler.set(clamp(this.drift.z * -0.055, -0.5, 0.5) * -1, 0, clamp(this.drift.x * 0.05, -0.4, 0.4) * -1));
+    this.hem.to(clamp(this.drift.z * 0.055, -0.5, 0.5), clamp(this.drift.x * -0.05, -0.4, 0.4) - clamp(turned === 0 ? 0 : swung / Math.max(dt, 0.001), -6, 6) * 0.012, dt);
+    // Hair flies out behind, and the other way from where the head is going.
+    this.tail.to(clamp(this.drift.z * -0.05 + (p.grounded ? 0 : p.vy * -0.03) - bounce * 3, -0.1, 0.9), clamp(this.drift.x * -0.04, -0.4, 0.4) + clamp(swung / Math.max(dt, 0.001), -8, 8) * 0.05, dt);
+    q6.setFromEuler(euler.set(this.hem.x, 0, this.hem.z));
     place(bones[Bone.Hem], v5.copy(joint(Bone.Hem)).sub(joint(Bone.Hips)).applyQuaternion(hipsQ).add(hips), q6.multiply(yawQ(this.hipYaw * 0.6)));
 
     // ---- Arms
     const toChest = (v: THREE.Vector3) => v.sub(joint(Bone.Chest)).applyQuaternion(chestQ).add(chest);
     const free = (1 - n.both) * run;
     const sway = Math.sin(wave) * free;
-    const grip = toChest(v6.copy(n.hand).add(v7.set(0, breathe * 0.006, sway * (p.action === Action.None ? 0.09 : 0))));
+    const grip = toChest(v6.copy(n.hand).add(v7.set(0, breathe * 0.006, sway * (p.action === Action.None ? 0.09 : 0))).add(v7.set(0.04 + Math.sin(t * 1.3) * 0.03, 0.05 + Math.sin(t * 2.2 + 2) * 0.05, -0.04 + Math.sin(t * 1.9 + 1) * 0.03).multiplyScalar(this.said * (this.armed ? 0 : 0.8))));
     const dir = v8.copy(n.dir).applyQuaternion(chestQ);
     const right = this.arm(1, grip, dir, chest, chestQ, null);
     this.sword.position.copy(right.fist);
     this.sword.quaternion.setFromUnitVectors(UP, dir);
 
-    const offRest = toChest(v9.copy(n.off).add(v7.set(0, -sway * 0.04, -sway * 0.2)));
+    // People talk with their hands.
+    const g = this.said * (this.armed ? 0.4 : 1);
+    const offRest = toChest(v9.copy(n.off).add(v7.set((Math.sin(t * 1.7) * 0.05 - 0.05) * g, -sway * 0.04 + (0.07 + Math.sin(t * 2.6 + 1) * 0.05) * g, -sway * 0.2 - (0.05 + Math.sin(t * 2.1) * 0.04) * g)));
     const onHilt = v10.copy(dir).multiplyScalar(-this.edge.off).add(right.fist);
     const gesture = p.action === Action.Push || p.action === Action.Pull || p.action === Action.Heave;
     this.arm(-1, offRest.lerp(onHilt, n.both), n.both > 0.5 ? dir : null, chest, chestQ, gesture ? 'palm' : null);
@@ -413,11 +460,71 @@ export class Fighter {
     this.spread(t);
 
     // ---- Face
+    this.person.part(this.speech);
     this.nextBlink -= dt;
     if (this.nextBlink < -0.13) this.nextBlink = 1.5 + Math.random() * 4;
     const lid = p.action === Action.Stun ? -0.1 : this.nextBlink < 0 ? LID_SHUT : LID_OPEN;
     for (const l of lids) l.rotation.x += (lid - l.rotation.x) * ease(45);
-    for (const e of eyes) e.rotation.set(clamp(p.pitch, -0.3, 0.3) * 0.4, clamp(-n.twist * 0.2, -0.25, 0.25), 0);
+    this.person.blink(lerp(0.13, 1, clamp((LID_OPEN - lids[0].rotation.x) / (LID_OPEN - LID_SHUT), 0, 1)));
+    for (const e of eyes) e.rotation.set(clamp(clamp(p.pitch, -0.3, 0.3) * 0.4 + this.glance.eyeY, -0.4, 0.4), clamp(-n.twist * 0.2 + this.glance.eyeX, -0.5, 0.5), 0);
+  }
+
+  /** Feels for the ground with both feet. Returns how much lower the hips have to be for the lower one to reach. */
+  private feel(p: PlayerState, dt: number, firm: number) {
+    const k = 1 - Math.exp(-16 * dt);
+    const flat = !this.ground || this.far || !p.grounded || firm <= 0.05;
+    const [sin, cos] = [Math.sin(p.yaw), Math.cos(p.yaw)];
+    const size = this.person.group.scale.y;
+    for (const u of this.under) {
+      let h = 0, tip = 0;
+      if (!flat) {
+        const at = (z: number) => this.ground!(p.x + (u.x * cos + z * sin) * size, p.z + (z * cos - u.x * sin) * size, p.y + 0.5) - p.y;
+        h = at(u.z);
+        // Over an edge there's nothing to stand on, so the foot stays level.
+        if (h < -0.42 || h > 0.42) h = 0;
+        else {
+          const on = at(u.z - 0.13);
+          if (Math.abs(on - h) < 0.16) tip = Math.atan2(on - h, 0.13);
+        }
+      }
+      u.h += (h * Math.min(1, firm) / size - u.h) * k;
+      u.tip += (tip * Math.min(1, firm) - u.tip) * k;
+    }
+    return Math.min(0, this.under[0].h, this.under[1].h) * 0.92;
+  }
+
+  /** Where the head and the eyes turn to, and what the mouth is doing. */
+  private look_(p: PlayerState, dt: number, t: number, head: THREE.Vector3, idle: number) {
+    const g = this.glance;
+    const ease = (rate: number) => 1 - Math.exp(-rate * dt);
+    let [yaw, pitch] = [0, 0];
+    let eyes = 0;
+    if (this.watching && p.action === Action.None) {
+      const to = v10.copy(this.watching);
+      this.root.worldToLocal(to).divideScalar(this.person.group.scale.y).sub(head);
+      const [a, b] = [Math.atan2(-to.x, -to.z), Math.atan2(to.y, Math.hypot(to.x, to.z))];
+      // Nobody looks at something behind them for long.
+      if (Math.abs(a) < 1.7) { yaw = clamp(a, -1.05, 1.05); pitch = clamp(b, -0.5, 0.45); eyes = 1; }
+    }
+    // Without anything to look at, they look about.
+    if (!eyes && !this.armed) { yaw = (Math.sin(t * 0.31 + p.id * 2.3) + Math.sin(t * 0.53 + p.id)) * 0.2 * idle; pitch = Math.sin(t * 0.41 + p.id * 1.3) * 0.05 * idle; }
+    // The eyes get there first, and the head does the rest of it.
+    g.yaw += (yaw * 0.78 - g.yaw) * ease(4.5);
+    g.pitch += (pitch * 0.7 + Math.sin(t * 2.7) * 0.022 * this.said + Math.max(0, Math.sin(t * 1.1)) * 0.03 * this.said - g.pitch) * ease(5);
+    if ((g.next -= dt) < 0) {
+      // Eyes jump. They never slide, except after something that moves.
+      g.next = 0.35 + Math.random() * (eyes ? 1.6 : 2.6);
+      const much = eyes ? 0.05 : 0.16;
+      g.dartX = (Math.random() - 0.5) * 2 * much;
+      g.dartY = (Math.random() - 0.5) * much;
+    }
+    g.eyeX += (clamp(yaw - g.yaw, -0.42, 0.42) + g.dartX - g.eyeX) * ease(38);
+    g.eyeY += (clamp(pitch - g.pitch, -0.3, 0.3) + g.dartY - g.eyeY) * ease(38);
+    this.said += ((this.talking ? 1 : 0) - this.said) * ease(5);
+    // Syllables: quick, uneven, and with gaps between the words.
+    const word = Math.max(0, Math.sin(t * 5.3 + Math.sin(t * 1.9) * 2) + 0.55);
+    const open = (0.35 + 0.65 * Math.abs(Math.sin(t * 15.7 + Math.sin(t * 6.1) * 1.4))) * Math.min(1, word) * 0.125 * this.said;
+    this.speech += (open + (p.action === Action.Stun ? 0.12 : 0) + this.running * 0.02 - this.speech) * ease(26);
   }
 
   /** Stretches the cloth between hands, sides and hem, as far as the arms have opened. */
@@ -516,8 +623,14 @@ export class Fighter {
     const width = 0.115 + this.crouch * 0.28;
     const ankle = a3.set(s * width, JOINTS[Bone.FootR][1], s > 0 ? -0.15 : 0.2);
     ankle.lerp(a4.set(s * 0.085, JOINTS[Bone.FootR][1], 0.02).addScaledVector(move, travel), m.run);
-    ankle.y += lift * step;
-    let toes = roll * step;
+    // The feet are still where they were when the shoulders turned.
+    const [c, sn] = [Math.cos(this.lag * 0.9), Math.sin(this.lag * 0.9)];
+    ankle.set(ankle.x * c + ankle.z * sn, ankle.y, ankle.z * c - ankle.x * sn);
+    const under = this.under[s > 0 ? 0 : 1];
+    under.x = ankle.x;
+    under.z = ankle.z;
+    ankle.y += lift * step + under.h;
+    let toes = roll * step + under.tip * (1 - clamp(lift * 6 * step, 0, 1));
     // Off the ground: one knee up, the other leg trailing.
     if (this.airborne > 0.01) {
       a4.set(s * 0.1, s > 0 ? 0.42 : 0.24, s > 0 ? -0.12 : 0.26).lerp(a6.set(s * 0.11, 0.42, 0.62 + s * 0.05), this.gliding);
@@ -528,7 +641,7 @@ export class Fighter {
       ankle.lerp(a4.set(s * 0.09, 0.09, 0.3), this.knelt);
       toes = lerp(toes, -1.25, this.knelt);
     }
-    const heading = this.hipYaw + (s > 0 ? -0.05 : 0.32 * (1 - m.run) * (1 - this.knelt));
+    const heading = this.hipYaw + this.lag * 0.9 + (s > 0 ? -0.05 : 0.32 * (1 - m.run) * (1 - this.knelt));
     const pole = a5.set(-Math.sin(heading) + s * 0.12, 0.1, -Math.cos(heading));
     if (this.seat) {
       // Astride, with the ball of each foot in a stirrup.
@@ -556,8 +669,8 @@ export class Fighter {
       const [a, b, c] = SWING_POSES[p.action - 1] ?? FOURTH_POSES;
       const hit = swing.windup + swing.active / 2;
       if (t < swing.windup) return { target: a, snap: false };
-      if (t < hit) return { target: mix(a, b, smooth((t - swing.windup) / (hit - swing.windup))), snap: true };
-      return { target: mix(b, c, smooth(Math.min(1, (t - hit) / 3))), snap: true };
+      if (t < hit) return { target: arc(a, b, smooth((t - swing.windup) / (hit - swing.windup))), snap: true };
+      return { target: arc(b, c, smooth(Math.min(1, (t - hit) / 3))), snap: true };
     }
     if (p.action === Action.Whirl) return { target: WHIRL_POSES[t < WHIRL.windup - 1 || t > WHIRL.windup + WHIRL.active + 3 ? 0 : 1], snap: t >= WHIRL.windup - 1 };
     if (p.action === Action.Flash) return { target: FLASH_POSES[t < FLASH.windup + 1 ? 0 : 1], snap: true };
@@ -569,7 +682,7 @@ export class Fighter {
     if (p.action === Action.Stun) return { target: STUN, snap: false };
     if (p.guardT > 0) return { target: GUARD, snap: true };
     if (isGliding(p)) return { target: GLIDE_POSE, snap: false };
-    if (!this.armed) return { target: CALM, snap: false };
+    if (!this.armed) return { target: this.talking ? TELLING : p.id % 3 && this.running < 0.2 ? CALMS[p.id % 3] : CALM, snap: false };
     if (!p.blade) return { target: EMPTY, snap: false };
     return { target: mix(REST, RUN, clamp(this.running * 1.3 - 0.2, 0, 1)), snap: false };
   }
@@ -638,10 +751,48 @@ const [v1, v2, v3, v4, v5, v6, v7, v8, v9, v10] = Array.from({ length: 10 }, () 
 const CLOTH = ['shoulder', 'elbow', 'side', 'elbow', 'fist', 'edge', 'elbow', 'edge', 'side', 'side', 'edge', 'tail'];
 const [c1, c2, c3, c4] = Array.from({ length: 4 }, () => V(0, 0, 0));
 const [a1, a2, a3, a4, a5, a6, a7, a8, a9] = Array.from({ length: 9 }, () => V(0, 0, 0));
-const [q1, q2, q3, q4, q5, q6, handQ, footQ, yawed, pitched] = Array.from({ length: 10 }, () => new THREE.Quaternion());
+const [q1, q2, q3, q4, q5, q6, q7, handQ, footQ, yawed, pitched, rolled] = Array.from({ length: 12 }, () => new THREE.Quaternion());
 const euler = new THREE.Euler();
 const yawQ = (a: number) => yawed.set(0, Math.sin(a / 2), 0, Math.cos(a / 2));
 const pitchQ = (a: number) => pitched.set(Math.sin(a / 2), 0, 0, Math.cos(a / 2));
+const rollQ = (a: number) => rolled.set(0, 0, Math.sin(a / 2), Math.cos(a / 2));
+
+/** Moves something towards where it should be: starting gently, stopping gently, and never past it. */
+function settle(x: number, speed: number[], to: number, quick: number, dt: number) {
+  const w = quick * dt;
+  const keep = 1 / (1 + w + 0.48 * w * w + 0.235 * w * w * w);
+  const off = x - to;
+  const go = (speed[0] + quick * off) * dt;
+  speed[0] = (speed[0] - quick * go) * keep;
+  return to + (off + go) * keep;
+}
+const one = [0];
+function glide(v: THREE.Vector3, speed: THREE.Vector3, to: THREE.Vector3, quick: number, dt: number) {
+  for (const k of ['x', 'y', 'z'] as const) {
+    one[0] = speed[k];
+    v[k] = settle(v[k], one, to[k], quick, dt);
+    speed[k] = one[0];
+  }
+  return v;
+}
+/** Something that hangs: it goes past where it should be, and comes back. */
+class Swing {
+  x = 0;
+  z = 0;
+  private vx = 0;
+  private vz = 0;
+  constructor(private readonly stiff: number, private readonly drag: number) {}
+  to(x: number, z: number, dt: number) {
+    const steps = Math.max(1, Math.ceil(dt * 90));
+    const h = Math.min(dt, 0.12) / steps;
+    for (let i = 0; i < steps; i++) {
+      this.vx += ((x - this.x) * this.stiff - this.vx * this.drag) * h;
+      this.vz += ((z - this.z) * this.stiff - this.vz * this.drag) * h;
+      this.x += this.vx * h;
+      this.z += this.vz * h;
+    }
+  }
+}
 function show(hand: Record<string, THREE.Object3D>, grip: string) {
   for (const k in hand) hand[k].visible = k === grip;
 }
@@ -659,4 +810,14 @@ function mix(a: Pose, b: Pose, t: number): Pose {
   mixed.twist = lerp(a.twist, b.twist, t);
   mixed.both = lerp(a.both, b.both, t);
   return mixed;
+}
+/** The same for a cut: the hand goes round the shoulders instead of straight through them. */
+function arc(a: Pose, b: Pose, t: number): Pose {
+  const m = mix(a, b, t);
+  const [ra, rb] = [Math.hypot(a.hand.x, a.hand.z - 0.02), Math.hypot(b.hand.x, b.hand.z - 0.02)];
+  const r = Math.hypot(m.hand.x, m.hand.z - 0.02) || 1;
+  const k = lerp(1, lerp(ra, rb, t) / r, 0.75);
+  m.hand.x *= k;
+  m.hand.z = 0.02 + (m.hand.z - 0.02) * k;
+  return m;
 }

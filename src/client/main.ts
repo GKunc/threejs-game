@@ -648,6 +648,7 @@ function frame(now: number) {
       f.down = saga.isDown(p.id);
       f.mood = saga.moodOf(p.id);
     }
+    if (f instanceof Fighter) f.ground = (x, z, from) => session.land.groundAt(x, z, from);
     if (f instanceof Creature) {
       f.update(p, dt, t);
       beasts.set(p.id, { action: p.action, struck: vale!.beastSounds(p, beasts.get(p.id), f, loudness(p)) });
@@ -660,6 +661,12 @@ function frame(now: number) {
       if (vale!.speaking) f.root.visible = false;
     } else {
       f.armed = !r?.calm || journey?.sparring === p.id;
+      // They look at you when you talk to them, and when you come close enough to be worth a look.
+      const [near, mine] = [view.players.find((q) => q.id === session.id), fighters.get(session.id)];
+      const talking = saga?.talk?.id === p.id;
+      f.watching = near && mine && r?.calm && !f.down && (talking || Math.hypot(near.x - p.x, near.z - p.z) < 5.5) ? eyesAt.set(near.x, near.y + (f.root.position.y > near.y + 1 ? 1.7 : 1.6), near.z) : undefined;
+      if (talking) f.watching = eyesAt.copy(stage.camera.position);
+      f.talking = talking && vale!.uttering;
       f.update(p, dt, t);
     }
     f.seenFrom(stage.camera.position.distanceTo(f.root.position));
@@ -698,6 +705,7 @@ function frame(now: number) {
     else if (!vale?.camera(me, speaker && { x: speaker.root.position.x, y: speaker.root.position.y, z: speaker.root.position.z, h: heightOf(speaker) }, stage.camera, dt)) follow(me, dt);
     focus = focusAt.set(me.x, me.y, me.z);
     stage.subject = speaker ? speaker.root.position.distanceTo(stage.camera.position) : 0;
+    if (speaker) stage.close = heightOf(speaker) > 1.9 ? 0.8 : 0.47;
     const moved = lastTip.distanceTo(mine.tip) / Math.max(dt, 0.001);
     lastTip.copy(mine.tip);
     bladeEnergy += (Math.min(1, moved / 28) - bladeEnergy) * 0.25;
@@ -730,6 +738,7 @@ function frame(now: number) {
 }
 const middle = new THREE.Vector3();
 const focusAt = new THREE.Vector3();
+const eyesAt = new THREE.Vector3();
 
 begin('menu');
 requestAnimationFrame(frame);

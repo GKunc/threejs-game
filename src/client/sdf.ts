@@ -4,6 +4,9 @@ import * as THREE from 'three';
  * Organic shapes from code. A shape is a function giving the distance to its surface (negative
  * inside); simple shapes blend smoothly into each other, then `polygonise` wraps them in a mesh.
  */
+/** Bodies are sculpted with their arms straight out, this high up. */
+export const ARM_Y = 1.45;
+
 export type Shape = (x: number, y: number, z: number) => number;
 type P3 = readonly [number, number, number];
 

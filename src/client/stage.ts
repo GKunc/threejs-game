@@ -36,6 +36,9 @@ export class Stage {
   picked: Level | null;
   /** How far away the thing is that everybody's looking at. What's behind it goes out of focus. 0 for no such thing. */
   subject = 0;
+  /** How much narrower the view is then: 1 for not at all. */
+  close = 1;
+  private field = 68;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
@@ -135,9 +138,13 @@ export class Stage {
     this.lens.size(lens ? innerWidth * ratio : 2, lens ? innerHeight * ratio : 2);
     this.camera.aspect = innerWidth / innerHeight;
     // Keep a sensible sideways view on a phone held upright.
-    this.camera.fov = this.camera.aspect < 1 ? 82 : 68;
+    this.field = this.camera.aspect < 1 ? 82 : 68;
+    this.camera.fov = this.field * this.zoomed;
     this.camera.updateProjectionMatrix();
   }
+
+  /** A longer lens for faces, so that they fill the picture without anybody standing on anybody's toes. */
+  private get zoomed() { return 1 + (this.close - 1) * this.soft * this.soft * (3 - 2 * this.soft); }
 
   go(where: Where, outdoors?: Outdoors) {
     this.where = where;
@@ -177,6 +184,13 @@ export class Stage {
   render(dt: number, t: number, focus: THREE.Vector3) {
     if (this.where !== 'vale') this.arena.update(t, this.camera.position, focus);
     this.soft += ((this.subject > 0 ? 1 : 0) - this.soft) * (1 - Math.exp(-5 * dt));
+    if (this.soft < 0.002 && !this.subject) this.soft = 0;
+    airy.fill = this.soft * 0.5;
+    const fov = this.field * this.zoomed;
+    if (Math.abs(fov - this.camera.fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
     if (this.level === 'low') this.renderer.render(this.scene, this.camera);
     else if (rich(this.level)) {
       this.mirror.update(this.renderer);

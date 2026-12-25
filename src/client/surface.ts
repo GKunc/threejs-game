@@ -3,14 +3,14 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { airy } from './atmosphere';
 
 /*
- * What things are made of, close up. Sixteen square pictures of stone, wood, cloth and so on, worked out
+ * What things are made of, close up. Seventeen square pictures of stone, wood, cloth and so on, worked out
  * by the graphics card when the game starts, so there's nothing to download. Each holds which way the
  * surface leans (red and green), how light it is (blue) and how high it stands (alpha).
  */
 
 export const Stuff = {
   stone: 0, rock: 1, wood: 2, plaster: 3, metal: 4, cloth: 5, leather: 6, slate: 7,
-  bark: 8, turf: 9, dirt: 10, gravel: 11, litter: 12, mud: 13, snow: 14, skin: 15,
+  bark: 8, turf: 9, dirt: 10, gravel: 11, litter: 12, mud: 13, snow: 14, skin: 15, strands: 16,
   /** Nothing in particular: smooth, and left alone. */
   plain: -1,
 } as const;
@@ -22,6 +22,7 @@ const FEEL: Array<[size: number, lean: number, tone: number, rough: number, spre
   [1.1, 0.5, 0.6, 0.42, 0.55], [0.5, 0.7, 0.4, 0.95, 0.06], [0.4, 0.6, 0.5, 0.55, 0.3], [1.0, 0.85, 0.7, 0.7, 0.3],
   [1.2, 1.3, 1.0, 0.95, 0.1], [1.9, 1.0, 1.0, 0.95, 0.08], [2.2, 1.0, 0.85, 0.95, 0.1], [1.8, 1.1, 0.95, 0.82, 0.25],
   [1.6, 0.9, 1.0, 0.86, 0.2], [2.6, 0.7, 0.6, 0.6, 0.5], [3.2, 0.45, 0.2, 0.62, 0.3], [0.09, 0.4, 0.25, 0.5, 0.2],
+  [0.03, 0.5, 0.5, 0.6, 0.1],
 ];
 
 const NOISE = /* glsl */ `
@@ -156,12 +157,21 @@ const PICTURES: string[] = [
   // skin: pores, and the lines between them
   `vec4 a = cells(uv, vec2(22.0), 1.0), b = cells(uv + 0.31, vec2(41.0), 1.0); float g = fb(uv, vec2(5.0), 4), line = smoothstep(0.0, 0.5, a.y), pore = smoothstep(0.2, 0.05, b.x) * step(0.5, b.z);
    return vec2(line * 0.4 + g * 0.35 - pore * 0.35 + 0.2, 0.5 + (g - 0.5) * 0.5 - pore * 0.2 + (line - 0.7) * 0.12);`,
+  // strands of hair, from the root to the tip along v. How high they stand is also where there are any.
+  `float top = 0.0, tone = 0.4;
+   for (int i = 0; i < 30; i++) {
+     float k = float(i); vec2 r = h2(vec2(k, 3.0) + seed);
+     float x = (k + r.x) / 30.0 + sin(6.2831853 * (uv.y * floor(1.0 + r.y * 2.0) + r.x)) * 0.007, d = abs(fract(uv.x - x + 0.5) - 0.5), w = mix(0.008, 0.019, r.y);
+     float h = smoothstep(w, w * 0.25, d) * (0.45 + 0.55 * h1(vec2(k, 9.0) + seed));
+     if (h > top) { top = h; tone = 0.22 + 0.62 * h1(vec2(k, 5.0) + seed) + (vn(uv * vec2(4.0, 6.0), vec2(4.0, 6.0)) - 0.5) * 0.2; }
+   }
+   return vec2(top, tone);`,
 ];
 
 const skins: THREE.IUniform<THREE.Texture | null> = { value: null };
 let across = 0;
 
-/** Draws all sixteen, if they aren't there yet or somebody wants them finer. */
+/** Draws them all, if they aren't there yet or somebody wants them finer. */
 export function drawSkins(renderer: THREE.WebGLRenderer, size: number) {
   if (across >= size) return;
   across = size;
@@ -206,8 +216,8 @@ export function drawSkins(renderer: THREE.WebGLRenderer, size: number) {
 /** For any fragment shader that wants to look one up. */
 export const SKINS = /* glsl */ `
   uniform highp sampler2DArray skins;
-  const float SPAN[16] = float[16](${FEEL.map((f) => f[0].toFixed(3)).join()});
-  const vec4 FEEL[16] = vec4[16](${FEEL.map((f) => `vec4(${f.slice(1).map((n) => n.toFixed(3)).join()})`).join()});
+  const float SPAN[${FEEL.length}] = float[${FEEL.length}](${FEEL.map((f) => f[0].toFixed(3)).join()});
+  const vec4 FEEL[${FEEL.length}] = vec4[${FEEL.length}](${FEEL.map((f) => `vec4(${f.slice(1).map((n) => n.toFixed(3)).join()})`).join()});
   /** Seen from straight on, at so many metres along and up. */
   vec4 skin(vec2 metres, int kind) { return texture(skins, vec3(metres / SPAN[kind], float(kind))); }
   /** The same from whichever side it's facing. Gives back how it leans, in the world, and its lightness and height. */

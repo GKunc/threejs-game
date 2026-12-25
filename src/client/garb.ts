@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { Bone, bandGeometry, once } from './human';
+import { Bone, COLLAR, type Piece, armWeights, bodyWeights, collarAt, once, piece, torso } from './human';
+import type { V3 } from './locks';
 import { Masonry, at } from './masonry';
-import { type Weights, pushWeights, skinned } from './sdf';
+import { ARM_Y, type Weights, blend, both, limb, polygonise, pushWeights, skinned, smax } from './sdf';
 
 /*
  * What goes over the plain robe: cloaks, capes, and the quilting that Edda Voss sews in. Everything hangs from the same bones as the robe.
@@ -9,7 +10,7 @@ import { type Weights, pushWeights, skinned } from './sdf';
 
 /** How somebody's things are put on them. */
 export interface Fitting {
-  wear(what: THREE.BufferGeometry, m: THREE.Material, shadow?: boolean): THREE.Object3D;
+  wear(what: THREE.BufferGeometry | Piece, m: THREE.Material, shadow?: boolean): THREE.Object3D;
   cloth(color: THREE.ColorRepresentation, roughness?: number, extra?: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial;
   /** Keeps the legs from coming through. */
   overLegs(m: THREE.Material, gap: number): void;
@@ -209,30 +210,70 @@ function rigidly(g: THREE.BufferGeometry, bones: (x: number, y: number) => numbe
 }
 const armBone = (x: number) => (Math.abs(x) < 0.455 ? (x > 0 ? Bone.UpperR : Bone.UpperL) : x > 0 ? Bone.ForeR : Bone.ForeL);
 
-/** Rolls of quilting round the shoulders, and from the second time on round the forearms as well. */
-const paddingGeometry = (much: number) => once(`padding-${much}`, () => {
-  const w = new Masonry(40 + much);
-  const ring = (x: number, r: number, thick: number, k: number) => { for (const s of [-1, 1]) w.add(new THREE.TorusGeometry(r, thick, 7, 16).rotateY(Math.PI / 2).scale(0.8, 1, 1), new THREE.Color(1, 1, 1).multiplyScalar(k), at(s * x, 1.447, 0.012), 0, 0.03); };
-  for (let i = 0; i < 4; i++) ring(0.205 + i * 0.034, 0.066 - i * 0.003, 0.022 - i * 0.0014, i % 2 ? 0.86 : 1);
-  if (much > 1) for (let i = 0; i < 5; i++) ring(0.485 + i * 0.03, 0.05 - i * 0.0022, 0.0165, i % 2 ? 0.86 : 1);
-  return rigidly(w.build(), armBone);
-});
-/** A quilted vest: rows of padding from the sash to the arms. */
-const vestGeometry = () => bandGeometry('vest', 1.24, Array.from({ length: 25 }, (_, i): [number, number] => {
-  const t = i / 24;
-  const edge = Math.min(1, Math.min(t, 1 - t) * 9);
-  return [-0.13 + t * 0.27, (0.006 + 0.0125 * Math.abs(Math.sin(t * Math.PI * 6))) * edge - 0.003 * (1 - edge)];
-}));
-/** And in the end, plates over the padding. */
-const platesGeometry = () => once('plates', () => {
-  const w = new Masonry(47);
-  for (const s of [-1, 1]) {
-    for (let n = 0; n < 3; n++) w.add(new THREE.CylinderGeometry(0.093 - n * 0.004, 0.1 - n * 0.004, 0.06, 9, 1, false, Math.PI * 0.12, Math.PI * 0.76).rotateZ(-s * Math.PI / 2).rotateX((s > 0 ? Math.PI : 0) + 0.45), n % 2 ? 0x60656f : 0x787d87, at(s * (0.215 + n * 0.05), 1.468, 0.01, 0, 0, 1, s * -0.05), 0, 0.05);
-    w.add(new THREE.CylinderGeometry(0.066, 0.058, 0.15, 8, 1, false, Math.PI * 0.16, Math.PI * 0.68).rotateZ(-s * Math.PI / 2).rotateX((s > 0 ? Math.PI : 0) + 0.8), 0x787d87, at(s * 0.55, 1.45, 0.012), 0, 0.05);
-    for (const x of [0.2, 0.345]) w.add(new THREE.TorusGeometry(0.0985, 0.0055, 5, 14, Math.PI * 0.76).rotateY(Math.PI / 2), 0xc9a352, at(s * x, 1.466, 0.01, 0, 0.45 + Math.PI * 0.12), 0, 0);
-  }
-  return rigidly(w.build(), armBone);
-});
+/** Stitched across both ways, so that what's inside stays where it is: 0 at the seams, 1 in the middle of each lozenge. */
+const lozenge = (u: number, v: number) => Math.abs(Math.sin((u + v) * Math.PI) * Math.sin((u - v) * Math.PI)) ** 0.42;
+const arm = limb([0.15, ARM_Y - 0.012, 0.012], [0.45, ARM_Y - 0.008, 0.012], 0.073, 0.063);
+const cuff = limb([0.45, ARM_Y - 0.008, 0.012], [0.575, ARM_Y - 0.022, 0.012], 0.063, 0.084);
+const around = (y: number, z: number) => Math.atan2(z - 0.012, y - ARM_Y + 0.01);
+
+/** Quilting over the shoulders, and from the second time on over the forearms as well. */
+const paddingPiece = (much: number) => once(`cut padding ${much}`, () => piece(`padding-${much}`, (k) => polygonise(both((x, y, z) => {
+  const a = around(y, z) / Math.PI;
+  const upper = smax(arm(x, y, z) - 0.006 - 0.0125 * lozenge(x / 0.05, a * 5), Math.abs(x - 0.262) - 0.098, 0.014);
+  if (much < 2) return upper;
+  return Math.min(upper, smax(cuff(x, y, z) - 0.005 - 0.01 * lozenge(x / 0.044, a * 5), Math.abs(x - 0.532) - 0.05, 0.012));
+}), [-0.6, ARM_Y - 0.125, -0.115], [0.6, ARM_Y + 0.11, 0.14], 0.0125 * k, {
+  weights: armWeights,
+  tint: (x, y, z) => {
+    const ax = Math.abs(x), t = 0.62 + 0.44 * lozenge(ax < 0.4 ? ax / 0.05 : ax / 0.044, around(y, z) / Math.PI * 5);
+    return [t, t, t];
+  },
+}), 0.66));
+
+/** A quilted vest, open at the front so that the colours show. */
+const vestPiece = () => once('cut vest', () => piece('vest', (k) => {
+  const body = blend(0.03, torso, both(arm));
+  const at_ = (x: number, z: number) => Math.atan2(x, -z) / Math.PI;
+  return polygonise((x, y, z) => {
+    const ax = Math.abs(x);
+    // Its edges: down the front beside the collar, round the arms, at the neck and over the sash.
+    const front = z < 0.02 ? Math.max(collarAt(y), 0) + COLLAR + 0.007 - ax : -0.05;
+    const sides = Math.max(ax - 0.168, 1.088 - y, y - 1.515, 0.075 - Math.hypot(x, z - 0.02));
+    return smax(body(x, y, z) - 0.006 - 0.0125 * lozenge(at_(x, z) * 8, y / 0.062), Math.max(front, sides), 0.012);
+  }, [-0.18, 1.07, -0.16], [0.18, 1.53, 0.17], 0.0125 * k, {
+    weights: (x, y, z) => (Math.abs(x) > 0.13 && y > 1.3 ? armWeights(x, y, z) : bodyWeights(y)),
+    tint: (x, y, z) => { const t = 0.62 + 0.44 * lozenge(at_(x, z) * 8, y / 0.062); return [t, t, t]; },
+  });
+}, 0.66));
+
+/** And in the end, plates over the padding: each one tucked under the one above it. */
+const LAMES: Array<[from: number, to: number, r: number, spread: number]> = [[0.262, 0.342, 0.094, 0.02], [0.215, 0.292, 0.1015, 0.006], [0.12, 0.242, 0.108, -0.006]];
+const platesPiece = () => once('cut plates', () => piece('plates', (k) => {
+  const steel: V3 = [0.3, 0.32, 0.36], gold: V3 = [0.6, 0.4, 0.12];
+  return polygonise(both((x, y, z) => {
+    const ay = y - ARM_Y + 0.01, az = z - 0.012;
+    let d = 1;
+    LAMES.forEach(([from, to, r, spread], i) => {
+      // Round the shoulder it's a dome, and further down each is a little wider at its lower edge.
+      const t = (x - from) / (to - from);
+      const wide = i === 2 ? r * Math.sqrt(Math.max(0.05, 1 - Math.max(0, (0.2 - x) / 0.092) ** 2)) : r - 0.005 + 0.007 * t;
+      // A rolled edge.
+      const brim = 0.0045 * Math.exp(-(((x - to + 0.005) / 0.0042) ** 2));
+      d = Math.min(d, smax(Math.hypot(ay, az * 0.93) - wide - brim, Math.max(x - to, from - x, -ay + spread), 0.0035));
+    });
+    // The rivets it all hangs from.
+    for (const [rx, r] of [[0.232, 0.1125], [0.283, 0.106], [0.332, 0.0995]]) for (const s of [0.55, -0.55]) d = Math.min(d, Math.hypot(x - rx + 0.012, ay - Math.cos(s * 1.9) * r, az * 0.93 - Math.sin(s * 1.9) * r) - 0.0052);
+    return d;
+  }), [-0.36, ARM_Y - 0.04, -0.13], [0.36, ARM_Y + 0.12, 0.15], 0.0085 * k, {
+    weights: (x) => [[armBone(x), 1]],
+    tint: (x) => {
+      const ax = Math.abs(x);
+      let on = 0;
+      for (const [, to] of LAMES) on = Math.max(on, Math.exp(-(((ax - to + 0.005) / 0.0055) ** 2)));
+      return [0, 1, 2].map((i) => (steel[i] + (gold[i] - steel[i]) * Math.min(1, on * 1.4)) * 2.2) as V3;
+    },
+  });
+}, 0.6));
 
 /** Everything Tansy Fob owns, and is prepared to part with. */
 const packGeometry = () => once('pack', () => {
@@ -267,9 +308,9 @@ export function dress(garb: string | undefined, quilt: number, wool: number, fit
   const g = garb ? GARBS[garb] : undefined;
   if (quilt > 0) {
     const pad = fit.cloth(new THREE.Color(wool).multiplyScalar(0.74), 1);
-    fit.wear(paddingGeometry(Math.min(quilt, 2)), pad, true);
-    if (quilt > 1) fit.wear(vestGeometry(), pad);
-    if (quilt > 2) fit.wear(platesGeometry(), fit.cloth(0xffffff, 0.4, { metalness: 0.65, side: THREE.DoubleSide }), true);
+    fit.wear(paddingPiece(Math.min(quilt, 2)), pad, true);
+    if (quilt > 1) fit.wear(vestPiece(), pad, true);
+    if (quilt > 2) fit.wear(platesPiece(), fit.cloth(0xffffff, 0.4, { metalness: 0.8 }), true);
   }
   if (!g || !garb) return;
   if (g.cloak) {

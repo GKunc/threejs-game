@@ -23,6 +23,8 @@ export const airy = {
   time: 0,
   /** How much of the ground clouds put in the shade, 0 to 1. */
   cloud: 0,
+  /** Light thrown back into the face of whoever is being talked to, so that they're never only a shape. */
+  fill: 0,
   sun: new THREE.Vector3(0.5, 0.6, 0.3).normalize(),
   glow: new THREE.Color(1, 1, 1),
   low: new THREE.Color(0.7, 0.7, 0.8),
@@ -34,7 +36,7 @@ export const airy = {
 
 /** What the sky and the air look like, for shaders that aren't anybody's material. */
 export const AIRY = /* glsl */ `
-  struct Airy { float rich, beams, haze, fall, mist, night, wet, time, cloud; vec3 sun, glow, low, mid, top, soil; };
+  struct Airy { float rich, beams, haze, fall, mist, night, wet, time, cloud, fill; vec3 sun, glow, low, mid, top, soil; };
   uniform Airy airy;
   /** The colour of the sky that way, without clouds. */
   vec3 airAt(vec3 d) {
@@ -141,7 +143,7 @@ export function changeTheAir() {
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && defined( RE_Direct )
       getDirectionalLightInfo( directionalLights[ 0 ], directLight );
       directLight.color *= underCloud( ( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz );
-      #ifdef LEAVES
+      #if defined( LEAVES ) || defined( FLESH )
         sunHere = inTheSun();
       #else
         if ( receiveShadow && dot( geometryNormal, directLight.direction ) > -0.2 ) sunHere = inTheSun();

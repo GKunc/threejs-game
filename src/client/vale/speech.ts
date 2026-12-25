@@ -25,6 +25,8 @@ export class Speech {
   }
 
   get open() { return !$('talk').hidden; }
+  /** For as long as it would take to say the line out loud. */
+  get saying() { return this.open && performance.now() - this.since < 250 + Math.min(this.line.length, 170) * 58; }
   get asking() { return this.options.length > 0; }
 
   show(name: string, line: string, options: Option[]) {
