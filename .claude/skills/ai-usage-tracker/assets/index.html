@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dziennik użycia AI</title>
+<meta name="claude:search" content="A private log of what its owner uses AI for. It ranks repeated kinds of work by how often they come up, marks which are worth automating, already automated or rejected, and lists every logged task. Also: AI usage tracker, dziennik użycia AI, automation candidates.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#0d1c24);--land:light-dark(#fbfbf2,#152a35);--ink:light-dark(#13242e,#e8f1f2);--soft:light-dark(#46606c,#a3bcc6);--bar:light-dark(#a8551b,#d98a4e);--route:light-dark(#c00f70,#ff6fb5);--line:light-dark(#13242e33,#e8f1f233)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--land);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--sea);padding:32px 0 36px}
+.wrap{max-width:1040px;margin:auto;padding-inline:16px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;font-weight:800;margin:0 0 8px;text-wrap:balance}
+h2{font-size:24px;line-height:1.2;margin:36px 0 12px}
+p{margin:0;max-width:65ch}
+ol,ul{list-style:none;margin:0;padding:0}
+#patterns{margin-top:28px;display:grid;gap:16px}
+#patterns div{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+#patterns b{font-weight:800}
+#patterns span{color:var(--soft);font-size:15px}
+#patterns i{display:block;height:14px;margin-top:4px;background:var(--bar)}
+#patterns .candidate i{background:var(--route)}
+#patterns .candidate .state{color:var(--route);font-weight:600}
+table{border-collapse:collapse;width:100%;margin-bottom:48px}
+th{text-align:start;font-weight:600;color:var(--soft)}
+th,td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{white-space:nowrap}
+@media(max-width:600px){thead{display:none}tr{display:block;padding-block:10px;border-bottom:1px solid var(--line)}td{display:block;border:0;padding:0}td:first-child,td:last-child{color:var(--soft);font-size:15px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1 id="title">Dziennik użycia AI</h1>
+  <p id="lead">Wczytuję dziennik…</p>
+  <ol id="patterns"></ol>
+</div></header>
+<main class="wrap" id="main" hidden>
+  <section id="decided" hidden><h2>Podjęte decyzje</h2><ul id="decisions"></ul></section>
+  <h2>Wszystkie zadania</h2>
+  <table><thead><tr><th>Data</th><th>Zadanie</th><th>Rodzaj</th></tr></thead><tbody id="entries"></tbody></table>
+</main>
+<script>
+{
+  const STATES = { candidate: 'kandydat do automatyzacji', watching: 'obserwuję', accepted: 'do zbudowania', automated: 'zautomatyzowane', snoozed: 'odłożone', rejected: 'odrzucone' };
+  const $ = (id) => document.getElementById(id);
+  const make = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+  const times = (n) => `${n} ${n === 1 ? 'raz' : 'razy'}`;
+
+  const show = ({ patterns, decisions, entries, scannedThrough }) => {
+    if (!entries.length) {
+      $('lead').textContent = 'Dziennik jest pusty. Poproś Claude o jego uzupełnienie.';
+      return;
+    }
+    const repeated = patterns.filter((p) => p.count > 1);
+    const shown = repeated.length ? repeated : patterns.slice(0, 5);
+    const candidates = patterns.filter((p) => p.state === 'candidate').length;
+    if (repeated.length) $('title').textContent = `Najczęściej: ${repeated[0].pattern}`;
+    $('lead').textContent =
+      `Zapisane zadania: ${entries.length}, od ${entries.at(-1).date} do ${entries[0].date}. ` +
+      `Kandydaci do automatyzacji: ${candidates}.` +
+      (scannedThrough ? ` Ostatni przegląd: ${new Date(scannedThrough).toLocaleDateString('pl-PL')}.` : '');
+    $('patterns').append(...shown.map((p) => {
+      const bar = make('i');
+      bar.style.width = `${(100 * p.count) / shown[0].count}%`;
+      return make('li', { className: p.state }, make('div', {}, make('b', { textContent: p.pattern }), make('span', { textContent: times(p.count) }), make('span', { className: 'state', textContent: STATES[p.state] ?? p.state })), bar);
+    }));
+    const decided = Object.entries(decisions);
+    $('decided').hidden = !decided.length;
+    $('decisions').append(...decided.map(([name, d]) =>
+      make('li', { textContent: `${name}: ${STATES[d.status] ?? d.status} (${d.date})${d.note ? `. ${d.note}` : ''}` })));
+    $('entries').append(...entries.map((e) =>
+      make('tr', {}, make('td', { textContent: e.date }), make('td', { textContent: e.task }), make('td', { textContent: e.pattern }))));
+    $('main').hidden = false;
+  };
+
+  fetch('journal.json')
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+    .then(show)
+    .catch(() => { $('lead').textContent = 'Nie udało się wczytać dziennika. Odśwież stronę.'; });
+}
+</script>
+</body>
+</html>
