@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { seeded } from '../../solo/isles';
 import { CELL, CELLS, COVER, HALF, type Vale } from '../../vale/land';
 import { FAR_SHADE, MID_SHADE, airy } from '../atmosphere';
+import { fill } from '../masonry';
 import { once } from '../shelf';
 import { SKINS, Stuff, dress, skinUniforms } from '../surface';
 import { SKY, air, skyUniforms } from './air';
@@ -115,10 +116,7 @@ export class Ground {
       const k = STEPS.findIndex((l) => away < l.to);
       this.tiles[k].setMatrixAt(counts[k]++, this.m.makeTranslation(s.x, 0, s.z));
     }
-    this.tiles.forEach((t, k) => {
-      t.count = counts[k];
-      t.instanceMatrix.needsUpdate = true;
-    });
+    this.tiles.forEach((t, k) => fill(t, counts[k]));
   }
 
   private earth() {

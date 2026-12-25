@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { seeded } from '../../solo/isles';
 import { HALF, type Tree, type TreeKind, type Vale } from '../../vale/land';
 import { FAR_SHADE, MID_SHADE } from '../atmosphere';
-import { Masonry, at } from '../masonry';
+import { Masonry, at, fill } from '../masonry';
 import { once } from '../shelf';
 import { type Level, rich } from '../stage';
 import { Stuff, dress } from '../surface';
@@ -105,7 +105,7 @@ export class Woods {
       this.light = this.stand((k) => forms[k].light, () => true, (k) => forms[k].shade);
       this.pictures.push(each((k) => picture(portrait(RICH_BOX[k], forms[k].full, this.bake, 2), portrait(RICH_BOX[k], forms[k].full, this.bake, 1, true))));
     }
-    for (const [set, on] of [[this.plain, !lush], [this.full, lush], [this.light, lush]] as const) if (set) for (const kind of KINDS) for (const m of set[kind]) m.visible = on;
+    for (const [set, on] of [[this.plain, !lush], [this.full, lush], [this.light, lush]] as const) if (set && !on) for (const kind of KINDS) for (const m of set[kind]) m.visible = false;
     for (const kind of KINDS) {
       this.far[kind].material = this.pictures[lush ? 1 : 0][kind];
       this.far[kind].receiveShadow = lush;
@@ -129,8 +129,7 @@ export class Woods {
         if (Math.hypot(h.x - eye.x, h.z - eye.z) > 120 || picked(h.id)) continue;
         this.herbs.setMatrixAt(n++, at(h.x, h.y, h.z, h.x));
       }
-      this.herbs.count = n;
-      this.herbs.instanceMatrix.needsUpdate = true;
+      fill(this.herbs, n);
     }
   }
   private herbTick = -1;
@@ -163,14 +162,10 @@ export class Woods {
         } else if (seen) this.far[t.kind].setMatrixAt(afar[t.kind]++, place);
       }
     }
-    const show = (m: THREE.InstancedMesh, n: number) => {
-      m.count = n;
-      m.instanceMatrix.needsUpdate = true;
-    };
     for (const kind of KINDS) {
-      if (first) for (const m of first[kind]) show(m, count[kind]);
-      for (const m of second[kind]) show(m, fewer[kind]);
-      show(this.far[kind], afar[kind]);
+      if (first) for (const m of first[kind]) fill(m, count[kind]);
+      for (const m of second[kind]) fill(m, fewer[kind]);
+      fill(this.far[kind], afar[kind]);
     }
   }
 

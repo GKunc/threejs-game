@@ -38,7 +38,7 @@ describe('what comes back from another thread', () => {
     cragShapes(land);
     woodShapes();
     bodyOf('sheep');
-    for (const p of ['tunic', 'hand-fist', 'hand-fist+', 'head0']) makePiece(p);
+    for (const p of ['robe', 'hand-fist', 'hand-fist+', 'head0']) makePiece(p);
     const all = [...wholeShelf()], got = posted(all);
     // How a quilt is cut is a rule and not a shape, so that stays behind.
     const sent = all.filter(([name]) => !name.startsWith('cut '));
@@ -57,6 +57,7 @@ describe('what comes back from another thread', () => {
           if (a.index) expect(same(a.index.array, b.index!.array), `${name} index`).toBe(true);
           a.computeBoundingSphere();
           expect(b.boundingSphere).toEqual(a.boundingSphere);
+          expect(b.groups).toEqual(a.groups);
         }
       });
     }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { seeded } from '../../solo/isles';
 import { CELLS, HALF, type Vale } from '../../vale/land';
-import { Masonry, at } from '../masonry';
+import { Masonry, at, fill } from '../masonry';
 import { once } from '../shelf';
 import { type Level, rich } from '../stage';
 import { Stuff, dress } from '../surface';
@@ -281,10 +281,7 @@ class Crags {
       const i = CRAG_STEPS.findIndex((l) => d < l.to);
       this.meshes[s.shape][i].setMatrixAt(count[s.shape][i]++, s.m);
     }
-    this.meshes.forEach((l, k) => l.forEach((m, i) => {
-      m.count = count[k][i];
-      m.instanceMatrix.needsUpdate = true;
-    }));
+    this.meshes.forEach((l, k) => l.forEach((m, i) => fill(m, count[k][i])));
   }
 }
 

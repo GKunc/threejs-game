@@ -5,6 +5,7 @@ import { KILNS, WAYSIDE } from '../../vale/places';
 import { CHEST_FLAG } from '../../vale/state';
 import { seeded } from '../../solo/isles';
 import { Cascades, FAR_SHADE, MID_SHADE } from '../atmosphere';
+import { fill } from '../masonry';
 import { softDot } from '../paint';
 import { PALETTE } from '../palette';
 import { type Level, type Outdoors, rich } from '../stage';
@@ -84,7 +85,7 @@ export class ValeView {
     ], 3));
     this.traces = new THREE.InstancedMesh(print, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false }), 260);
     this.traces.frustumCulled = false;
-    this.traces.count = 0;
+    fill(this.traces, 0);
     this.traces.renderOrder = 3;
     this.root.add(this.traces);
     const map = softDot();
@@ -235,8 +236,7 @@ export class ValeView {
       this.tracesOf = trail;
       const mine = trail.slice(0, 260);
       mine.forEach((p, i) => this.traces.setMatrixAt(i, m1.makeRotationY(p.yaw).setPosition(p.x, p.y + 0.06, p.z)));
-      this.traces.count = mine.length;
-      this.traces.instanceMatrix.needsUpdate = true;
+      fill(this.traces, mine.length);
     }
     if (trail.length) {
       // Heard more than seen: it shows through whatever is in the way, but not from far off, and it chimes along the path.

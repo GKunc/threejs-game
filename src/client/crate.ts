@@ -8,7 +8,7 @@ import { farOf, roughly } from './sdf';
  */
 
 interface PackedAttribute { array: THREE.TypedArray; size: number; normalized: boolean }
-interface PackedShape { attributes: Array<[name: string, attribute: number]>; index: number; sphere?: [x: number, y: number, z: number, r: number]; far: number }
+interface PackedShape { attributes: Array<[name: string, attribute: number]>; index: number; shades?: number; sphere?: [x: number, y: number, z: number, r: number]; far: number }
 export interface Crate { attributes: PackedAttribute[]; shapes: PackedShape[]; things: Array<[name: string, thing: unknown]> }
 
 /** Marks what was something better than a plain object. */
@@ -32,7 +32,7 @@ export function pack(things: Iterable<[string, unknown]>): { crate: Crate; trans
   };
   const shape = (g: THREE.BufferGeometry): number => {
     if (known.has(g)) return known.get(g)!;
-    const packed: PackedShape = { attributes: Object.entries(g.attributes).map(([name, a]) => [name, attribute(a as THREE.BufferAttribute)]), index: g.index ? attribute(g.index) : -1, far: -1 };
+    const packed: PackedShape = { attributes: Object.entries(g.attributes).map(([name, a]) => [name, attribute(a as THREE.BufferAttribute)]), index: g.index ? attribute(g.index) : -1, shades: g.attributes.part && g.groups[0].count, far: -1 };
     known.set(g, crate.shapes.push(packed) - 1);
     // The first time something's drawn somebody has to know how big it is. That may as well be worked out here.
     if (!g.boundingSphere) g.computeBoundingSphere();
@@ -68,6 +68,7 @@ export function unpack({ attributes, shapes, things }: Crate): Array<[name: stri
     const g = new THREE.BufferGeometry();
     for (const [name, at] of s.attributes) g.setAttribute(name, numbers[at]);
     if (s.index >= 0) g.setIndex(numbers[s.index]);
+    if (s.shades) g.addGroup(0, s.shades);
     if (s.sphere) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...s.sphere.slice(0, 3)), s.sphere[3]);
     return g;
   });

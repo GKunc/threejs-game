@@ -173,6 +173,8 @@ python3 tools/faces/build.py path/to/makehuman/makehuman/data
 
 A graphics card needs a moment to learn how to draw anything new, and `rehearsal.ts` sees to it that nobody notices: whatever is new isn't drawn before the card is ready for it, and a new place or another picture quality appears all at once. A shader is written for a fixed number of lamps, so `stage.ts` keeps `LAMPS` of them and gives them the look of whichever ones matter most. Hang up as many as you like, but don't take any out of the scene to save on shaders.
 
+Every separate thing in the picture costs the processor some time, however small it is. So everything somebody wears is one of two shapes, each with one material (`together` in `human.ts` and `outfit` in `flesh.ts`), and whatever there are many of is drawn in one go. Use `fill` in `masonry.ts` to say how many there are at the moment: with none, nothing is drawn at all.
+
 Add `?quality=low`, `medium` or `high` to the address to override the automatic graphics setting.
 
 ## Checks

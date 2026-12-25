@@ -26,6 +26,13 @@ export function fuse(group: THREE.Object3D) {
   }
 }
 
+/** How many of something to draw, once it's been said where they are. With none at all there's no need to ask the card for anything. */
+export function fill(mesh: THREE.InstancedMesh, count: number) {
+  mesh.count = count;
+  mesh.visible = count > 0;
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
 const side = new THREE.Vector3();
 const other = new THREE.Vector3();
 /** Whether something is meant to be round, however few sides it has. */

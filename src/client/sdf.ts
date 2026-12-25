@@ -200,6 +200,35 @@ export function rough(g: THREE.BufferGeometry, cell = 0.036) {
   return far;
 }
 
+const LAYOUT = [['position', 3], ['normal', 3], ['color', 3], ['skinIndex', 4], ['skinWeight', 4], ['trim', 3]] as const;
+/**
+ * Several shapes in one, so that they're drawn in one go. Every point of it knows which of them it's from, by `part`.
+ * The first group is the part of it that throws a shadow, which is the first so many shapes.
+ */
+export function joined(shapes: THREE.BufferGeometry[], shades: number) {
+  const g = new THREE.BufferGeometry();
+  const index = new Uint32Array(shapes.reduce((n, s) => n + s.index!.count, 0));
+  let points = 0, corners = 0;
+  // Where each point goes. Whatever no triangle uses is left behind.
+  const places = shapes.map((s, i) => {
+    const to = new Int32Array(s.attributes.position.count).fill(-1);
+    for (const v of s.index!.array) index[corners++] = to[v] < 0 ? to[v] = points++ : to[v];
+    if (i === shades - 1) g.addGroup(0, corners);
+    return to;
+  });
+  const each = (size: number, from: (i: number) => ArrayLike<number> | undefined, out: Float32Array | Uint16Array) => {
+    places.forEach((to, i) => {
+      const a = from(i);
+      if (a) for (let v = 0; v < to.length; v++) if (to[v] >= 0) for (let c = 0; c < size; c++) out[to[v] * size + c] = a[v * size + c];
+    });
+    return new THREE.BufferAttribute(out, size);
+  };
+  for (const [name, size] of LAYOUT) g.setAttribute(name, each(size, (i) => shapes[i].attributes[name]?.array, new (name === 'skinIndex' ? Uint16Array : Float32Array)(points * size)));
+  g.setAttribute('part', each(1, (i) => new Float32Array(places[i].length).fill(i), new Float32Array(points)));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  return g;
+}
+
 export function pushWeights(w: Weights, si: number[], sw: number[]) {
   const top = w.filter((e) => e[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const sum = top.reduce((s, e) => s + e[1], 0) || 1;

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import {
-  ARM_Y, type Job, type Shape, type Skin, type Weights, ball, blend, both, carve, chain, ellipsoid, limb, polygonise, rough, roughly, pushWeights,
+  ARM_Y, type Job, type Shape, type Skin, type Weights, ball, blend, both, carve, chain, ellipsoid, limb, joined, polygonise, rough, roughly, pushWeights,
   skinned, slab, smax, smin,
 } from './sdf';
 import { airy } from './atmosphere';
 import { fromShelf, onShelf, once, order, putOnShelf } from './shelf';
-import { type Complexion, DROP, EYE_R, ROUND_BY, browGeometry, clothed, eyeball, hairlets, hairline, hairy, lashGeometry, living, openingOf, skinned as fleshed, toothed } from './flesh';
+import { type Complexion, DROP, EYE_R, ROUND_BY, browGeometry, clothed, eyeball, hairlets, hairline, hairy, lashGeometry, living, openingOf, outfit, skinned as fleshed, toothed } from './flesh';
 import { dress, quilting, woolOf } from './garb';
 import { type Tint, bare, carried, headGeometry, headOf, jawAt, mouthful } from './heads';
 import { type Combed, type Growth, type V3, combed, grow, peeled } from './locks';
@@ -767,8 +767,25 @@ const bucklePiece = piece('buckle', (k) => polygonise(
   carve(0.003, slab([0, 1.035, -0.128], [0.026, 0.021, 0.008], 0.005), slab([0, 1.035, -0.135], [0.016, 0.011, 0.02], 0.003)),
   [-0.035, 1.005, -0.145], [0.035, 1.065, -0.112], 0.0035 * (k + 1) / 2, { weights: (_x, y) => bodyWeights(y) }));
 
-/** Hip, knee and ankle of each leg. The robe is held outside these, so knees push the cloth instead of poking through. */
-function overLegs(m: THREE.MeshStandardMaterial, legs: THREE.Vector3[], gap: number) {
+/** Several things in one, so that they're drawn in one go. The first few throw a shadow. Nobody can see a buckle's, nor `small` things from far off. */
+const together = (key: string, parts: Array<Piece | ((fine: boolean) => THREE.BufferGeometry)>, shades: number, small = 0): Piece => {
+  const start = (fine: boolean) => function* (): Job {
+    const made: THREE.BufferGeometry[] = [];
+    for (const p of parts) made.push(typeof p === 'function' ? p(fine) : yield* ((fine && p.fine) || p).start());
+    const g = joined(made, shades);
+    return fine ? g : roughly(g, joined(made.slice(0, made.length - small).map((m) => rough(m)), shades));
+  };
+  return { key, start: start(false), fine: { key: `${key}+`, start: start(true) } };
+};
+/** What everybody wears, whatever goes over it. What can be seen from both sides has to be drawn another way than what can't. */
+const robePiece = together('robe', [tunicPiece, trouserPiece, bootPiece, cowlPiece, bracerPiece, beltGeometry, bucklePiece], 3, 1);
+const clothPiece = together('cloth', [skirtGeometry, stoleGeometry, sashGeometry, tailGeometry], 1);
+
+/**
+ * Hip, knee and ankle of each leg. The robe is held outside these, so knees push the cloth instead of poking through.
+ * Of several things in one, each has a gap of its own, or none if it doesn't hang that low.
+ */
+function overLegs(m: THREE.MeshStandardMaterial, legs: THREE.Vector3[], gap: number | number[]) {
   const before = m.onBeforeCompile.bind(m);
   const key = m.customProgramCacheKey.bind(m);
   m.onBeforeCompile = (shader, renderer) => {
@@ -794,21 +811,22 @@ function overLegs(m: THREE.MeshStandardMaterial, legs: THREE.Vector3[], gap: num
           return clamp(t + sqrt(max(r * r - d * d, 0.0)), 0.0, 0.42) * smoothstep(r + 0.085, r * 0.75, d) * smoothstep(from, from + 0.4, s) * (1.0 - smoothstep(upTo * 0.4, upTo, s));
         }`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
-        {
+        float gap = ${typeof gap === 'number' ? gap.toFixed(3) : `float[${gap.length}](${gap.map((g) => g.toFixed(3)).join()})[int(part)]`};
+        if (gap > 0.0) {
           vec3 way = normalize((skinMatrix * vec4(position.x, 0.0, position.z, 0.0)).xyz + vec3(0.0, 0.0001, 0.0));
           float out_ = 0.0;
           for (int i = 0; i < 6; i += 3) {
-            out_ = max(out_, drape(transformed, way, legs[i], legs[i + 1], ${(0.092 + gap).toFixed(3)}, 0.12, 9.0));
-            out_ = max(out_, drape(transformed, way, legs[i + 1], legs[i + 2], ${(0.082 + gap).toFixed(3)}, -1.0, 0.8));
+            out_ = max(out_, drape(transformed, way, legs[i], legs[i + 1], 0.092 + gap, 0.12, 9.0));
+            out_ = max(out_, drape(transformed, way, legs[i + 1], legs[i + 2], 0.082 + gap, -1.0, 0.8));
           }
           transformed += way * out_;
           // It folds under the belt, and never over it.
-          float over = transformed.y - max(legs[0].y, legs[3].y) - ${(0.035 + gap).toFixed(3)};
+          float over = transformed.y - max(legs[0].y, legs[3].y) - 0.035 - gap;
           transformed.y -= over > 0.0 ? over * over / (over + 0.05) * step(0.02, 1.0 - position.y) : 0.0;
-        }
-        for (int i = 0; i < 6; i += 3) {
-          transformed = clear(transformed, legs[i], legs[i + 1], ${(0.092 + gap).toFixed(3)});
-          transformed = clear(transformed, legs[i + 1], legs[i + 2], ${(0.074 + gap).toFixed(3)});
+          for (int i = 0; i < 6; i += 3) {
+            transformed = clear(transformed, legs[i], legs[i + 1], 0.092 + gap);
+            transformed = clear(transformed, legs[i + 1], legs[i + 2], 0.074 + gap);
+          }
         }`);
   };
   m.customProgramCacheKey = () => `${key()} legs${gap}`;
@@ -855,14 +873,17 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
     made.push(m);
     return m;
   };
-  const worn: Array<{ mesh: THREE.SkinnedMesh; near: THREE.BufferGeometry; fine?: Piece | (() => THREE.BufferGeometry); always?: boolean }> = [];
-  /** Only the larger pieces throw shadows; nobody can see a buckle's. */
-  const wear = (what: THREE.BufferGeometry | Piece, m: THREE.Material, shadow = false, fine?: Piece | (() => THREE.BufferGeometry)) => {
+  const worn: Array<{ mesh: THREE.SkinnedMesh; near: THREE.BufferGeometry; fine?: Piece; always?: boolean }> = [];
+  const wear = (what: THREE.BufferGeometry | Piece, m: THREE.Material, shadow = false, fine?: Piece) => {
     const mesh = new THREE.SkinnedMesh('key' in what ? finish(what) : what, m);
     mesh.bind(skeleton, new THREE.Matrix4());
     mesh.boundingSphere = REACH;
     worn.push({ mesh, near: mesh.geometry, fine: fine ?? ('key' in what ? what.fine : undefined) });
     mesh.castShadow = shadow;
+    if (mesh.geometry.attributes.part) {
+      mesh.onBeforeShadow = (_r, _o, _c, _s, g) => { g.drawRange.count = g.groups[0].count; };
+      mesh.onAfterShadow = (_r, _o, _c, _s, g) => { g.drawRange.count = Infinity; };
+    }
     mesh.receiveShadow = true;
     group.add(mesh);
     return mesh;
@@ -874,21 +895,23 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
   const face: Complexion = { woman: look.woman, hair: look.hair, age: look.age, freckles: look.freckles ?? 0, stubble: look.woman ? 0 : look.beard ? 0.4 : 0.8, shaven: look.style !== 'bald' && !covered };
   const skin = fleshed(living(material(look.skin, 0.62, { emissive: look.skin, emissiveIntensity: 0.07 }), doing, orb), face);
   const hair = hairy(material(look.hair, 0.6), false);
-  const cloth = clothed(material(wool, 0.95), { kind: 'cloth', folds: 0.0065 });
-  const robe = material(new THREE.Color(wool).multiplyScalar(0.92), 0.95, { side: THREE.DoubleSide });
-  const hood = clothed(material(new THREE.Color(wool).multiplyScalar(0.8), 1), { kind: 'cloth', coarse: 1.5 });
+  const dark = (share: number) => new THREE.Color(wool).multiplyScalar(share);
   // A little darker than the blade, or the white one glows and hides its wearer's face.
   const cord = new THREE.Color(dye).multiplyScalar(0.7);
-  const dyed = clothed(material(cord, 0.85, { side: THREE.DoubleSide, emissive: cord, emissiveIntensity: 0.1 }), { kind: 'cloth', coarse: 0.6, trim: true });
-  const tails = material(cord, 0.85, { side: THREE.DoubleSide, emissive: cord, emissiveIntensity: 0.1 });
+  const leather = { color: new THREE.Color(0x4a3024), rough: 0.65, kind: 'leather' } as const, dyed = { color: cord, rough: 0.85, lit: 0.1, kind: 'cloth', coarse: 0.6, trim: true } as const;
+  // In the order they're in in the shapes.
+  const robe = outfit(material(0xffffff), [
+    { color: dark(1), rough: 0.95, kind: 'cloth', folds: 0.0065 },
+    { color: dark(0.42), rough: 1, kind: 'cloth', coarse: 1.2 },
+    leather,
+    { color: dark(0.8), rough: 1, kind: 'cloth', coarse: 1.5 },
+    leather,
+    leather,
+    { color: new THREE.Color(0xc9a352), rough: 0.35, metal: 0.75, kind: 'metal' },
+  ]);
+  const cloth = outfit(material(0xffffff, 0.95, { side: THREE.DoubleSide }), [{ color: dark(0.92), rough: 0.95, kind: 'cloth', folds: 0.006 }, dyed, dyed, dyed]);
   const legs = Array.from({ length: 6 }, (_, i) => new THREE.Vector3(i < 3 ? 0.1 : -0.1, 0.92 - (i % 3) * 0.4, 0));
-  overLegs(robe, legs, 0.006);
-  overLegs(tails, legs, 0.02);
-  clothed(robe, { kind: 'cloth', folds: 0.006 });
-  clothed(tails, { kind: 'cloth', coarse: 0.6, trim: true });
-  const leather = clothed(material(0x4a3024, 0.65), { kind: 'leather' });
-  const dark = clothed(material(new THREE.Color(wool).multiplyScalar(0.42), 1), { kind: 'cloth', coarse: 1.2 });
-  const brass = clothed(material(0xc9a352, 0.35, { metalness: 0.75 }), { kind: 'metal' });
+  overLegs(cloth, legs, [0.006, 0, 0, 0.02]);
 
   wear(covered ? hiddenPiece(lookIndex) : headPiece(lookIndex), skin, true);
   worn[0].always = true;
@@ -921,17 +944,8 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
     add(whiskerPiece(lookIndex), card);
     for (const plain of [false, true]) for (const p of [fringePiece(lookIndex, plain), stubblePiece(lookIndex, plain)]) add(p, card, plain, !plain);
   }
-  wear(tunicPiece, cloth, true);
-  wear(stoleGeometry(), dyed);
-  wear(cowlPiece, hood);
-  wear(bracerPiece, leather);
-  wear(trouserPiece, dark, true);
-  wear(bootPiece, leather, true);
-  wear(skirtGeometry(), robe, true, () => skirtGeometry(true));
-  wear(tailGeometry(), tails);
-  wear(sashGeometry(), dyed);
-  wear(beltGeometry(), leather);
-  const buckle = wear(bucklePiece, brass);
+  wear(robePiece, robe, true);
+  wear(clothPiece, cloth, true);
   // Whatever goes over the robe is made of something as well.
   const sewn = (color: THREE.ColorRepresentation, roughness = 0.95, extra: THREE.MeshStandardMaterialParameters = {}) => {
     const kind = extra.metalness ? 'metal' : roughness < 0.82 ? 'leather' : 'cloth';
@@ -988,9 +1002,8 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
       if (now === state && !lacking) return;
       state = now;
       lacking = false;
-      const got = (p: Piece | (() => THREE.BufferGeometry) | undefined) => {
+      const got = (p?: Piece) => {
         if (!p) return undefined;
-        if (typeof p === 'function') return p();
         if (onShelf(p.key)) return p.made ? p.made() : fromShelf<THREE.BufferGeometry>(p.key);
         hurry(p);
         lacking = true;
@@ -1006,7 +1019,7 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
       if (cap) cap.visible = !(rich && look.style === 'shaved');
       for (const o of drawn) o.visible = !far && !rich;
       for (const o of lively) o.visible = rich;
-      for (const e of [...eyes, buckle]) e.visible = !far;
+      for (const e of eyes) e.visible = !far;
     },
     waiting: () => lacking,
     dispose: () => {
@@ -1016,7 +1029,7 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
   };
 }
 
-const SHARED = [tunicPiece, cowlPiece, bracerPiece, trouserPiece, bootPiece, bucklePiece, rightHand('fist'), rightHand('open'), rightHand('loose')];
+const SHARED = [robePiece, clothPiece, rightHand('fist'), rightHand('open'), rightHand('loose')];
 
 const everything = (look: number) => [...SHARED, headPiece(look), hairPiece(look), beardPiece(look)].filter((p) => p !== null);
 
