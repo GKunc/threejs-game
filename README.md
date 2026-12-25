@@ -26,7 +26,16 @@ The game appears at `https://star-monks.<your-subdomain>.workers.dev`, and every
 
 To deploy from your computer instead: `npx wrangler login`, then `npm run deploy`.
 
-### What the free plan covers
+### Or on GitHub Pages, without online play
+
+GitHub Pages can only serve files, so there are no online rooms there and the menu leaves those buttons out. Everything else works: the Undervale, the isles, and practice against bots.
+
+1. In this repository on GitHub, open **Settings**, then **Pages**.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+
+From then on every push to `master` updates `https://<your-username>.github.io/<repository>/`, as long as the tests pass. To publish without pushing anything, open **Actions**, choose **Publish to GitHub Pages**, and press **Run workflow**. `npm run build:pages` makes the same files on your computer, in `dist`.
+
+### What Cloudflare's free plan covers
 
 | | Free each day | What uses it |
 |---|---|---|

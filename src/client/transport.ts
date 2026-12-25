@@ -3,6 +3,9 @@ import { Close } from '../shared/protocol';
 import { Room, type RoomOptions } from '../shared/room';
 import type { Session, Transport } from './session';
 
+/** GitHub Pages only hands out files. There's no server behind it to run rooms, so that build is for playing alone. */
+export const ONLINE = import.meta.env.MODE !== 'pages';
+
 /** Runs a whole room inside the browser. Practice and the menu backdrop use it, so neither touches the server. */
 export class LocalRoom implements Transport {
   private readonly room: Room;
