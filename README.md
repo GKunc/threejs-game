@@ -159,9 +159,15 @@ Skills, blades and robes only work in single player, so online duels stay even. 
 
 Your fighter moves immediately in your browser and is corrected by the server if they disagree. Other players are drawn about 130 ms in the past so they move smoothly, and the server allows for that when it judges whether your swing hit.
 
-There are no model, texture or sound files. Everything is generated in code, so the download is about 575 KB.
+There are no texture or sound files, and one set of models: the heads. Everything else is generated in code, so the download is about 690 KB.
 
-That includes the people. `human.ts` sculpts them out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. To add a face, add a line to `LOOKS` in `human.ts`. Blades are drawn in `swords.ts`, and cloaks, capes and quilting in `garb.ts`.
+The heads are mixed from the base mesh and shapes of the [MakeHuman project](https://github.com/makehumancommunity/makehuman), which it gives away under CC0. None of its code is used. `tools/faces/people.py` says who has which features, and `tools/faces/build.py` turns that into `src/client/faces.ts`:
+
+```sh
+python3 tools/faces/build.py path/to/makehuman/makehuman/data
+```
+
+`heads.ts` puts the heads together and lets their lids, lips and jaws move. `human.ts` sculpts the rest of the body, the hair and the beards out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. To add a face, add a line to `PEOPLE` in `tools/faces/people.py`, run the command above, and add a line to `LOOKS` in `human.ts`. Blades are drawn in `swords.ts`, and cloaks, capes and quilting in `garb.ts`.
 
 Add `?quality=low`, `medium` or `high` to the address to override the automatic graphics setting.
 

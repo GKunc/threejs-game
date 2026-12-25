@@ -364,7 +364,7 @@ export const bare: Shape = (x, y, z) => {
 
 /** Moves something made for the usual head onto somebody's own. */
 export function carried(i: number, g: THREE.BufferGeometry) {
-  const { usual, marks } = all();
+  const { usual } = all();
   const { at } = headOf(i);
   const near = places();
   const p = g.attributes.position;
