@@ -11,14 +11,14 @@ import { type Level, type Outdoors, rich } from '../stage';
 import { air, rainAt, shine } from './air';
 import { Hazards } from './hazards';
 import { Animal, GRAZING, IDLE } from './creature';
-import { GLSL, Ground } from './ground';
+import { GLSL, Ground, MOST_BLADES } from './ground';
 import { Heavens } from './heavens';
 import { Living } from './living';
 import { Undergrowth } from './undergrowth';
 import { type Bake, Woods } from './woods';
 import { Works } from './works';
 
-const BLADES: Record<Level, number> = { low: 9000, medium: 20000, high: 34000, ultra: 56000 };
+const BLADES: Record<Level, number> = { low: 9000, medium: 20000, high: 34000, ultra: MOST_BLADES };
 const LAMPS = 4;
 /** Half the width of the ground that gets sharp shadows, plainly drawn and richly. The rich picture has two wider ones round it. */
 const SHADE = [34, 24];
@@ -56,7 +56,7 @@ export class ValeView {
   private readonly hazards: Hazards;
 
   constructor(private readonly land: Vale, bake: Bake, level: Level, slowly = false) {
-    this.ground = new Ground(land, BLADES.ultra);
+    this.ground = new Ground(land);
     this.woods = new Woods(land, bake);
     this.under = new Undergrowth(GLSL, this.ground.maps, land);
     this.works = new Works(land);
@@ -107,7 +107,7 @@ export class ValeView {
     this.ground.quality(rich(level));
     this.woods.quality(level);
     this.under.quality(level);
-    this.ground.thin(BLADES[level] / BLADES.ultra);
+    this.ground.thin(BLADES[level] / MOST_BLADES);
   }
 
   update(t: number, dt: number, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, saga: Saga | undefined, level: Level, hour = saga?.save.hour ?? 17.6, day = saga?.save.day ?? 1) {

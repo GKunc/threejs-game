@@ -159,7 +159,9 @@ Skills, blades and robes only work in single player, so online duels stay even. 
 
 Your fighter moves immediately in your browser and is corrected by the server if they disagree. Other players are drawn about 130 ms in the past so they move smoothly, and the server allows for that when it judges whether your swing hit.
 
-There are no texture or sound files, and one set of models: the heads. Everything else is generated in code, so the download is about 700 KB.
+There are no texture or sound files, and one set of models: the heads. Everything else is generated in code, so the download is about 750 KB.
+
+Generating it takes a second or two of solid work, so other threads do it. `workshop.ts` hands out the orders, `workshop.worker.ts` makes the shapes, `crate.ts` packs them for the way back, and `shelf.ts` is where they end up. Code that needs a shape asks for it with `once(name, make)`: if it's on the shelf already, that's the one, and if it isn't, it's made there and then. So the game still works, only with a longer wait, in a browser that won't start another thread. To have something new made ahead of time, make it with `once` and add it to `RECIPES`.
 
 The heads are mixed from the base mesh and shapes of the [MakeHuman project](https://github.com/makehumancommunity/makehuman), which it gives away under CC0. None of its code is used. `tools/faces/people.py` says who has which features, and `tools/faces/build.py` turns that into `src/client/faces.ts`:
 

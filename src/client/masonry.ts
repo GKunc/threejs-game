@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from '../solo/isles';
+import { onShelf, once } from './shelf';
 import { Stuff, type StuffId, likely } from './surface';
 
 /** Bakes everything in a group that never moves into one mesh per material, so that it's drawn in one go. */
@@ -40,13 +41,18 @@ export class Masonry {
   private readonly parts: THREE.BufferGeometry[] = [];
   private readonly rnd: () => number;
 
-  constructor(seed: number) { this.rnd = seeded(Math.abs(Math.round(seed))); }
+  /** With a name it's only ever built once, and another thread may have done that already. */
+  constructor(seed: number, private readonly name?: string) { this.rnd = seeded(Math.abs(Math.round(seed))); }
+
+  /** Whether it's standing already, and has no use for more stone. */
+  get done() { return this.name !== undefined && onShelf(this.name); }
 
   /** What the pieces that follow are made of, if their colour wouldn't tell. */
   stuff?: StuffId;
 
   /** `rough` moves corners about, as a share of nothing in particular: 0.05 is worn, 0.3 is a boulder. */
   add(g: THREE.BufferGeometry, color: THREE.ColorRepresentation, at?: THREE.Matrix4, rough = 0, vary = 0.1) {
+    if (this.done) return this;
     const stuff = this.stuff ?? likely(color);
     // Twenty flat faces are enough for a crystal, but not for an apple or a sack.
     if (g.type === 'IcosahedronGeometry' && (g as THREE.IcosahedronGeometry).parameters.detail === 0) {
@@ -144,9 +150,10 @@ export class Masonry {
     return this;
   }
 
-  get empty() { return this.parts.length === 0; }
+  get empty() { return this.parts.length === 0 && !this.done; }
 
-  build() {
+  build(): THREE.BufferGeometry { return this.name === undefined ? this.join() : once(this.name, () => this.join()); }
+  private join() {
     const g = mergeGeometries(this.parts);
     for (const p of this.parts) p.dispose();
     return g;

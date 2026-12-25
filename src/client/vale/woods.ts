@@ -3,6 +3,7 @@ import { seeded } from '../../solo/isles';
 import { HALF, type Tree, type TreeKind, type Vale } from '../../vale/land';
 import { FAR_SHADE, MID_SHADE } from '../atmosphere';
 import { Masonry, at } from '../masonry';
+import { once } from '../shelf';
 import { type Level, rich } from '../stage';
 import { Stuff, dress } from '../surface';
 import { air } from './air';
@@ -25,6 +26,9 @@ export type Bake = (object: THREE.Object3D, camera: THREE.Camera, width: number,
 
 type Stand = Record<TreeKind, THREE.InstancedMesh[]>;
 const each = <T>(make: (kind: TreeKind) => T) => Object.fromEntries(KINDS.map((k) => [k, make(k)])) as Record<TreeKind, T>;
+
+/** The plain trees, the boulders and the emberwort: everything here that takes a while and doesn't need painting. */
+export const woodShapes = () => once('trees', () => ({ trees: { pine: pine(), broad: broad(), birch: birch(), dead: dead() } satisfies Record<TreeKind, [leaves: THREE.BufferGeometry, wood: THREE.BufferGeometry]>, boulders: [3, 11, 29].map(boulder), emberwort: emberwort() }));
 
 interface Chunk { x: number; z: number; low: number; high: number; trees: Tree[] }
 
@@ -50,9 +54,8 @@ export class Woods {
     const needles = leafMaterial(needlePicture(), 0.4);
     const leaves = leafMaterial(leafPicture(), 0.42);
     const bark = barkMaterial();
-    const forms: Record<TreeKind, Array<[THREE.BufferGeometry, THREE.Material]>> = {
-      pine: pine(needles, bark), broad: broad(leaves, bark), birch: birch(leaves, bark), dead: dead(leaves, bark),
-    };
+    const { trees } = woodShapes();
+    const forms = each((kind): Parts => [[trees[kind][0], kind === 'pine' ? needles : leaves], [trees[kind][1], bark]]);
     const many = (kind: TreeKind) => land.trees.reduce((n, t) => n + (t.kind === kind ? 1 : 0), 0);
     this.plain = this.stand((kind) => forms[kind], (_, m) => m === bark);
     this.far = {} as typeof this.far;
@@ -206,20 +209,7 @@ export class Woods {
     const group = new THREE.Group();
     const material = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { all: Stuff.rock, moss: 0.8 });
     // One mesh for each quarter of the vale, so that most of them can be skipped.
-    const shapes = [3, 11, 29].map((seed) => {
-      const g = new Masonry(seed).add(new THREE.IcosahedronGeometry(1, 2), 0x77727f, undefined, 0.13, 0).build();
-      const [pos, col] = [g.attributes.position, g.attributes.color];
-      g.computeVertexNormals();
-      const nor = g.attributes.normal;
-      // Moss where the rain sits.
-      for (let i = 0; i < pos.count; i++) {
-        const moss = THREE.MathUtils.smoothstep(nor.getY(i) + Math.sin(pos.getX(i) * 5 + seed) * 0.25, 0.45, 0.95) * 0.75;
-        c1.setRGB(col.getX(i), col.getY(i), col.getZ(i)).lerp(c2.setHex(0x55632f), moss);
-        c1.multiplyScalar(0.72 + Math.max(0, pos.getY(i)) * 0.3);
-        col.setXYZ(i, c1.r, c1.g, c1.b);
-      }
-      return g;
-    });
+    const shapes = woodShapes().boulders;
     for (let q = 0; q < 4; q++) shapes.forEach((g, k) => {
       const mine = this.land.rocks.filter((r) => (r.x > 0 ? 1 : 0) + (r.z > 0 ? 2 : 0) === q && r.seed % 3 === k);
       if (!mine.length) return;
@@ -234,20 +224,39 @@ export class Woods {
   }
 
   private emberwort() {
-    const rnd = seeded(6);
-    const w = new Masonry(4);
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * 6.28 + rnd();
-      const h = 0.22 + rnd() * 0.3;
-      const lean = 0.35 + rnd() * 0.4;
-      const m = at(0, 0, 0, a, lean);
-      w.add(new THREE.ConeGeometry(0.035, h, 4).translate(0, h / 2, 0), 0x5f7a3a, m);
-      if (i % 2 === 0) w.add(new THREE.OctahedronGeometry(0.055).scale(1, 1.5, 1).translate(0, h + 0.04, 0), 0xffa04a, m, 0, 0.2);
-    }
-    const mesh = new THREE.InstancedMesh(w.build(), new THREE.MeshBasicMaterial({ vertexColors: true }), this.land.herbs.length);
+    const mesh = new THREE.InstancedMesh(woodShapes().emberwort, new THREE.MeshBasicMaterial({ vertexColors: true }), this.land.herbs.length);
     mesh.frustumCulled = false;
     return mesh;
   }
+}
+
+function boulder(seed: number) {
+  const g = new Masonry(seed).add(new THREE.IcosahedronGeometry(1, 2), 0x77727f, undefined, 0.13, 0).build();
+  const [pos, col] = [g.attributes.position, g.attributes.color];
+  g.computeVertexNormals();
+  const nor = g.attributes.normal;
+  // Moss where the rain sits.
+  for (let i = 0; i < pos.count; i++) {
+    const moss = THREE.MathUtils.smoothstep(nor.getY(i) + Math.sin(pos.getX(i) * 5 + seed) * 0.25, 0.45, 0.95) * 0.75;
+    c1.setRGB(col.getX(i), col.getY(i), col.getZ(i)).lerp(c2.setHex(0x55632f), moss);
+    c1.multiplyScalar(0.72 + Math.max(0, pos.getY(i)) * 0.3);
+    col.setXYZ(i, c1.r, c1.g, c1.b);
+  }
+  return g;
+}
+
+function emberwort() {
+  const rnd = seeded(6);
+  const w = new Masonry(4);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * 6.28 + rnd();
+    const h = 0.22 + rnd() * 0.3;
+    const lean = 0.35 + rnd() * 0.4;
+    const m = at(0, 0, 0, a, lean);
+    w.add(new THREE.ConeGeometry(0.035, h, 4).translate(0, h / 2, 0), 0x5f7a3a, m);
+    if (i % 2 === 0) w.add(new THREE.OctahedronGeometry(0.055).scale(1, 1.5, 1).translate(0, h + 0.04, 0), 0xffa04a, m, 0, 0.2);
+  }
+  return w.build();
 }
 
 const v1 = new THREE.Vector3();
@@ -469,7 +478,7 @@ const wood = (w: Masonry) => {
   return g;
 };
 
-function pine(leaf: THREE.Material, bark: THREE.Material): Parts {
+function pine(): [THREE.BufferGeometry, THREE.BufferGeometry] {
   const rnd = seeded(5);
   const w = new Masonry(5);
   branch(w, [[0, -0.4, 0], [0.05, 3.5, 0], [0, 8, 0.05], [0.04, 11.8, 0]], 0.3, 0.04, 0x55402f, 6);
@@ -499,7 +508,7 @@ function pine(leaf: THREE.Material, bark: THREE.Material): Parts {
       }
     }
   }
-  return [[f.build(), leaf], [wood(w), bark]];
+  return [f.build(), wood(w)];
 }
 
 function crown(f: Foliage, rnd: () => number, balls: Array<[number, number, number, number]>, n: number, card: number, colors: number[], middle: THREE.Vector3) {
@@ -521,7 +530,7 @@ function crown(f: Foliage, rnd: () => number, balls: Array<[number, number, numb
   }
 }
 
-function broad(leaf: THREE.Material, bark: THREE.Material): Parts {
+function broad(): [THREE.BufferGeometry, THREE.BufferGeometry] {
   const rnd = seeded(12);
   const w = new Masonry(12);
   branch(w, [[0, -0.5, 0], [0.12, 1.5, 0.05], [0.02, 3.2, 0.1]], 0.52, 0.32, 0x5c4635, 7);
@@ -534,10 +543,10 @@ function broad(leaf: THREE.Material, bark: THREE.Material): Parts {
   }
   const f = new Foliage();
   crown(f, rnd, [[0, 7, 0, 2.5], [2.3, 5.8, 0.7, 1.8], [-2.3, 6, 0.8, 1.9], [0.3, 6, -2.2, 1.8], [0.6, 5.7, 2.3, 1.7], [-0.6, 8.5, -0.3, 1.5]], 13, 0.66, [0x5f7f34, 0x769141, 0x8a9a45, 0x55752f], new THREE.Vector3(0, 6.2, 0));
-  return [[f.build(), leaf], [wood(w), bark]];
+  return [f.build(), wood(w)];
 }
 
-function birch(leaf: THREE.Material, bark: THREE.Material): Parts {
+function birch(): [THREE.BufferGeometry, THREE.BufferGeometry] {
   const rnd = seeded(21);
   const w = new Masonry(21);
   branch(w, [[0, -0.4, 0], [0.12, 2.4, 0], [-0.05, 5, 0.1], [0.1, 9.4, 0]], 0.19, 0.04, 0xd8d2c8, 7);
@@ -553,10 +562,10 @@ function birch(leaf: THREE.Material, bark: THREE.Material): Parts {
   }
   const f = new Foliage();
   crown(f, rnd, [[0, 8.6, 0, 1.4], [0.8, 7.2, 0.4, 1.4], [-0.9, 6.9, -0.3, 1.4], [0.2, 6, -0.9, 1.3], [-0.2, 5.4, 1, 1.25], [0.9, 5, -0.4, 1]], 12, 0.5, [0xd9a63c, 0xe3b84c, 0xc7a13e, 0xb0a045], new THREE.Vector3(0, 6.6, 0));
-  return [[f.build(), leaf], [wood(w), bark]];
+  return [f.build(), wood(w)];
 }
 
-function dead(leaf: THREE.Material, bark: THREE.Material): Parts {
+function dead(): [THREE.BufferGeometry, THREE.BufferGeometry] {
   const rnd = seeded(33);
   const w = new Masonry(33);
   branch(w, [[0, -0.5, 0], [0.25, 1.8, 0.1], [0.05, 3.6, -0.15], [0.4, 5.6, 0]], 0.34, 0.07, 0x575058, 6);
@@ -574,5 +583,5 @@ function dead(leaf: THREE.Material, bark: THREE.Material): Parts {
       f.card(c, new THREE.Vector3(Math.cos(a) * 0.34, 0, Math.sin(a) * 0.34), new THREE.Vector3(0, 0.6, 0), new THREE.Vector3(Math.cos(a), 0.4, Math.sin(a)).normalize(), new THREE.Color(0x7c8a62), 0.9);
     }
   }
-  return [[f.build(), leaf], [wood(w), bark]];
+  return [f.build(), wood(w)];
 }

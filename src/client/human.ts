@@ -4,8 +4,9 @@ import {
   skinned, slab, smax, smin,
 } from './sdf';
 import { airy } from './atmosphere';
+import { fromShelf, onShelf, once, order, putOnShelf } from './shelf';
 import { type Complexion, DROP, EYE_R, ROUND_BY, browGeometry, clothed, eyeball, hairlets, hairline, hairy, lashGeometry, living, openingOf, skinned as fleshed, toothed } from './flesh';
-import { dress, woolOf } from './garb';
+import { dress, quilting, woolOf } from './garb';
 import { type Tint, bare, carried, headGeometry, headOf, jawAt, mouthful } from './heads';
 import { type Combed, type Growth, type V3, combed, grow, peeled } from './locks';
 
@@ -56,12 +57,6 @@ export const LOOKS: Look[] = [
   { woman: true, skin: 0xe6cdbd, hair: 0xd3ccd2, eyes: 0x8d82c4, style: 'loose', beard: 0, size: 0.99, age: 0.35 },
 ];
 
-const cache = new Map<string, unknown>();
-export function once<T>(key: string, make: () => T): T {
-  if (!cache.has(key)) cache.set(key, make());
-  return cache.get(key) as T;
-}
-
 /** A mesh that takes a while to make. Everyone wearing it shares one copy. */
 export interface Piece { key: string; start: () => Job; /** The same thing for somebody right in front of you. */ fine?: Piece; /** What to do with it once it's there. */ made?: () => THREE.BufferGeometry }
 const started = new Map<string, Job>();
@@ -69,13 +64,13 @@ const FINE = 0.46;
 export const piece = (key: string, start: (fine: number) => Job, fine = FINE): Piece => ({ key, start: () => start(1), fine: fine < 1 ? { key: `${key}+`, start: () => start(fine) } : undefined });
 /** Works on a piece until the deadline. True once it's done. */
 function advance({ key, start }: Piece, deadline: number): boolean {
-  if (cache.has(key)) return true;
+  if (onShelf(key)) return true;
   if (!started.has(key)) started.set(key, start());
   const job = started.get(key)!;
   do {
     const r = job.next();
     if (r.done) {
-      cache.set(key, r.value);
+      putOnShelf(key, r.value);
       started.delete(key);
       return true;
     }
@@ -84,7 +79,7 @@ function advance({ key, start }: Piece, deadline: number): boolean {
 }
 function finish(p: Piece) {
   advance(p, Infinity);
-  return cache.get(p.key) as THREE.BufferGeometry;
+  return fromShelf<THREE.BufferGeometry>(p.key)!;
 }
 /** Fits something made for the usual head to somebody's own, and sets it down on the shoulders. */
 function* settled(i: number, job: Job): Job {
@@ -996,7 +991,7 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
       const got = (p: Piece | (() => THREE.BufferGeometry) | undefined) => {
         if (!p) return undefined;
         if (typeof p === 'function') return p();
-        if (cache.has(p.key)) return p.made ? p.made() : cache.get(p.key) as THREE.BufferGeometry;
+        if (onShelf(p.key)) return p.made ? p.made() : fromShelf<THREE.BufferGeometry>(p.key);
         hurry(p);
         lacking = true;
         return undefined;
@@ -1029,8 +1024,8 @@ const todo: Piece[] = [];
 
 /** Whether this person can be drawn without a pause to build them. If not, they go to the front of the queue. */
 export function isReady(look: number) {
-  const missing = everything(look).filter((p) => !cache.has(p.key));
-  if (missing.length) todo.unshift(...missing);
+  const missing = everything(look).filter((p) => !onShelf(p.key));
+  if (missing.length && !missing.every((p) => order(p.key, true))) todo.unshift(...missing);
   return missing.length === 0;
 }
 
@@ -1054,8 +1049,26 @@ function work() {
     // A slow machine draws few frames, so it has to do more in each or it would never finish.
     const deadline = now + Math.min(50, Math.max(5, (now - last) * 0.4));
     last = now;
-    while (todo.length && advance(todo[0], deadline)) todo.shift();
+    // Another thread does it if there is one. If it ever gives up, what's left is still on this list.
+    while (todo.length && (onShelf(todo[0].key) || (!order(todo[0].key) && advance(todo[0], deadline)))) todo.shift();
+    for (const p of todo) if (!order(p.key)) break;
     if (todo.length) requestAnimationFrame(next); else working = false;
   };
   next();
+}
+
+/** Makes any piece there is, by name, with everything that goes with it. For the other thread, which has nothing better to do. */
+export function makePiece(key: string) {
+  const looks = [...LOOKS.keys()];
+  const worn = [...SHARED, ...looks.flatMap((i) => [headPiece(i), hiddenPiece(i), hairPiece(i), beardPiece(i)]), ...quilting()];
+  const close = looks.flatMap((i) => [browPiece(i), lashPiece(i), teethPiece(i), lockPiece(i), whiskerPiece(i), ...[false, true].flatMap((plain) => [fringePiece(i, plain), stubblePiece(i, plain)])]);
+  const mine = [...worn, ...close].flatMap((p) => (p ? [p, p.fine] : [])).find((p) => p?.key === key);
+  if (!mine) throw new Error(`There's no such piece as ${key}`);
+  const g = finish(mine);
+  // What it looks like from far away is only ever asked of what's worn all the time.
+  if (worn.some((p) => p?.key === key)) rough(g);
+  for (const grip of ['fist', 'open', 'loose'] as const) {
+    if (key === `hand-${grip}`) rough(leftHand(grip));
+    if (key === `hand-${grip}+`) leftHand(grip, true);
+  }
 }

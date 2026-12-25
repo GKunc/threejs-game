@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { seeded } from '../../solo/isles';
 import { CELL, CELLS, COVER, HALF, type Vale } from '../../vale/land';
 import { FAR_SHADE, MID_SHADE, airy } from '../atmosphere';
+import { once } from '../shelf';
 import { SKINS, Stuff, dress, skinUniforms } from '../surface';
 import { SKY, air, skyUniforms } from './air';
 
@@ -13,6 +14,8 @@ const STEPS = [{ step: 1, to: 105 }, { step: 2, to: 230 }, { step: 4, to: Infini
 /** The squares of grass that travel with the camera: thick close by, thin farther off. */
 const NEAR = 38;
 const LAWN = 104;
+/** As many tufts of it as the best picture has. */
+export const MOST_BLADES = 56000;
 
 /** For a vertex shader that wants to stand something on the ground. */
 export const GLSL = /* glsl */ `
@@ -30,11 +33,17 @@ export const GLSL = /* glsl */ `
   }
   vec2 mapped(vec2 xz) { return (xz + ${HALF.toFixed(1)}) / ${(HALF * 2).toFixed(1)}; }`;
 
+/** Everything about the ground that's only numbers, and takes a while to work out. */
+export const groundShapes = (land: Vale) => once('ground', () => ({
+  slopes: slopes(land.heights), grain: grain(), squares: STEPS.map(({ step }) => square(step)), beyond: beyond(), caster: caster(land.heights), seats: seats(MOST_BLADES),
+  spans: spans(land.heights),
+}));
+
 /** The land you see: ground, water and grass. All of it reads the same map of heights the rules walk on. */
 export class Ground {
   readonly root = new THREE.Group();
   private readonly tiles: THREE.InstancedMesh[] = [];
-  private readonly squares: Array<{ x: number; z: number; low: number; high: number }> = [];
+  private readonly squares: Array<{ x: number; z: number; low: number; high: number }>;
   private readonly lawn: THREE.Mesh;
   private readonly pond: THREE.Mesh;
   private readonly uniforms: Record<string, THREE.IUniform>;
@@ -42,7 +51,8 @@ export class Ground {
   private readonly sphere = new THREE.Sphere();
   private readonly m = new THREE.Matrix4();
 
-  constructor(private readonly land: Vale, blades: number) {
+  constructor(land: Vale) {
+    const shapes = groundShapes(land);
     const heights = new THREE.DataTexture(land.heights, CELLS + 1, CELLS + 1, THREE.RedFormat, THREE.FloatType);
     heights.needsUpdate = true;
     const cover = new THREE.DataTexture(land.cover, COVER, COVER);
@@ -51,28 +61,29 @@ export class Ground {
     cover.generateMipmaps = true;
     cover.anisotropy = 4;
     cover.needsUpdate = true;
-    this.uniforms = { heights: { value: heights }, cover: { value: cover }, slopes: { value: this.slopes() }, grain: { value: grain() } };
-    for (let j = 0; j < SQUARES; j++) for (let i = 0; i < SQUARES; i++) {
-      let low = Infinity;
-      let high = -Infinity;
-      for (let b = 0; b <= SPAN; b += 3) for (let a = 0; a <= SPAN; a += 3) {
-        const h = land.heights[(j * SPAN + b) * (CELLS + 1) + i * SPAN + a];
-        low = Math.min(low, h);
-        high = Math.max(high, h);
-      }
-      this.squares.push({ x: (i + 0.5) * WIDE - HALF, z: (j + 0.5) * WIDE - HALF, low, high });
-    }
+    const lie = new THREE.DataTexture(shapes.slopes, CELLS + 1, CELLS + 1);
+    lie.magFilter = lie.minFilter = THREE.LinearFilter;
+    lie.needsUpdate = true;
+    this.uniforms = { heights: { value: heights }, cover: { value: cover }, slopes: { value: lie }, grain: { value: grainy(shapes.grain) } };
+    this.squares = shapes.spans;
     const material = this.earth();
-    for (const { step } of STEPS) {
-      const mesh = new THREE.InstancedMesh(square(step), material, SQUARES * SQUARES);
+    for (const g of shapes.squares) {
+      const mesh = new THREE.InstancedMesh(g, material, SQUARES * SQUARES);
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
       this.tiles.push(mesh);
       this.root.add(mesh);
     }
     this.pond = this.water();
-    this.root.add(this.pond, beyond(), this.caster());
-    this.lawn = this.grass(blades);
+    const far = new THREE.Mesh(shapes.beyond, dress(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { all: Stuff.rock, moss: 0, size: 22 }));
+    far.frustumCulled = false;
+    // Hills throw shadows too, but not these hills: a rough copy, a little lower, that nobody sees.
+    const shade = new THREE.Mesh(shapes.caster, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    shade.castShadow = true;
+    shade.layers.set(FAR_SHADE);
+    shade.layers.enable(MID_SHADE);
+    this.root.add(this.pond, far, shade);
+    this.lawn = this.grass(shapes.seats);
     this.root.add(this.lawn);
   }
 
@@ -83,29 +94,6 @@ export class Ground {
 
   /** The rich picture draws water through the lens, where it can see what's under it. */
   quality(rich: boolean) { this.pond.visible = !rich; }
-
-  /** Hills throw shadows too, but not these hills: a rough copy, a little lower, that nobody sees. */
-  private caster() {
-    const step = 2;
-    const n = CELLS / step;
-    const { heights } = this.land;
-    const pos: number[] = [];
-    const index: number[] = [];
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
-      let low = Infinity;
-      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) low = Math.min(low, heights[Math.max(0, Math.min(CELLS, j * step + b)) * (CELLS + 1) + Math.max(0, Math.min(CELLS, i * step + a))]);
-      // The mountains all round would put the whole vale in the shade by five o'clock.
-      pos.push(i * step * CELL - HALF, Math.min(low - 0.5, 46), j * step * CELL - HALF);
-    }
-    const at = (i: number, j: number) => j * (n + 1) + i;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
-    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setIndex(index);
-    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-    mesh.castShadow = true;
-    mesh.layers.set(FAR_SHADE);
-    mesh.layers.enable(MID_SHADE);
-    return mesh;
-  }
 
   /** How much of the grass to draw, 0 to 1. */
   thin(share: number) {
@@ -131,26 +119,6 @@ export class Ground {
       t.count = counts[k];
       t.instanceMatrix.needsUpdate = true;
     });
-  }
-
-  /** Which way the ground faces, as a picture, so that far-off hills are shaded as finely as near ones. */
-  private slopes() {
-    const n = CELLS + 1;
-    const { heights } = this.land;
-    const data = new Uint8Array(n * n * 4);
-    const at = (i: number, j: number) => heights[Math.max(0, Math.min(CELLS, j)) * n + Math.max(0, Math.min(CELLS, i))];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const dx = (at(i - 1, j) - at(i + 1, j)) / (2 * CELL);
-      const dz = (at(i, j - 1) - at(i, j + 1)) / (2 * CELL);
-      const l = Math.hypot(dx, 1, dz);
-      // The fourth number is how much the ground dips here: hollows are darker.
-      const dip = (at(i - 3, j) + at(i + 3, j) + at(i, j - 3) + at(i, j + 3)) / 4 - at(i, j);
-      data.set([(dx / l) * 127 + 128, (1 / l) * 127 + 128, (dz / l) * 127 + 128, 128 + Math.max(-1, Math.min(1, dip / 5)) * 127], (j * n + i) * 4);
-    }
-    const t = new THREE.DataTexture(data, n, n);
-    t.magFilter = t.minFilter = THREE.LinearFilter;
-    t.needsUpdate = true;
-    return t;
   }
 
   private earth() {
@@ -249,37 +217,13 @@ export class Ground {
   }
 
   /** Grass that's always around you. Every tuft has its own place in the world; they just get reused as you go. */
-  private grass(count: number) {
+  private grass({ blade, seat, close }: ReturnType<typeof seats>) {
     const g = new THREE.InstancedBufferGeometry();
-    const pos: number[] = [];
-    const rnd = seeded(31);
-    const BLADES = 6;
-    const index: number[] = [];
-    for (let k = 0; k < BLADES; k++) {
-      const a = (k / BLADES) * Math.PI * 2 + rnd();
-      const [c, s] = [Math.cos(a), Math.sin(a)];
-      const out = 0.05 + rnd() * 0.2;
-      const h = 0.55 + rnd() * 0.5;
-      const [x, z] = [c * out, s * out];
-      const [px, pz] = [-s * 0.024, c * 0.024];
-      const lean = 0.14 + rnd() * 0.26;
-      const root = [[x - px, 0, z - pz], [x + px, 0, z + pz]];
-      const half = [[x - px * 0.8 + c * lean * 0.35, h * 0.55, z - pz * 0.8 + s * lean * 0.35], [x + px * 0.8 + c * lean * 0.35, h * 0.55, z + pz * 0.8 + s * lean * 0.35]];
-      const tip = [x + c * lean, h, z + s * lean];
-      const n = pos.length / 3;
-      for (const v of [...root, ...half, tip]) pos.push(...v);
-      index.push(n, n + 1, n + 3, n, n + 3, n + 2, n + 2, n + 3, n + 4);
-    }
-    g.setIndex(index);
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    const seat = new Float32Array(count * 4);
-    for (let i = 0; i < count; i++) seat.set([rnd() * LAWN, rnd() * LAWN, rnd(), rnd() * 6.283], i * 4);
-    // Every other one belongs to the thick part.
-    for (let i = 0; i < count; i += 2) seat.set([rnd() * NEAR, rnd() * NEAR], i * 4);
-    g.setAttribute('close', new THREE.InstancedBufferAttribute(new Float32Array(count).map((_, i) => 1 - (i % 2)), 1));
+    g.setIndex(blade.index);
+    for (const name of ['position', 'normal'] as const) g.setAttribute(name, blade.attributes[name]);
+    g.setAttribute('close', new THREE.InstancedBufferAttribute(close, 1));
     g.setAttribute('seat', new THREE.InstancedBufferAttribute(seat, 4));
-    g.instanceCount = count;
+    g.instanceCount = close.length;
 
     const material = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide });
     material.onBeforeCompile = (s) => {
@@ -452,9 +396,7 @@ function beyond() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, dress(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { all: Stuff.rock, moss: 0, size: 22 }));
-  mesh.frustumCulled = false;
-  return mesh;
+  return g;
 }
 
 /** One square of ground, flat until the shader lifts it, with a skirt to hide the joins between coarse and fine. */
@@ -510,7 +452,11 @@ function grain() {
   const [r, g, b] = [layer(1, mix), layer(400, mix), layer(800, mix)];
   const spread = (v: number) => Math.max(0, Math.min(255, ((v - 0.5) * 1.9 + 0.5) * 255));
   for (let i = 0; i < n * n; i++) data.set([spread(r[i]), spread(g[i]), spread(b[i]), 255], i * 4);
-  const t = new THREE.DataTexture(data, n, n);
+  return data;
+}
+
+function grainy(data: Uint8Array) {
+  const t = new THREE.DataTexture(data, 256, 256);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -518,4 +464,84 @@ function grain() {
   t.anisotropy = 4;
   t.needsUpdate = true;
   return t;
+}
+
+/** Which way the ground faces, as a picture, so that far-off hills are shaded as finely as near ones. */
+function slopes(heights: Float32Array) {
+  const n = CELLS + 1;
+  const data = new Uint8Array(n * n * 4);
+  const at = (i: number, j: number) => heights[Math.max(0, Math.min(CELLS, j)) * n + Math.max(0, Math.min(CELLS, i))];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const dx = (at(i - 1, j) - at(i + 1, j)) / (2 * CELL);
+    const dz = (at(i, j - 1) - at(i, j + 1)) / (2 * CELL);
+    const l = Math.hypot(dx, 1, dz);
+    // The fourth number is how much the ground dips here: hollows are darker.
+    const dip = (at(i - 3, j) + at(i + 3, j) + at(i, j - 3) + at(i, j + 3)) / 4 - at(i, j);
+    data.set([(dx / l) * 127 + 128, (1 / l) * 127 + 128, (dz / l) * 127 + 128, 128 + Math.max(-1, Math.min(1, dip / 5)) * 127], (j * n + i) * 4);
+  }
+  return data;
+}
+
+/** A rough copy of the hills, a little lower. */
+function caster(heights: Float32Array) {
+  const step = 2;
+  const n = CELLS / step;
+  const pos: number[] = [];
+  const index: number[] = [];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+    let low = Infinity;
+    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) low = Math.min(low, heights[Math.max(0, Math.min(CELLS, j * step + b)) * (CELLS + 1) + Math.max(0, Math.min(CELLS, i * step + a))]);
+    // The mountains all round would put the whole vale in the shade by five o'clock.
+    pos.push(i * step * CELL - HALF, Math.min(low - 0.5, 46), j * step * CELL - HALF);
+  }
+  const at = (i: number, j: number) => j * (n + 1) + i;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setIndex(index);
+}
+
+/** Every square of ground, with how low and how high it goes. */
+function spans(heights: Float32Array) {
+  const all: Array<{ x: number; z: number; low: number; high: number }> = [];
+  for (let j = 0; j < SQUARES; j++) for (let i = 0; i < SQUARES; i++) {
+    let low = Infinity;
+    let high = -Infinity;
+    for (let b = 0; b <= SPAN; b += 3) for (let a = 0; a <= SPAN; a += 3) {
+      const h = heights[(j * SPAN + b) * (CELLS + 1) + i * SPAN + a];
+      low = Math.min(low, h);
+      high = Math.max(high, h);
+    }
+    all.push({ x: (i + 0.5) * WIDE - HALF, z: (j + 0.5) * WIDE - HALF, low, high });
+  }
+  return all;
+}
+
+/** One tuft, and where each of them stands. */
+function seats(count: number) {
+  const pos: number[] = [];
+  const rnd = seeded(31);
+  const BLADES = 6;
+  const index: number[] = [];
+  for (let k = 0; k < BLADES; k++) {
+    const a = (k / BLADES) * Math.PI * 2 + rnd();
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const out = 0.05 + rnd() * 0.2;
+    const h = 0.55 + rnd() * 0.5;
+    const [x, z] = [c * out, s * out];
+    const [px, pz] = [-s * 0.024, c * 0.024];
+    const lean = 0.14 + rnd() * 0.26;
+    const root = [[x - px, 0, z - pz], [x + px, 0, z + pz]];
+    const half = [[x - px * 0.8 + c * lean * 0.35, h * 0.55, z - pz * 0.8 + s * lean * 0.35], [x + px * 0.8 + c * lean * 0.35, h * 0.55, z + pz * 0.8 + s * lean * 0.35]];
+    const tip = [x + c * lean, h, z + s * lean];
+    const n = pos.length / 3;
+    for (const v of [...root, ...half, tip]) pos.push(...v);
+    index.push(n, n + 1, n + 3, n, n + 3, n + 2, n + 2, n + 3, n + 4);
+  }
+  const blade = new THREE.BufferGeometry().setIndex(index);
+  blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  blade.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  const seat = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) seat.set([rnd() * LAWN, rnd() * LAWN, rnd(), rnd() * 6.283], i * 4);
+  // Every other one belongs to the thick part.
+  for (let i = 0; i < count; i += 2) seat.set([rnd() * NEAR, rnd() * NEAR], i * 4);
+  return { blade, seat, close: new Float32Array(count).map((_, i) => 1 - (i % 2)) };
 }
