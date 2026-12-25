@@ -1,10 +1,11 @@
-import { COST, KILL_TARGET, TICK_RATE } from '../shared/config';
-import { Key, type PlayerState, Special, costOf } from '../shared/player';
+import { COST, KILL_TARGET, MAX_PLAYERS, TICK_RATE } from '../shared/config';
+import { Key, type PlayerState, Special, costOf, isAlive } from '../shared/player';
 import type { KillKind } from '../shared/world';
 import type { Move } from '../solo/progress';
 import type { Status } from '../solo/scenario';
 import { isTouch } from './input';
 import { PALETTE } from './palette';
+import { Radar } from './radar';
 import type { Session } from './session';
 
 export const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
@@ -14,6 +15,25 @@ const POWERS: Power[] = [
   ['Push', 'Q', 'push', Key.Push], ['Pull', 'E', 'pull', Key.Pull],
   ['Throw blade', 'F', 'throw', Key.Throw], ['Dash', 'Shift', 'dash', Key.Dash],
 ];
+
+/** What each of them looks like on a small square. */
+const SIGNS: Record<string, string> = {
+  push: 'M4 12h9M9 7l5 5-5 5M17 5v14M20.5 7.5v9',
+  pull: 'M20 12h-9M15 7l-5 5 5 5M7 5v14M3.5 7.5v9',
+  throw: 'M4 19 17 6M13 5l5 1 1 5M8 20a8 8 0 0 0 12-6',
+  dash: 'M4 6l6 6-6 6M10 6l6 6-6 6M16 6l5 6-5 6',
+  whirl: 'M12 3a9 9 0 1 1-8.5 6M3 4v5h5M12 9a3 3 0 1 0 3 3',
+  flash: 'M13 2 5 13h6l-1 9 9-12h-6z',
+  heave: 'M12 20V6M7 11l5-6 5 6M4 21h16',
+};
+const sign = (d: string) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+};
 
 const BITS = { push: Key.Push, pull: Key.Pull, throw: Key.Throw, dash: Key.Dash };
 
@@ -89,6 +109,9 @@ export class Hud {
   private waiting: Array<[string, number, string, boolean]> = [];
   private points = -1;
   private lastTime?: string;
+  private readonly radar = new Radar($('radar').querySelector('canvas')!);
+  /** Everybody in the match, along the top, and what it says about them there. */
+  private readonly faces = new Map<number, { li: HTMLElement; now: string }>();
 
   constructor(private readonly thumbs: Map<number, HTMLElement>) {
     this.setMoves(undefined, []);
@@ -124,9 +147,11 @@ export class Hud {
       return can(move);
     });
     this.list = [...extra, ...powers];
-    this.powers = this.list.map(([name, key]) => {
+    this.powers = this.list.map(([name, key, cost]) => {
       const li = document.createElement('li');
-      li.append(name, keycap(key));
+      const said = document.createElement('span');
+      said.textContent = name;
+      li.append(sign(SIGNS[cost]), said, keycap(key));
       return li;
     });
     $('powers').replaceChildren(...this.powers);
@@ -140,6 +165,46 @@ export class Hud {
     this.lastGoal = '';
     $('boss').hidden = $('lesson').hidden = true;
     $('leader').textContent = $('hint').textContent = '';
+    $('tally').replaceChildren();
+    this.faces.clear();
+  }
+
+  /** What only a match has: who's in it, where they all are, and your health in numbers. `yaw` is which way you're looking. */
+  match(s: Session, players: PlayerState[], yaw: number) {
+    const all = [...players].sort((a, b) => a.id - b.id);
+    // Half of them go to the left of the clock and half to the right.
+    const half = Math.ceil(all.length / 2);
+    for (const [id, { li }] of this.faces) if (!all.some((p) => p.id === id)) { li.remove(); this.faces.delete(id); }
+    all.forEach((p, i) => {
+      let face = this.faces.get(p.id);
+      if (!face) {
+        const li = document.createElement('li');
+        const hood = document.createElement('i');
+        const won = document.createElement('b');
+        li.style.setProperty('--c', PALETTE[s.roster.get(p.id)?.color ?? 0].tint);
+        li.append(hood, won);
+        this.faces.set(p.id, face = { li, now: '' });
+        $('tally').append(li);
+      }
+      const out = !isAlive(p);
+      const column = String(MAX_PLAYERS / 2 + 1 + i - half + (i < half ? 0 : 1));
+      const now = `${column},${p.kills},${out},${p.id === s.id}`;
+      if (now === face.now) return;
+      face.now = now;
+      face.li.style.gridColumn = column;
+      face.li.classList.toggle('out', out);
+      face.li.classList.toggle('me', p.id === s.id);
+      face.li.lastElementChild!.textContent = String(p.kills);
+    });
+    const me = players.find((p) => p.id === s.id);
+    if (!me) return;
+    const put = (id: string, text: string) => { if ($(id).textContent !== text) $(id).textContent = text; };
+    put('hp', String(Math.max(0, Math.ceil(me.hp))));
+    put('who', s.roster.get(s.id)?.name ?? '');
+    put('charge', String(Math.floor(me.focus)));
+    $('hud').style.setProperty('--mine', PALETTE[s.roster.get(s.id)?.color ?? 0].tint);
+    const near = this.radar.draw(me, players.filter((p) => p !== me && isAlive(p)).map((p) => ({ x: p.x, z: p.z, yaw: p.yaw, color: PALETTE[s.roster.get(p.id)?.color ?? 0].tint })), yaw);
+    put('nearest', near < Infinity ? `${Math.round(near)} m` : '');
   }
 
   update(s: Session, showDelay: boolean, solo?: Status) {

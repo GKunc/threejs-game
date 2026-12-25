@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from '../solo/isles';
 import { onShelf, once } from './shelf';
-import { Stuff, type StuffId, likely } from './surface';
+import { Stuff, type StuffId, likely, upright } from './surface';
 
 /** Bakes everything in a group that never moves into one mesh per material, so that it's drawn in one go. */
 export function fuse(group: THREE.Object3D) {
@@ -104,7 +104,10 @@ export class Masonry {
     const half = box && [(box.width / 2) * size[0], (box.height / 2) * size[1], (box.depth / 2) * size[2]];
     const lay = new Float32Array(n * 2);
     const edge = new Float32Array(n * 4);
-    const [ou, ov] = [this.shift(), this.shift()];
+    const stands = upright(stuff);
+    const [ou, ov] = [this.shift(), stands ? 0 : this.shift()];
+    // Courses go all the way round a tower.
+    const drum = stands && g.type === 'CylinderGeometry' ? Math.max((g as THREE.CylinderGeometry).parameters.radiusTop, (g as THREE.CylinderGeometry).parameters.radiusBottom) * size[0] : 0;
     const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     const scale = new THREE.Vector3(...size);
     for (let i = 0; i < n; i += 3) {
@@ -113,9 +116,16 @@ export class Masonry {
       const m = [Math.abs(side.x), Math.abs(side.y), Math.abs(side.z)];
       const flat = m[0] >= m[1] && m[0] >= m[2] ? 0 : m[1] >= m[2] ? 1 : 2;
       let [a, b] = [(flat + 1) % 3, (flat + 2) % 3];
-      if (long[b] > long[a]) [a, b] = [b, a];
+      if (stands) [a, b] = flat === 1 ? [0, 2] : [flat === 0 ? 2 : 0, 1];
+      else if (long[b] > long[a]) [a, b] = [b, a];
+      const middle = drum && Math.atan2(v[0].z + v[1].z + v[2].z, v[0].x + v[1].x + v[2].x);
       for (let k = 0; k < 3; k++) {
-        const [s, t] = [v[k].getComponent(a), v[k].getComponent(b)];
+        const t = v[k].getComponent(b);
+        let s = v[k].getComponent(a);
+        if (drum && flat !== 1) {
+          const off = Math.atan2(v[k].z, v[k].x) - middle;
+          s = (middle + Math.atan2(Math.sin(off), Math.cos(off))) * drum;
+        }
         lay.set([s + ou, t + ov], (i + k) * 2);
         // Centred, because that's how boxes come.
         if (half) edge.set([s, t, half[a], half[b]], (i + k) * 4);

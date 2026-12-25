@@ -24,6 +24,8 @@ import { detail } from './sdf';
 import { Session } from './session';
 import { Stage, isLevel, rich } from './stage';
 import { store } from './store';
+import { SEA } from './town/build';
+import { TownView } from './town/view';
 import { LocalRoom, findQuickRoom, joinRoom } from './transport';
 import type { BeastKind } from '../vale/beasts';
 import { Chart } from './vale/chart';
@@ -97,7 +99,9 @@ $('start').addEventListener('click', (e) => {
 });
 $('isles').addEventListener('click', () => startSolo());
 // Whoever is about to press it would rather not wait.
-for (const near of ['pointerenter', 'focus']) $('isles').addEventListener(near, () => void ordered(['isles'], true));
+for (const [button, place] of [['isles', 'isles'], ['practice', 'town'], ['quick', 'town'], ['friends', 'town']]) {
+  for (const near of ['pointerenter', 'focus']) $(button).addEventListener(near, () => void ordered([place], true));
+}
 $('down').addEventListener('click', () => startVale());
 $('quick').addEventListener('click', () => {
   if (inviteCode) {
@@ -108,12 +112,15 @@ $('quick').addEventListener('click', () => {
   }
 });
 $('friends').addEventListener('click', () => void playOnline(newRoomCode(), true));
-$('practice').addEventListener('click', () => {
+$('practice').addEventListener('click', () => startPractice());
+function startPractice() {
   sound.unlock();
+  if (!town) return void soon('Opening the gates of the old town.', townBuilt(), () => { settle(); startPractice(); });
   begin('practice');
   local = new LocalRoom(session, player());
+  openEyes();
   controls.capture();
-});
+}
 
 function setInvite(code: string) {
   inviteCode = code;
@@ -131,7 +138,10 @@ async function playOnline(code: string | undefined, host: boolean) {
   $('notice').textContent = 'Joining…';
   const next = new Session();
   try {
+    const built = townBuilt();
     const room = code ?? await findQuickRoom();
+    await built;
+    settle();
     await joinRoom(next, room, player(), !code, (why) => {
       if (session === next) toMenu(why);
     });
@@ -166,11 +176,26 @@ function raise() {
   }
   return world;
 }
-/** The vale is there behind the menu, the isles when you're up on them. A match has the abbey floor to itself. */
+/** Where matches are fought. The rules think it's the abbey floor, and it's the same size and has the same things on it. */
+let town: TownView | undefined;
+/** Its shapes, and the letters people's names are written in there: nobody waits long for those, or minds if they don't come. */
+const townBuilt = () => Promise.all([ordered(['town'], true), Promise.race([document.fonts.load("600 20px 'Barlow Condensed'").catch(() => {}), new Promise((r) => setTimeout(r, 1500))])]);
+/** Builds the old town the first time it's needed. */
+function settle() {
+  if (town) return;
+  const view = town = new TownView(stage.level, stage.slowly);
+  view.root.visible = false;
+  stage.onLevel.push((level) => view.quality(level, stage.slowly));
+  stage.scene.add(view.root);
+}
+const inTown = () => mode === 'practice' || mode === 'online';
+/** The vale is there behind the menu, the isles when you're up on them, and the old town during a match. */
 function showPlace() {
   if (world) world.view.root.visible = mode === 'solo';
   if (mode !== 'vale') vale?.show(mode === 'menu');
-  if (mode === 'solo' || mode === 'practice' || mode === 'online') stage.go(mode === 'solo' ? 'isles' : 'abbey');
+  if (town) town.root.visible = inTown();
+  if (mode === 'solo') stage.go('isles');
+  else if (town && inTown()) stage.go('town', town.outdoors);
 }
 
 const path = new PathScreen(progress, isles, {
@@ -396,6 +421,7 @@ function begin(next: Mode, s = new Session()) {
   vale?.stop();
   beasts.clear();
   mode = next;
+  $('radar').hidden = $('weapon').hidden = !inTown();
   showPlace();
   for (const f of fighters.values()) f.dispose();
   for (const b of thrown.values()) b.removeFromParent();
@@ -420,10 +446,10 @@ function begin(next: Mode, s = new Session()) {
   $('pause').hidden = true;
   $('board').hidden = true;
   document.body.dataset.screen = next === 'menu' ? 'menu' : 'game';
-  document.body.dataset.world = next === 'vale' ? 'vale' : '';
+  document.body.dataset.world = next === 'vale' ? 'vale' : inTown() ? 'town' : '';
   $('hud').classList.toggle('solo', next === 'solo' || next === 'vale');
   // A match doesn't wait for the valley.
-  if ((next === 'practice' || next === 'online') && (stage.waiting || $('eyes').classList.contains('shut'))) openEyes();
+  if (inTown() && (stage.waiting || $('eyes').classList.contains('shut'))) openEyes();
 }
 
 function toMenu(why = '') {
@@ -535,6 +561,7 @@ function onEvents(events: GameEvent[]) {
       } else if (!mute() && e[2] === session.id) hud.banner('Over the edge', 1100);
     } else if (e[0] === 'kill') {
       if (e[3] !== 'fall') effects.burst(p, f.color);
+      else if (inTown()) effects.spark(new THREE.Vector3(p.x, SEA + 0.4, p.z), 0xffffff, 60, 9);
       sound.burst(loudness(p) * (e[3] === 'fall' ? 0.4 : 1));
       if (!mute()) hud.kill(session, e[1], e[2], e[3]);
     }
@@ -746,6 +773,7 @@ function frame(now: number) {
     } else if (journey) soloFrame(journey);
     else {
       hud.leader(session, view.players);
+      hud.match(session, view.players, controls.yaw);
       hud.board(session, view.players, $('pause').hidden && (controls.scoreboard || session.phase === 'results'));
     }
   } else {
@@ -759,6 +787,7 @@ function frame(now: number) {
   guides.update(saga?.status ?? journey?.status, view.players, stage.camera, t);
   if (world?.view.root.visible) world.view.update(t, dt, stage.camera, { progress, rung: journey?.rung ?? nobodyRang }, stage.level === 'low');
   if (saga) vale!.view.update(t, dt, stage.camera, focus, saga, stage.level);
+  if (town?.root.visible) town.update(t, stage.camera);
   effects.update(dt);
   // Until there's something behind the menu, the night does.
   if (mode !== 'menu' || vale) stage.render(dt, t, focus); else stage.prepare();
@@ -774,4 +803,4 @@ $('eyes').classList.add('shut');
 void inTheValley.then(backdrop);
 
 // Lets the browser tests look inside without adding anything to the page.
-if (location.hostname === 'localhost') Object.assign(window, { game: { get session() { return session; }, get journey() { return journey; }, get world() { return world; }, get vale() { return vale; }, progress, controls, stage, fighters } });
+if (location.hostname === 'localhost') Object.assign(window, { game: { get session() { return session; }, get journey() { return journey; }, get world() { return world; }, get vale() { return vale; }, get town() { return town; }, progress, controls, stage, fighters } });

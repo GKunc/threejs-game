@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fontsource-variable/grenze-gotisch": "^5.3.1",
+    "@fontsource/barlow-condensed": "^6.0.0",
     "@fontsource/grenze": "^5.3.1",
     "three": "^0.188.0"
   },

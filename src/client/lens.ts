@@ -360,7 +360,7 @@ export class Lens {
     });
 
     this.joinPass = full(`${PLACE} ${AIRY} ${SUNLIT}
-      uniform highp sampler2D depth; uniform sampler2D scene, light, beam, forms, ripples; uniform mat4 unview, view; uniform vec3 eye; uniform float near, far, water, beaming; uniform vec2 texel, half_;
+      uniform highp sampler2D depth; uniform sampler2D scene, light, beam, forms, ripples; uniform mat4 unview, view; uniform vec3 eye; uniform float near, far, water, level, beaming; uniform vec2 texel, half_;
       float z(vec2 p) { float d = texture2D(depth, p).r * 2.0 - 1.0; return 2.0 * near * far / (far + near - d * (far - near)); }
       /** Something drawn at half the size, taken from whichever corner is on the same thing as this pixel. */
       vec4 fine(sampler2D from, float here) {
@@ -423,8 +423,8 @@ export class Lens {
         vec3 paint = clamp(col / max(bright, 0.02), 0.0, 1.0);
         col = col * open + lit.rgb * mix(vec3(dot(paint, vec3(0.33))), paint, 0.8) * 0.75 * (1.0 - lost);
 
-        if (water > 0.5 && way.y < -0.0001 && eye.y > 0.02) {
-          float t = -eye.y / way.y;
+        if (water > 0.5 && way.y < -0.0001 && eye.y > level + 0.02) {
+          float t = (level - eye.y) / way.y;
           vec3 w = eye + way * t;
           if (t < here && max(abs(w.x), abs(w.z)) < water) {
             float away = t * length(way);
@@ -434,7 +434,7 @@ export class Lens {
             float bed = z(bent);
             if (bed < t + 0.02) { bent = at; bed = here; }
             vec3 under = mat3(unview) * placed(bent, bed) + eye;
-            float deep = max(-under.y, 0.0), path = max(bed - t, 0.0) * length(way);
+            float deep = max(level - under.y, 0.0), path = max(bed - t, 0.0) * length(way);
             float sunny = sunTo(w + vec3(0.0, 0.1, 0.0)) * (1.0 - airy.wet * 0.7);
             vec3 all = airy.mid * 0.75 + airy.glow * sunny * max(airy.sun.y, 0.1) * 0.5;
             // Light in shallow water runs in nets over the bottom.
@@ -468,7 +468,7 @@ export class Lens {
         gl_FragColor = vec4(col, 1.0);
       }`, {
       lens: u.lens, airy: u.airy, depth: u.depth, scene: u.scene, forms: u.forms, light: U(null), beam: U(null), ripples: U(null), unview: u.unview, view: u.view, eye: u.eye, near: u.near, far: u.far,
-      water: U(0), beaming: U(1), texel: u.texel, half_: U(new THREE.Vector2()),
+      water: U(0), level: U(0), beaming: U(1), texel: u.texel, half_: U(new THREE.Vector2()),
       shade0: u.shade0, shade1: u.shade1, shade2: u.shade2, cast0: u.cast0, cast1: u.cast1, cast2: u.cast2, casts: u.casts,
     }, { depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth });
     this.fresh = true;
@@ -507,8 +507,8 @@ export class Lens {
     this.quad.render(this.renderer);
   }
 
-  /** `water` is half the width of the land that has water at height nought, if any has. */
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, sun: Cascades, o: { dt: number; time: number; bright: number; water: number; ripples: THREE.Texture | null; soft: number; focus: number; bloom: number }) {
+  /** `water` is half the width of the land that has water, if any has, and `level` how high it stands. */
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, sun: Cascades, o: { dt: number; time: number; bright: number; water: number; level: number; ripples: THREE.Texture | null; soft: number; focus: number; bloom: number }) {
     const { renderer, u, craft } = this;
     const { autoClear } = renderer;
     renderer.autoClear = true;
@@ -553,7 +553,7 @@ export class Lens {
       this.beam.reverse();
       this.pass(this.keepPass, this.beam[0], { now: this.rays.texture, old: this.beam[1].texture, texel: half });
     }
-    this.pass(this.joinPass, this.whole, { light: this.smooth.texture, beam: this.beam[0].texture, beaming: craft.beams ? 1 : 0, water: o.ripples ? o.water : 0, ripples: o.ripples, half_: half });
+    this.pass(this.joinPass, this.whole, { light: this.smooth.texture, beam: this.beam[0].texture, beaming: craft.beams ? 1 : 0, water: o.ripples ? o.water : 0, level: o.level, ripples: o.ripples, half_: half });
 
     // Then whatever you can see through, over the top. The shadows are drawn already.
     renderer.autoClear = false;

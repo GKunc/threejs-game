@@ -17,10 +17,10 @@ export type Level = (typeof LEVELS)[number];
 export const isLevel = (s: string | null): s is Level => LEVELS.includes(s as Level);
 /** The levels whose picture goes through the lens. */
 export const rich = (level: Level) => level === 'high' || level === 'ultra';
-/** The abbey floor by itself, the isles round it, or the land underneath. */
-export type Where = 'abbey' | 'isles' | 'vale';
-/** What the lens has to know about a place: its sun, and how far its water goes. */
-export interface Outdoors { fog: THREE.Fog; sun: Cascades; water: number; ripples: THREE.Texture }
+/** The isles, the land underneath, or the old town, where matches are fought. */
+export type Where = 'isles' | 'vale' | 'town';
+/** What the lens has to know about a place: its sun, how far its water goes, and how high it stands if not at nought. */
+export interface Outdoors { fog: THREE.Fog; sun: Cascades; water: number; level?: number; ripples: THREE.Texture }
 
 /** The most pixels each level draws, however big the window is. */
 const PIXELS: Record<Level, number> = { low: 1.3e6, medium: 3.2e6, high: 2.4e6, ultra: 3.9e6 };
@@ -30,7 +30,7 @@ const SHARES = [1, 0.8, 0.66];
 /** Every shader is written for so many lamps, and would have to be written again for one more. So there are always as many. */
 const LAMPS = 12;
 /** The lowest level doesn't let blades light anything, so there are never more than these. */
-const FEW: Record<Where, number> = { abbey: 2, isles: 2, vale: 6 };
+const FEW: Record<Where, number> = { isles: 2, vale: 6, town: 2 };
 /** What nobody ever sees is on this layer. */
 const UNSEEN = 1 << 30;
 /** How long everybody waits for something new to be ready, in seconds, and for how many milliseconds of every frame it's worked on then and otherwise. */
@@ -66,10 +66,10 @@ export class Stage {
   /** When it is. */
   ready: Promise<void> = Promise.resolve();
   private drawn = false;
-  private where: Where = 'abbey';
+  private where: Where = 'isles';
   private outdoors?: Outdoors;
-  /** Told when the picture gets better or worse. */
-  onLevel: (level: Level) => void = () => {};
+  /** Whoever wants to be told when the picture gets better or worse. */
+  readonly onLevel: Array<(level: Level) => void> = [];
   private bright = 1;
   private soft = 0;
   private share = 0;
@@ -172,7 +172,7 @@ export class Stage {
       this.rehearsal.pass(this.mirror.material);
     } else if (level === 'medium') for (const m of [this.bloom.materialHighPassFilter, ...this.bloom.separableBlurMaterials, this.bloom.compositeMaterial]) this.rehearsal.pass(m);
     this.arena.quality(level !== 'low', rich(level));
-    this.onLevel(level);
+    for (const tell of this.onLevel) tell(level);
     // A canvas that changes its size goes blank, so that waits as well.
     if (!this.drawn) this.resize();
   }
@@ -200,12 +200,12 @@ export class Stage {
   go(where: Where, outdoors?: Outdoors) {
     this.where = where;
     this.outdoors = outdoors;
-    this.arena.show(where !== 'vale');
-    this.arena.roam(where === 'isles');
+    const open = where !== 'isles';
+    this.arena.show(!open);
     if (outdoors) this.scene.fog = outdoors.fog;
-    this.bloom.strength = where === 'vale' ? 0.42 : 0.6;
-    this.bloom.threshold = where === 'vale' ? 0.9 : 0.82;
-    Object.assign(this.camera, where === 'vale' ? { near: 0.15, far: 1500 } : { near: 0.1, far: 900 });
+    this.bloom.strength = open ? 0.42 : 0.6;
+    this.bloom.threshold = open ? 0.9 : 0.82;
+    Object.assign(this.camera, open ? { near: 0.15, far: 1500 } : { near: 0.1, far: 900 });
     this.camera.updateProjectionMatrix();
     this.hold();
   }
@@ -234,7 +234,7 @@ export class Stage {
 
   /** `focus` is what the light should be sharpest around. */
   render(dt: number, t: number, focus: THREE.Vector3) {
-    if (this.where !== 'vale') this.arena.update(t, this.camera.position, focus);
+    if (this.where === 'isles') this.arena.update(t, this.camera.position, focus);
     this.scene.updateMatrixWorld();
     this.gather(focus);
     if (this.holding && !this.open()) return;
@@ -251,7 +251,7 @@ export class Stage {
       this.mirror.update(this.renderer);
       const o = this.outdoors;
       this.lens.render(this.scene, this.camera, o?.sun ?? this.arena.sun, {
-        dt, time: t, bright: this.bright * (o ? 0.92 : 1.05), water: o?.water ?? 0, ripples: o?.ripples ?? null, soft: this.soft, focus: Math.max(1, this.subject), bloom: o ? 0.055 + airy.night * 0.05 : 0.075,
+        dt, time: t, bright: this.bright * (o ? 0.92 : 1.05), water: o?.water ?? 0, level: o?.level ?? 0, ripples: o?.ripples ?? null, soft: this.soft, focus: Math.max(1, this.subject), bloom: o ? 0.055 + airy.night * 0.05 : 0.075,
       });
     } else this.composer.render(dt);
     this.adapt();

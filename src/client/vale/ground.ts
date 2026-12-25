@@ -36,7 +36,7 @@ export const GLSL = /* glsl */ `
 
 /** Everything about the ground that's only numbers, and takes a while to work out. */
 export const groundShapes = (land: Vale) => once('ground', () => ({
-  slopes: slopes(land.heights), grain: grain(), squares: STEPS.map(({ step }) => square(step)), beyond: beyond(), caster: caster(land.heights), seats: seats(MOST_BLADES),
+  slopes: slopes(land.heights), grain: once('grain', grain), squares: STEPS.map(({ step }) => square(step)), beyond: beyond(), caster: caster(land.heights), seats: seats(MOST_BLADES),
   spans: spans(land.heights),
 }));
 
@@ -453,6 +453,8 @@ function grain() {
   return data;
 }
 
+/** The same, for water anywhere else. */
+export const rippling = () => grainy(once('grain', grain));
 function grainy(data: Uint8Array) {
   const t = new THREE.DataTexture(data, 256, 256);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

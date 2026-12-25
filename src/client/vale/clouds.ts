@@ -23,10 +23,11 @@ export class Clouds {
   private whole = 0;
   private size = 0;
 
-  constructor() {
+  /** `cover` is how much of a dry sky they take up. */
+  constructor(cover = 0.44) {
     this.walk = new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, uniforms: { airy: { value: airy }, noise: { value: null }, now: { value: 0 }, steps: { value: 40 } }, vertexShader: PASS,
-      fragmentShader: `varying vec2 at; uniform highp sampler3D noise; uniform float now, steps; ${AIRY}
+      depthTest: false, depthWrite: false, uniforms: { airy: { value: airy }, noise: { value: null }, now: { value: 0 }, steps: { value: 40 }, cover: { value: cover } }, vertexShader: PASS,
+      fragmentShader: `varying vec2 at; uniform highp sampler3D noise; uniform float now, steps, cover; ${AIRY}
         const float LOW = 900.0, HIGH = 2300.0, ROUND = 42000.0;
         float shell(vec3 d, float h) { float b = d.y * ROUND; return -b + sqrt(b * b + 2.0 * ROUND * h + h * h); }
         float remap(float v, float a, float b) { return clamp((v - a) / (b - a), 0.0, 1.0); }
@@ -50,7 +51,7 @@ export class Clouds {
           if (r > 1.0) { gl_FragColor = vec4(0.0); return; }
           vec3 d = normalize(vec3(2.0 * p.x, 1.0 - r, 2.0 * p.y));
           float near = shell(d, LOW), far = min(shell(d, HIGH), near + 9000.0);
-          float cover = mix(0.44, 1.5, airy.wet);
+          float much_ = mix(cover, 1.5, airy.wet);
           float step_ = (far - near) / steps;
           float t = near + step_ * pebble(gl_FragCoord.xy + 0.5);
           float through = 1.0, sunny = 0.0, open = 0.0, away = 0.0;
@@ -61,12 +62,12 @@ export class Clouds {
             if (float(i) >= steps || through < 0.02) break;
             vec3 q = d * t;
             float up = (length(q + vec3(0.0, ROUND, 0.0)) - ROUND - LOW) / (HIGH - LOW);
-            float much = thick(q, up, cover, false);
+            float much = thick(q, up, much_, false);
             if (much > 0.003) {
               float shade = 0.0, l = 70.0;
               for (int k = 0; k < 5; k++) {
                 vec3 s = q + airy.sun * l;
-                shade += thick(s, (length(s + vec3(0.0, ROUND, 0.0)) - ROUND - LOW) / (HIGH - LOW), cover, k > 1) * l * 0.62;
+                shade += thick(s, (length(s + vec3(0.0, ROUND, 0.0)) - ROUND - LOW) / (HIGH - LOW), much_, k > 1) * l * 0.62;
                 l *= 1.75;
               }
               float lost = 1.0 - exp(-much * step_ * 0.011);
