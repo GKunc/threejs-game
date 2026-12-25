@@ -159,7 +159,9 @@ Skills, blades and robes only work in single player, so online duels stay even. 
 
 Your fighter moves immediately in your browser and is corrected by the server if they disagree. Other players are drawn about 130 ms in the past so they move smoothly, and the server allows for that when it judges whether your swing hit.
 
-There are no texture or sound files, and one set of models: the heads. Everything else is generated in code, so the download is about 700 KB.
+There are no texture or sound files, and one set of models: the heads. Everything else is generated in code, so the download is about 750 KB.
+
+Generating it takes a second or two of solid work, so other threads do it. `workshop.ts` hands out the orders, `workshop.worker.ts` makes the shapes, `crate.ts` packs them for the way back, and `shelf.ts` is where they end up. Code that needs a shape asks for it with `once(name, make)`: if it's on the shelf already, that's the one, and if it isn't, it's made there and then. So the game still works, only with a longer wait, in a browser that won't start another thread. To have something new made ahead of time, make it with `once` and add it to `RECIPES`.
 
 The heads are mixed from the base mesh and shapes of the [MakeHuman project](https://github.com/makehumancommunity/makehuman), which it gives away under CC0. None of its code is used. `tools/faces/people.py` says who has which features, and `tools/faces/build.py` turns that into `src/client/faces.ts`:
 
@@ -168,6 +170,10 @@ python3 tools/faces/build.py path/to/makehuman/makehuman/data
 ```
 
 `heads.ts` puts the heads together and lets their lids, lips and jaws move. `human.ts` sculpts the rest of the body, the hair and the beards out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. `gait.ts` decides where the feet go: one that's down stays where it is until it's lifted, and the hips, back and arms follow. To add a face, add a line to `PEOPLE` in `tools/faces/people.py`, run the command above, and add a line to `LOOKS` in `human.ts`. Blades are drawn in `swords.ts`, and cloaks, capes and quilting in `garb.ts`.
+
+A graphics card needs a moment to learn how to draw anything new, and `rehearsal.ts` sees to it that nobody notices: whatever is new isn't drawn before the card is ready for it, and a new place or another picture quality appears all at once. A shader is written for a fixed number of lamps, so `stage.ts` keeps `LAMPS` of them and gives them the look of whichever ones matter most. Hang up as many as you like, but don't take any out of the scene to save on shaders.
+
+Every separate thing in the picture costs the processor some time, however small it is. So everything somebody wears is one of two shapes, each with one material (`together` in `human.ts` and `outfit` in `flesh.ts`), and whatever there are many of is drawn in one go. Use `fill` in `masonry.ts` to say how many there are at the moment: with none, nothing is drawn at all.
 
 Add `?quality=low`, `medium` or `high` to the address to override the automatic graphics setting.
 

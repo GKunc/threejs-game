@@ -553,46 +553,77 @@ const TRIM = /* glsl */ `
     return vec2(clamp(line + diamond + flame + dot_, 0.0, 1.0), thread);
   }`;
 
-export function clothed<M extends Material>(m: M, { kind, coarse = 1, folds = 0, trim = false }: Cloth): M {
-  const layer = kind === 'leather' ? Stuff.leather : kind === 'metal' ? Stuff.metal : Stuff.cloth;
-  const scale = kind === 'cloth' ? 7.5 / coarse : kind === 'leather' ? 3 : 1.6;
-  return paint(m, `${kind} ${coarse} ${folds} ${trim}`, {
+/** One material can be several things at once, for `joined` shapes. Then each point says which by its `vPart`, and has to have been told before (see `outfit`). */
+export function clothed<M extends Material>(m: M, cloth: Cloth | Cloth[]): M {
+  const all = [cloth].flat();
+  /** A number that isn't the same for all of them, and something that only goes for some. */
+  const per = (of: (c: Cloth) => number) => { const v = all.map((c) => of(c).toFixed(5)); return new Set(v).size === 1 ? v[0] : `float[${v.length}](${v.join()})[vPart]`; };
+  const only = (which: (c: Cloth) => boolean, what: string) => { const v = all.map(which); return !v.includes(true) ? '' : v.includes(false) ? `if (bool[${v.length}](${v.join()})[vPart]) { ${what} }` : what; };
+  const [woven, tanned, beaten] = (['cloth', 'leather', 'metal'] as const).map((k) => (c: Cloth) => c.kind === k);
+  const creased = (c: Cloth) => !!c.folds, trimmed = (c: Cloth) => !!c.trim, trim = all.some(trimmed);
+  return paint(m, JSON.stringify(all), {
     vertexHead: trim ? 'attribute vec3 trim; varying vec3 vTrim;' : '', vertex: trim ? 'vTrim = trim;' : '',
     head: `${FOLDS} ${trim ? `varying vec3 vTrim; ${TRIM}` : ''} float crease = 0.5, gold = 0.0, skin_ = 0.5; vec3 lean_ = vec3(0.0);`,
     color: /* glsl */ `
-      vec4 sk = wrapped(vRest * ${scale.toFixed(3)}, normalize(vFacing), ${layer}, lean_);
+      vec4 sk = wrapped(vRest * ${per((c) => (woven(c) ? 7.5 / (c.coarse ?? 1) : tanned(c) ? 3 : 1.6))}, normalize(vFacing), int(${per((c) => (tanned(c) ? Stuff.leather : beaten(c) ? Stuff.metal : Stuff.cloth))}), lean_);
       vec3 no;
       vec4 broad = wrapped(vRest * 0.35, normalize(vFacing), ${Stuff.cloth}, no) * 0.5 + 0.5 * vec4(dapple(vRest.xy * 5.0 + vRest.z * 3.0));
       skin_ = sk.b;
       diffuseColor.rgb *= vColor.rgb;
       // Dyes made in a pot, from plants.
       diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.86) * (0.8 + broad.b * 0.4);
-      ${folds ? 'crease = folded(vRest); diffuseColor.rgb *= mix(1.0, 0.72 + 0.36 * smoothstep(0.05, 0.8, crease), 0.85);' : ''}
-      ${kind === 'cloth' ? `diffuseColor.rgb *= mix(1.0, 0.72 + sk.b * 0.56, smoothstep(0.0024, 0.0006, length(fwidth(vRest))));` : kind === 'leather' ? 'diffuseColor.rgb *= 0.45 + sk.b * 1.1;' : 'diffuseColor.rgb *= 0.7 + sk.b * 0.6;'}
-      ${kind === 'metal' ? '' : `
+      ${only(creased, 'crease = folded(vRest); diffuseColor.rgb *= mix(1.0, 0.72 + 0.36 * smoothstep(0.05, 0.8, crease), 0.85);')}
+      ${only(woven, 'diffuseColor.rgb *= mix(1.0, 0.72 + sk.b * 0.56, smoothstep(0.0024, 0.0006, length(fwidth(vRest))));')}
+      ${only(tanned, 'diffuseColor.rgb *= 0.45 + sk.b * 1.1;')}
+      ${only(beaten, 'diffuseColor.rgb *= 0.7 + sk.b * 0.6;')}
+      ${only((c) => !beaten(c), `
       // Roads are muddy, and a hem is the first to know.
       float mud = smoothstep(0.62, 0.32, vRest.y + (broad.b - 0.5) * 0.35) * step(abs(vRest.x), 0.45) * 0.7;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.06, 0.038) * (0.6 + sk.b), mud * 0.62);
-      diffuseColor.rgb *= 1.0 - airy.wet * ${kind === 'cloth' ? '0.42' : '0.2'};`}
-      ${trim ? `
+      diffuseColor.rgb *= 1.0 - airy.wet * ${per((c) => (woven(c) ? 0.42 : 0.2))};`)}
+      ${only(trimmed, `
       if (vTrim.z > 0.5) {
         vec2 s = sewn(vTrim);
         float near_ = smoothstep(0.004, 0.0012, fwidth(vTrim.y));
         gold = s.x * mix(0.55, 1.0, near_);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.45, 0.17) * mix(0.8, s.y, near_), gold * 0.85);
-      }` : ''}`,
+      }`)}`,
     normal: /* glsl */ `
       // Threads too small to see are only a nuisance.
       float clear_ = smoothstep(0.0021, 0.0006, length(fwidth(vRest)));
-      normal = normalize(normal + vTurn * lean_ * faceDirection * clear_ * ${kind === 'cloth' ? '0.55' : kind === 'leather' ? '0.5' : '0.3'});
-      ${folds ? `press(normal, crease * ${folds.toFixed(4)} * (0.75 + vBend * 0.9));` : ''}
-      ${trim ? 'press(normal, gold * 0.0007);' : ''}`,
-    rough: kind === 'cloth' ? 'roughnessFactor = mix(0.96, 0.55, gold); roughnessFactor = mix(roughnessFactor, 0.5, airy.wet * 0.7);'
-      : kind === 'leather' ? 'roughnessFactor = mix(clamp(0.72 - (skin_ - 0.4) * 0.5, 0.35, 0.95), 0.3, airy.wet * 0.7);' : 'roughnessFactor = clamp(0.5 - (skin_ - 0.5) * 0.5, 0.2, 0.8);',
+      normal = normalize(normal + vTurn * lean_ * faceDirection * clear_ * ${per((c) => (woven(c) ? 0.55 : tanned(c) ? 0.5 : 0.3))});
+      ${only(creased, `press(normal, crease * ${per((c) => c.folds ?? 0)} * (0.75 + vBend * 0.9));`)}
+      ${only(trimmed, 'press(normal, gold * 0.0007);')}`,
+    rough: `
+      ${only(woven, 'roughnessFactor = mix(0.96, 0.55, gold); roughnessFactor = mix(roughnessFactor, 0.5, airy.wet * 0.7);')}
+      ${only(tanned, 'roughnessFactor = mix(clamp(0.72 - (skin_ - 0.4) * 0.5, 0.35, 0.95), 0.3, airy.wet * 0.7);')}
+      ${only(beaten, 'roughnessFactor = clamp(0.5 - (skin_ - 0.5) * 0.5, 0.2, 0.8);')}`,
     // Loose fibres catch the light at the edges.
-    light: kind === 'cloth' ? /* glsl */ `
+    light: all.some(woven) ? /* glsl */ `
       ${USUAL}
-      float soft = saturate((d + 0.18) / 1.18), rim = 1.0 - saturate(dot(N, V));
-      reflectedLight.directDiffuse += C * D * (soft - saturate(d) + soft * rim * rim * rim * 0.7);` : undefined,
+      ${only(woven, `float soft = saturate((d + 0.18) / 1.18), rim = 1.0 - saturate(dot(N, V));
+      reflectedLight.directDiffuse += C * D * (soft - saturate(d) + soft * rim * rim * rim * 0.7);`)}` : undefined,
   });
+}
+
+/** What one of several things in one material looks like, before anything is painted on. */
+export interface Worn extends Cloth { color: THREE.Color; rough: number; metal?: number; /** How much it shines by itself. */ lit?: number }
+/** Lets one material have as many colours as a `joined` shape has parts. */
+export function outfit<M extends Material>(m: M, worn: Worn[]): M {
+  clothed(m, worn.map(({ kind, coarse, folds, trim }) => ({ kind, coarse, folds, trim })));
+  const looks = { value: worn.map(({ color: c, rough }) => new THREE.Vector4(c.r, c.g, c.b, rough)) };
+  const shines = { value: worn.map(({ color: c, lit = 0, metal = 0 }) => new THREE.Vector4(c.r * lit, c.g * lit, c.b * lit, metal)) };
+  const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (s, r) => {
+    before(s, r);
+    Object.assign(s.uniforms, { looks, shines });
+    s.vertexShader = `attribute float part; flat varying int vPart;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = int(part);');
+    s.fragmentShader = `uniform vec4 looks[${worn.length}], shines[${worn.length}]; flat varying int vPart;\n${s.fragmentShader}`
+      .replace('vec4( diffuse, opacity )', 'vec4( looks[vPart].rgb, opacity )')
+      .replace('totalEmissiveRadiance = emissive', 'totalEmissiveRadiance = shines[vPart].rgb')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = looks[vPart].a;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = shines[vPart].a;');
+  };
+  m.customProgramCacheKey = () => `${key()} outfit`;
+  return m;
 }

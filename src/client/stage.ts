@@ -5,9 +5,10 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { buildArena } from './arena';
 import { type Cascades, Mirror, airy, changeTheAir } from './atmosphere';
-import { CRAFT, Lens } from './lens';
+import { CRAFT, Lens, part } from './lens';
+import { Rehearsal } from './rehearsal';
 import { store } from './store';
-import { drawSkins } from './surface';
+import { drawSkins, planSkins } from './surface';
 
 changeTheAir();
 
@@ -26,6 +27,15 @@ const PIXELS: Record<Level, number> = { low: 1.3e6, medium: 3.2e6, high: 2.4e6, 
 const SHARPEST: Record<Level, number> = { low: 1, medium: 1.25, high: 1.5, ultra: 2 };
 /** Before giving up on a level, it's drawn a little coarser. */
 const SHARES = [1, 0.8, 0.66];
+/** Every shader is written for so many lamps, and would have to be written again for one more. So there are always as many. */
+const LAMPS = 12;
+/** The lowest level doesn't let blades light anything, so there are never more than these. */
+const FEW: Record<Where, number> = { abbey: 2, isles: 2, vale: 6 };
+/** What nobody ever sees is on this layer. */
+const UNSEEN = 1 << 30;
+/** How long everybody waits for something new to be ready, in seconds, and for how many milliseconds of every frame it's worked on then and otherwise. */
+const PATIENCE = 6;
+const [HURRY, CALM] = [14, 3];
 
 /** Renderer, scene and camera. Lowers its own quality if the machine can't keep up. */
 export class Stage {
@@ -45,6 +55,17 @@ export class Stage {
   private readonly lens: Lens;
   private readonly mirror = new Mirror();
   private readonly arena: ReturnType<typeof buildArena>;
+  private readonly rehearsal: Rehearsal;
+  /** The lamps that are drawn, and the ones people carry about and hang up. The strongest of those are what these look like. */
+  private readonly lamps: THREE.PointLight[] = [];
+  private readonly hung: THREE.PointLight[] = [];
+  /** Whether everybody is waiting for something new to be ready. Until then the last picture stays up. */
+  private holding = false;
+  private since = 0;
+  private begin = () => {};
+  /** When it is. */
+  ready: Promise<void> = Promise.resolve();
+  private drawn = false;
   private where: Where = 'abbey';
   private outdoors?: Outdoors;
   /** Told when the picture gets better or worse. */
@@ -61,6 +82,11 @@ export class Stage {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
+    // Asking whether a shader is any good takes as long as making it. Only while somebody's working on them.
+    this.renderer.debug.checkShaderErrors = location.hostname === 'localhost';
+    this.rehearsal = new Rehearsal(this.renderer);
+    // Once a frame is enough.
+    this.scene.matrixWorldAutoUpdate = false;
     this.arena = buildArena(this.scene);
 
     this.composer = new EffectComposer(
@@ -111,19 +137,44 @@ export class Stage {
     this.setLevel(level ?? this.guess(false));
   }
 
+  /** Nothing new gets drawn until all of it can be. */
+  private hold() {
+    if (!this.holding) this.ready = new Promise((r) => { this.begin = r; });
+    this.holding = true;
+    this.since = performance.now();
+    const many = this.level === 'low' ? FEW[this.where] : LAMPS;
+    while (this.lamps.length > many) this.lamps.pop()!.removeFromParent();
+    while (this.lamps.length < many) {
+      const l = new THREE.PointLight(0, 0);
+      l.layers.mask = -1;
+      this.lamps.push(l);
+      this.scene.add(l);
+    }
+  }
+  /** Whether there's something to wait for. */
+  get waiting() { return this.holding; }
+  /** Learns what's needed before there's anything to see. */
+  prepare() { this.rehearsal.work(this.scene, this.camera, HURRY); }
+
   private setLevel(level: Level) {
     this.level = level;
+    this.rehearsal.forget();
+    this.rehearsal.screen = level === 'low';
+    this.hold();
     airy.rich = rich(level) ? 1 : 0;
     airy.beams = 0;
     this.scene.environment = rich(level) ? this.mirror.texture : null;
     this.scene.environmentIntensity = 0.8;
     if (rich(level)) {
       this.lens.fit(CRAFT[level as 'high' | 'ultra']);
-      drawSkins(this.renderer, level === 'ultra' && !this.slowly ? 1024 : 512);
-    }
+      for (const m of planSkins(level === 'ultra' && !this.slowly ? 1024 : 512)) this.rehearsal.pass(m, { often: false });
+      for (const m of this.lens.passes) this.rehearsal.pass(m, { screen: m === this.lens.passes.at(-1) });
+      this.rehearsal.pass(this.mirror.material);
+    } else if (level === 'medium') for (const m of [this.bloom.materialHighPassFilter, ...this.bloom.separableBlurMaterials, this.bloom.compositeMaterial]) this.rehearsal.pass(m);
     this.arena.quality(level !== 'low', rich(level));
     this.onLevel(level);
-    this.resize();
+    // A canvas that changes its size goes blank, so that waits as well.
+    if (!this.drawn) this.resize();
   }
 
   private resize() {
@@ -156,6 +207,7 @@ export class Stage {
     this.bloom.threshold = where === 'vale' ? 0.9 : 0.82;
     Object.assign(this.camera, where === 'vale' ? { near: 0.15, far: 1500 } : { near: 0.1, far: 900 });
     this.camera.updateProjectionMatrix();
+    this.hold();
   }
 
   /** Moves what the camera's looking at to one side, as a share of the screen, and brightens everything. With nothing, puts it all back. */
@@ -183,6 +235,9 @@ export class Stage {
   /** `focus` is what the light should be sharpest around. */
   render(dt: number, t: number, focus: THREE.Vector3) {
     if (this.where !== 'vale') this.arena.update(t, this.camera.position, focus);
+    this.scene.updateMatrixWorld();
+    this.gather(focus);
+    if (this.holding && !this.open()) return;
     this.soft += ((this.subject > 0 ? 1 : 0) - this.soft) * (1 - Math.exp(-5 * dt));
     if (this.soft < 0.002 && !this.subject) this.soft = 0;
     airy.fill = this.soft * 0.5;
@@ -200,6 +255,54 @@ export class Stage {
       });
     } else this.composer.render(dt);
     this.adapt();
+  }
+
+  /** Looks over everything there is to see: who's new, and which lamps are lit. */
+  private gather(focus: THREE.Vector3) {
+    const { hung, lamps } = this;
+    const sorted = rich(this.level);
+    hung.length = 0;
+    this.rehearsal.look(this.scene, (o) => {
+      if (!(o as THREE.PointLight).isPointLight) { if (sorted) part(o); return; }
+      const l = o as THREE.PointLight;
+      if (l.layers.mask === -1) return;
+      l.layers.mask = UNSEEN;
+      if (l.intensity > 0) hung.push(l);
+    });
+    // Too many to have them all? Then the ones whose light is farthest from what everybody's looking at go without.
+    if (hung.length > lamps.length) {
+      const off = (l: THREE.PointLight) => here.setFromMatrixPosition(l.matrixWorld).distanceTo(focus) - l.distance;
+      hung.sort((a, b) => off(a) - off(b));
+    }
+    lamps.forEach((lamp, i) => {
+      const l = hung[i] as THREE.PointLight | undefined;
+      lamp.intensity = l?.intensity ?? 0;
+      if (!l) return;
+      lamp.color.copy(l.color);
+      Object.assign(lamp, { distance: l.distance, decay: l.decay });
+      lamp.position.setFromMatrixPosition(l.matrixWorld);
+      lamp.updateMatrixWorld();
+    });
+    this.rehearsal.work(this.scene, this.camera, this.holding ? HURRY : CALM);
+  }
+
+  /** Whether the show can go on. */
+  private open() {
+    this.lastFrame = performance.now();
+    if (!this.rehearsal.idle) {
+      if (performance.now() - this.since < PATIENCE * 1000) return false;
+      this.rehearsal.giveUp();
+    }
+    this.holding = false;
+    this.settle = Math.max(this.settle, 2);
+    drawSkins(this.renderer);
+    if (this.drawn) this.resize();
+    this.drawn = true;
+    this.outdoors?.sun.again();
+    this.arena.sun.again();
+    this.rehearsal.readAhead(this.scene);
+    this.begin();
+    return true;
   }
 
   private adapt() {
@@ -226,3 +329,5 @@ export class Stage {
     }
   }
 }
+
+const here = new THREE.Vector3();

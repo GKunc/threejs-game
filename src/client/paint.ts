@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { seeded } from '../solo/isles';
 
+/** There's nothing to paint on where the other threads are, and nobody there to look at it. */
+const PAPER = typeof document !== 'undefined';
 function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
   c.width = w;
@@ -17,6 +19,7 @@ const shade = (hex: string, k: number) => `#${new THREE.Color(hex).multiplyScala
 
 /** Flagstones for the circles where trials are fought. */
 export function ringStones() {
+  if (!PAPER) return new THREE.Texture();
   const S = 1024;
   const { c, g } = canvas(S, S);
   const rnd = seeded(5);
@@ -55,6 +58,7 @@ export function ringStones() {
 
 /** Fine mottling laid over the grass so it holds up when you look at your feet. */
 export function groundGrain() {
+  if (!PAPER) return new THREE.Texture();
   const S = 256;
   const { c, g } = canvas(S, S);
   const rnd = seeded(12);
@@ -84,6 +88,7 @@ export function groundGrain() {
 
 /** A soft round glow, for lights and sparks. */
 export function softDot() {
+  if (!PAPER) return new THREE.Texture();
   const { c, g } = canvas(64, 64);
   const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   fade.addColorStop(0, 'rgba(255,255,255,1)');

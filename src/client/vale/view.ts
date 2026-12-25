@@ -5,20 +5,21 @@ import { KILNS, WAYSIDE } from '../../vale/places';
 import { CHEST_FLAG } from '../../vale/state';
 import { seeded } from '../../solo/isles';
 import { Cascades, FAR_SHADE, MID_SHADE } from '../atmosphere';
+import { fill } from '../masonry';
 import { softDot } from '../paint';
 import { PALETTE } from '../palette';
 import { type Level, type Outdoors, rich } from '../stage';
 import { air, rainAt, shine } from './air';
 import { Hazards } from './hazards';
 import { Animal, GRAZING, IDLE } from './creature';
-import { GLSL, Ground } from './ground';
+import { GLSL, Ground, MOST_BLADES } from './ground';
 import { Heavens } from './heavens';
 import { Living } from './living';
 import { Undergrowth } from './undergrowth';
 import { type Bake, Woods } from './woods';
 import { Works } from './works';
 
-const BLADES: Record<Level, number> = { low: 9000, medium: 20000, high: 34000, ultra: 56000 };
+const BLADES: Record<Level, number> = { low: 9000, medium: 20000, high: 34000, ultra: MOST_BLADES };
 const LAMPS = 4;
 /** Half the width of the ground that gets sharp shadows, plainly drawn and richly. The rich picture has two wider ones round it. */
 const SHADE = [34, 24];
@@ -56,7 +57,7 @@ export class ValeView {
   private readonly hazards: Hazards;
 
   constructor(private readonly land: Vale, bake: Bake, level: Level, slowly = false) {
-    this.ground = new Ground(land, BLADES.ultra);
+    this.ground = new Ground(land);
     this.woods = new Woods(land, bake);
     this.under = new Undergrowth(GLSL, this.ground.maps, land);
     this.works = new Works(land);
@@ -84,7 +85,7 @@ export class ValeView {
     ], 3));
     this.traces = new THREE.InstancedMesh(print, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false }), 260);
     this.traces.frustumCulled = false;
-    this.traces.count = 0;
+    fill(this.traces, 0);
     this.traces.renderOrder = 3;
     this.root.add(this.traces);
     const map = softDot();
@@ -107,7 +108,7 @@ export class ValeView {
     this.ground.quality(rich(level));
     this.woods.quality(level);
     this.under.quality(level);
-    this.ground.thin(BLADES[level] / BLADES.ultra);
+    this.ground.thin(BLADES[level] / MOST_BLADES);
   }
 
   update(t: number, dt: number, camera: THREE.PerspectiveCamera, focus: THREE.Vector3, saga: Saga | undefined, level: Level, hour = saga?.save.hour ?? 17.6, day = saga?.save.day ?? 1) {
@@ -235,8 +236,7 @@ export class ValeView {
       this.tracesOf = trail;
       const mine = trail.slice(0, 260);
       mine.forEach((p, i) => this.traces.setMatrixAt(i, m1.makeRotationY(p.yaw).setPosition(p.x, p.y + 0.06, p.z)));
-      this.traces.count = mine.length;
-      this.traces.instanceMatrix.needsUpdate = true;
+      fill(this.traces, mine.length);
     }
     if (trail.length) {
       // Heard more than seen: it shows through whatever is in the way, but not from far off, and it chimes along the path.

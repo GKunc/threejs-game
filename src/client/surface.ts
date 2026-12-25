@@ -171,11 +171,12 @@ const PICTURES: string[] = [
 const skins: THREE.IUniform<THREE.Texture | null> = { value: null };
 let across = 0;
 
-/** Draws them all, if they aren't there yet or somebody wants them finer. */
-export function drawSkins(renderer: THREE.WebGLRenderer, size: number) {
-  if (across >= size) return;
-  across = size;
-  skins.value?.dispose();
+interface Easel { size: number; rough: THREE.WebGLRenderTarget; all: THREE.WebGLArrayRenderTarget; pictures: THREE.ShaderMaterial[]; lean: THREE.ShaderMaterial }
+let easel: Easel | undefined;
+
+/** Gets ready to draw them all, if they aren't there yet or somebody wants them finer. Gives back what the card has to learn for that. */
+export function planSkins(size: number): THREE.Material[] {
+  if (Math.max(across, easel?.size ?? 0) >= size) return [];
   const rough = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const all = new THREE.WebGLArrayRenderTarget(size, size, PICTURES.length, {
     depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8,
@@ -193,15 +194,25 @@ export function drawSkins(renderer: THREE.WebGLRenderer, size: number) {
         gl_FragColor = vec4(normalize(vec3(d, 1.0)).xy * 0.5 + 0.5, clamp(c.g, 0.0, 1.0), clamp(c.r, 0.0, 1.0));
       }`,
   });
+  const pictures = PICTURES.map((body, i) => new THREE.ShaderMaterial({ vertexShader, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 at; ${NOISE} vec2 draw(vec2 uv) { ${body} } void main(){ seed = ${(i * 57 + 11).toFixed(1)}; gl_FragColor = vec4(draw(at), 0.0, 1.0); }` }));
+  easel = { size, rough, all, pictures, lean };
+  return [...pictures, lean];
+}
+/** Draws whatever was planned. */
+export function drawSkins(renderer: THREE.WebGLRenderer) {
+  if (!easel) return;
+  const { size, rough, all, pictures, lean } = easel;
+  easel = undefined;
+  across = size;
+  skins.value?.dispose();
   const quad = new FullScreenQuad();
   const before = renderer.getRenderTarget();
-  PICTURES.forEach((body, i) => {
-    const picture = new THREE.ShaderMaterial({ vertexShader, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 at; ${NOISE} vec2 draw(vec2 uv) { ${body} } void main(){ seed = ${(i * 57 + 11).toFixed(1)}; gl_FragColor = vec4(draw(at), 0.0, 1.0); }` });
+  pictures.forEach((picture, i) => {
     quad.material = picture;
     renderer.setRenderTarget(rough);
     quad.render(renderer);
     picture.dispose();
-    all.texture.mipmapsAutoUpdate = i === PICTURES.length - 1;
+    all.texture.mipmapsAutoUpdate = i === pictures.length - 1;
     quad.material = lean;
     renderer.setRenderTarget(all, i);
     quad.render(renderer);

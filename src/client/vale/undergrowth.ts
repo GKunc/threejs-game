@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { seeded } from '../../solo/isles';
 import { CELLS, HALF, type Vale } from '../../vale/land';
-import { Masonry, at } from '../masonry';
+import { Masonry, at, fill } from '../masonry';
+import { once } from '../shelf';
 import { type Level, rich } from '../stage';
 import { Stuff, dress } from '../surface';
 import { air } from './air';
@@ -233,6 +234,12 @@ function cut(seed: number, detail: number, planes: number, ledges: number, tall 
 
 /** How far off each coarser version of a crag takes over, and how fine each is. */
 const CRAG_STEPS = [{ to: 85, detail: 7 }, { to: 230, detail: 3 }, { to: Infinity, detail: 2 }];
+/** Four shapes of crag, each as fine as the steps above, and where they stick out. */
+export const cragShapes = (land: Vale) => once('crags', () => ({
+  spots: cragSpots(land),
+  shapes: ([(d) => cut(3, d, 18, 0.05, 1.5, 1), (d) => cut(8, d, 16, 0.07, 1.15, 0.8), (d) => cut(15, d, 20, 0.05, 1.8, 1), (d) => cut(27, d, 17, 0.06, 1.3, 0.6)] as Array<(detail: number) => THREE.BufferGeometry>).map((look) => CRAG_STEPS.map(({ detail }) => look(detail))),
+}));
+
 /** What makes a steep place a cliff and not just a steep place. Only where nobody can stand. */
 class Crags {
   readonly root = new THREE.Group();
@@ -247,10 +254,10 @@ class Crags {
 
   constructor(land: Vale, maps: Record<string, THREE.IUniform>) {
     const material = cragMaterial(maps);
-    this.spots = cragSpots(land);
-    const looks: Array<(detail: number) => THREE.BufferGeometry> = [(d) => cut(3, d, 18, 0.05, 1.5, 1), (d) => cut(8, d, 16, 0.07, 1.15, 0.8), (d) => cut(15, d, 20, 0.05, 1.8, 1), (d) => cut(27, d, 17, 0.06, 1.3, 0.6)];
-    this.meshes = looks.map((look, k) => CRAG_STEPS.map(({ detail }, i) => {
-      const mesh = new THREE.InstancedMesh(look(detail), material, this.spots.filter((s) => s.shape === k).length);
+    const { spots, shapes } = cragShapes(land);
+    this.spots = spots;
+    this.meshes = shapes.map((steps, k) => steps.map((g, i) => {
+      const mesh = new THREE.InstancedMesh(g, material, this.spots.filter((s) => s.shape === k).length);
       mesh.frustumCulled = false;
       mesh.castShadow = i < 2;
       mesh.receiveShadow = true;
@@ -274,10 +281,7 @@ class Crags {
       const i = CRAG_STEPS.findIndex((l) => d < l.to);
       this.meshes[s.shape][i].setMatrixAt(count[s.shape][i]++, s.m);
     }
-    this.meshes.forEach((l, k) => l.forEach((m, i) => {
-      m.count = count[k][i];
-      m.instanceMatrix.needsUpdate = true;
-    }));
+    this.meshes.forEach((l, k) => l.forEach((m, i) => fill(m, count[k][i])));
   }
 }
 

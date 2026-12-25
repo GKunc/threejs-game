@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { seeded } from '../../solo/isles';
 import type { TreeKind } from '../../vale/land';
 import { Masonry } from '../masonry';
+import { once } from '../shelf';
 import { Stuff, dress } from '../surface';
 import { air } from './air';
 
@@ -515,16 +516,24 @@ export const leafPictures = () => (pictures ??= {
 
 export interface Form { full: Parts; light: Parts; shade: THREE.Material }
 
+type Two = [leaves: THREE.BufferGeometry, wood: THREE.BufferGeometry];
+/** The trees as they grow, before anybody has painted a leaf. */
+export const richShapes = () => once('rich trees', () => {
+  const form = (make: (plain: boolean) => Two) => ({ full: make(false), light: make(true) });
+  return { pine: form(fir), broad: form((p) => grow(PLANS.broad, p)), birch: form(birchMarks), dead: form(drowned) } satisfies Record<TreeKind, { full: Two; light: Two }>;
+});
+
 /** All four kinds, each for close by and for a little farther off. */
 export function richTrees(): Record<TreeKind, Form> {
   const maps = leafPictures();
   const bark = trunks();
-  const form = (kind: TreeKind, make: (plain: boolean) => [THREE.BufferGeometry, THREE.BufferGeometry], much = 1): Form => {
+  const shapes = richShapes();
+  const form = (kind: TreeKind, much = 1): Form => {
     const leaves = sprigs(maps[kind], much);
-    const parts = (plain: boolean): Parts => { const [f, w] = make(plain); return [[f, leaves], [w, bark]]; };
-    return { full: parts(false), light: parts(true), shade: sprigShade(maps[kind]) };
+    const parts = ([f, w]: Two): Parts => [[f, leaves], [w, bark]];
+    return { full: parts(shapes[kind].full), light: parts(shapes[kind].light), shade: sprigShade(maps[kind]) };
   };
-  return { pine: form('pine', fir, 0.7), broad: form('broad', (p) => grow(PLANS.broad, p)), birch: form('birch', (p) => birchMarks(p)), dead: form('dead', drowned, 0.5) };
+  return { pine: form('pine', 0.7), broad: form('broad'), birch: form('birch'), dead: form('dead', 0.5) };
 }
 
 /** A birch, with the dark marks that make it one. */

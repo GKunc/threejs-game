@@ -8,6 +8,7 @@ import { LESSONS_ID, type Progress, hasDone, hasFound } from '../solo/progress';
 import { groundGrain, ringStones, softDot } from './paint';
 import { Masonry, at, banner, lancetFrame, louvre } from './masonry';
 import { PALETTE } from './palette';
+import { once } from './shelf';
 import { BRASS, HULL, IRON, Model, barge, canvas, hour, lit, lush, rod, skiff } from './ships';
 import { Stuff, dress } from './surface';
 import { SkyLife } from './sky-life';
@@ -44,6 +45,9 @@ const c2 = new THREE.Color();
 const c3 = new THREE.Color();
 const noise = (x: number, z: number) => 0.5 + 0.25 * Math.sin(x * 0.37 + Math.sin(z * 0.23) * 2) + 0.25 * Math.sin(z * 0.41 + Math.sin(x * 0.19) * 2.4);
 
+/** What's nothing but masonry, and needn't be looked at again once that's standing. */
+const PLAIN = new Set<Prop['kind']>(['rock', 'stone', 'pillar', 'wall', 'archway', 'tower', 'landing', 'skiff', 'barge', 'crate', 'sleeper', 'ribs']);
+
 /** What the drawing needs to know about how things stand. */
 export interface Standing { progress: Progress; rung: ReadonlySet<string> }
 
@@ -65,8 +69,8 @@ export class IslesView {
   private readonly spans = new Map<string, { mesh: THREE.Mesh; shown: number }>();
   private readonly fires: THREE.Mesh[] = [];
   /** Everything small that shines, and the cloth on everything parked, in one mesh each. */
-  private readonly lights = new Masonry(12);
-  private readonly sheets = new Masonry(13);
+  private readonly lights = new Masonry(12, 'isle lights');
+  private readonly sheets = new Masonry(13, 'isle sheets');
   private readonly petals: THREE.BufferGeometry[] = [];
   private readonly hours = new Map<string, { mesh: THREE.Group; face: number; talk: number }>();
   private readonly blinkers: THREE.Sprite[] = [];
@@ -77,7 +81,7 @@ export class IslesView {
     const works = new Map<string, Masonry>();
     const workFor = (x: number, z: number) => {
       const id = land.isleAt(x, z, 4)?.id ?? 'air';
-      if (!works.has(id)) works.set(id, new Masonry(id.length * 91 + 3));
+      if (!works.has(id)) works.set(id, new Masonry(id.length * 91 + 3, `isle works ${id}`));
       return works.get(id)!;
     };
     const grain = groundGrain();
@@ -85,14 +89,14 @@ export class IslesView {
     const rock = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), { all: Stuff.rock, moss: 0 });
     for (const i of ISLES) {
       if (i.id === 'abbey') continue;
-      const top = new THREE.Mesh(this.topOf(i), grass);
+      const top = new THREE.Mesh(once(`isle top ${i.id}`, () => this.topOf(i)), grass);
       top.receiveShadow = true;
-      this.root.add(top, new THREE.Mesh(underOf(i), rock));
+      this.root.add(top, new THREE.Mesh(once(`isle under ${i.id}`, () => underOf(i)), rock));
       this.plant(i);
     }
     for (const p of land.props) this.furnish(p, 'ax' in p ? workFor((p.ax + p.bx) / 2, (p.az + p.bz) / 2) : workFor(p.x, p.z));
     for (const b of land.bridges) if (!b.light) buildBridge(works.get('air') ?? workFor(-999, -999), b, this.lights);
-    const garden = new THREE.Mesh(mergeGeometries(this.petals), lush);
+    const garden = new THREE.Mesh(once('isle garden', () => mergeGeometries(this.petals)), lush);
     garden.castShadow = true;
     this.root.add(garden);
     this.hangBells(workFor);
@@ -165,13 +169,12 @@ export class IslesView {
     return g;
   }
 
-  /** Grass and flowers, swaying. Only drawn on isles near enough to see it. */
-  private plant(i: Isle) {
+  /** Where every tuft of grass on an isle stands, and which way it's turned. */
+  private meadow(i: Isle) {
     const { land } = this;
-    const look = LOOKS[i.id];
     const rnd = seeded(Math.abs(Math.round(i.seed)) + 5);
     const spots: Array<[number, number, number]> = [];
-    const want = Math.round(i.r * i.r * look.grass);
+    const want = Math.round(i.r * i.r * LOOKS[i.id].grass);
     for (let n = 0; n < want; n++) {
       const a = rnd() * Math.PI * 2;
       const d = Math.sqrt(rnd()) * (rim(i, a) - 0.4);
@@ -183,6 +186,16 @@ export class IslesView {
       if (land.paths.some(([ax, az, bx, bz]) => distanceTo({ ax, az, bx, bz } as Solid, x, z) < 1.2)) continue;
       spots.push([x, land.heightOf(i, x, z), z]);
     }
+    const m = new THREE.Matrix4();
+    const all = new Float32Array(spots.length * 16);
+    spots.forEach(([x, y, z], n) => m.copy(at(x, y - 0.03, z, rnd() * 6.3, 0, 0.55 + rnd() * 0.7)).toArray(all, n * 16));
+    return all;
+  }
+
+  /** Grass and flowers, swaying. Only drawn on isles near enough to see it. */
+  private plant(i: Isle) {
+    const { land } = this;
+    const look = LOOKS[i.id];
     const material = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide, vertexColors: true });
     material.onBeforeCompile = (s) => {
       s.uniforms.time = this.time;
@@ -192,9 +205,9 @@ export class IslesView {
         transformed.x += bend * (sin(time * 1.9 + root.x * 0.35 + root.y * 0.21) * 0.35 + 0.18);
         transformed.z += bend * sin(time * 1.4 + root.y * 0.4) * 0.22;`);
     };
-    const mesh = new THREE.InstancedMesh(tuft(look.low, look.high, PALETTE[i.hue].tint), material, spots.length);
-    const m = new THREE.Matrix4();
-    spots.forEach(([x, y, z], n) => mesh.setMatrixAt(n, m.copy(at(x, y - 0.03, z, rnd() * 6.3, 0, 0.55 + rnd() * 0.7))));
+    const places = once(`isle meadow ${i.id}`, () => this.meadow(i));
+    const mesh = new THREE.InstancedMesh(tuft(look.low, look.high, PALETTE[i.hue].tint), material, places.length / 16);
+    mesh.instanceMatrix.array.set(places);
     mesh.receiveShadow = true;
     this.root.add(mesh);
     this.tufts.push({ mesh, isle: i });
@@ -206,7 +219,7 @@ export class IslesView {
       const mine = trees.filter((_, n) => n % 2 === kind);
       if (!mine.length) continue;
       const glows = mine[0].shape === 'cap';
-      const wood = new THREE.InstancedMesh(tree(mine[0].shape, look.leaf, look.leaf2, i.seed + kind * 13), glows ? lush : this.stone, mine.length);
+      const wood = new THREE.InstancedMesh(once(`isle tree ${i.id} ${kind}`, () => tree(mine[0].shape, look.leaf, look.leaf2, i.seed + kind * 13)), glows ? lush : this.stone, mine.length);
       mine.forEach((t, n) => wood.setMatrixAt(n, at(t.x, t.y - 0.1, t.z, t.turn, 0, t.size)));
       wood.castShadow = wood.receiveShadow = true;
       this.root.add(wood);
@@ -216,6 +229,7 @@ export class IslesView {
   // ---------- What stands on it
 
   private furnish(p: Prop, w: Masonry) {
+    if (w.done && PLAIN.has(p.kind)) return;
     switch (p.kind) {
       case 'tree': return;
       case 'rock': {
@@ -729,7 +743,7 @@ export class IslesView {
 
   /** Iron stakes driven into the ground wherever the Quenched gather, with dead lanterns on some: the warning is the scenery. */
   private driveStakes() {
-    const w = new Masonry(808);
+    const w = new Masonry(808, 'isle stakes');
     const rnd = seeded(808);
     for (const c of CAMPS) {
       for (let n = 0; n < 20; n++) {

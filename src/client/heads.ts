@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HEADS, PACKED, SIZES, UNIT } from './faces';
+import { HEADS, SIZES, UNIT } from './faces';
 import type { Shape } from './sdf';
 
 /*
@@ -17,8 +17,13 @@ const FOOT = 1.42;
 
 type Nums = Float32Array;
 
+let packed = '';
+/** The numbers in faces.ts. They're a good part of the whole game, so they're only downloaded once, and every other thread is told what they are. */
+export const knowFaces = (numbers: string) => { packed = numbers; };
+
 function unpacked() {
-  const text = atob(PACKED), n = text.length / 2;
+  if (!packed) throw new Error('Nobody has said what faces look like');
+  const text = atob(packed), n = text.length / 2;
   const all = new Int16Array(n);
   for (let i = 0; i < n; i++) all[i] = text.charCodeAt(i) | (text.charCodeAt(n + i) << 8);
   let part = 0, at = 0;

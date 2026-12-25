@@ -6,6 +6,7 @@ import { Masonry, at } from '../masonry';
 import { PALETTE } from '../palette';
 import { bendLimb } from '../rig';
 import { type Job, type Shape, type Weights, blend, both, chain, ellipsoid, limb, polygonise, rough } from '../sdf';
+import { onShelf, once, order, putOnShelf } from '../shelf';
 import { rod } from '../ships';
 import { Bird } from './bird';
 import { CALM, IRON, type Mood, Plated, burning, crust, glint, hot, metal, mostly, solid, spike as grown } from './ember';
@@ -131,6 +132,8 @@ function jointsOf(p: Plan): P3[] {
   return [hips, waist, chest, neck, head, jaw, p.tail[0], [0, (p.tail[0][1] + p.tail[1][1]) / 2, (p.tail[0][2] + p.tail[1][2]) / 2], ...legs];
 }
 
+/** How much coarser it is from far off. */
+const FAR_OFF = 2.4;
 /** The body as one skin, each part of it following the bones it's nearest to. */
 function* sculpt(p: Plan): Job {
   const [hips, waist, chest, neck, head, nose] = p.spine;
@@ -170,32 +173,38 @@ function* sculpt(p: Plan): Job {
   return yield* polygonise(body, lo, hi, p.cell, { weights, tint: p.tint });
 }
 
-const bodies = new Map<Beastly, THREE.BufferGeometry>();
+/** An alpha is a hound with a different coat. */
+const bodyKey = (kind: Beastly) => `beast ${kind === 'alpha' ? 'hound' : kind}`;
+const BEASTS = ['hart', 'sheep', 'hound', 'lantern', 'boar', 'fenbull', 'cinderback'] as const;
+/** The two that are there from the start, and then everything. */
+export const TAME = [bodyKey('hart'), bodyKey('sheep')];
 const jobs = new Map<Beastly, Job>();
-/** Works on the animals a little at a time. True once they're all there. */
+/** Works on the animals a little at a time, unless another thread is doing it. True once they're all there. */
 export function prepareBeasts(deadline: number) {
-  for (const kind of ['hart', 'sheep', 'hound', 'lantern', 'boar', 'fenbull', 'cinderback'] as Beastly[]) {
-    if (bodies.has(kind)) continue;
+  let coming = false;
+  for (const kind of BEASTS) {
+    if (onShelf(bodyKey(kind))) continue;
+    if (order(bodyKey(kind))) { coming = true; continue; }
     if (!jobs.has(kind)) jobs.set(kind, sculpt(PLANS[kind]));
     const job = jobs.get(kind)!;
     while (performance.now() < deadline) {
       const r = job.next();
-      if (r.done) { bodies.set(kind, r.value); jobs.delete(kind); break; }
+      if (r.done) { putOnShelf(bodyKey(kind), r.value); jobs.delete(kind); break; }
     }
-    if (!bodies.has(kind)) return false;
+    if (!onShelf(bodyKey(kind))) return false;
   }
-  return true;
+  return !coming;
 }
-function bodyOf(kind: Beastly): THREE.BufferGeometry {
-  if (kind === 'alpha') return bodyOf('hound');
-  if (!bodies.has(kind)) {
+export function bodyOf(kind: Beastly): THREE.BufferGeometry {
+  return once(bodyKey(kind), () => {
     const job = jobs.get(kind) ?? sculpt(PLANS[kind]);
     let r = job.next();
     while (!r.done) r = job.next();
-    bodies.set(kind, r.value);
     jobs.delete(kind);
-  }
-  return bodies.get(kind)!;
+    // How it looks from across a field is part of it.
+    rough(r.value, PLANS[kind].cell * FAR_OFF);
+    return r.value;
+  });
 }
 
 type Tail<T extends unknown[]> = T extends [unknown, unknown, ...infer R] ? R : never;
@@ -398,7 +407,7 @@ export class Animal {
   /** The lanterns it carries, for as long as it wants them. */
   light(on: boolean) { for (const m of this.lamps) m.visible = on; }
 
-  afar(far: boolean) { this.mesh.geometry = far ? rough(this.near, this.plan.cell * 2.4) : this.near; }
+  afar(far: boolean) { this.mesh.geometry = far ? rough(this.near, this.plan.cell * FAR_OFF) : this.near; }
 
   /** `slope` is how steeply the ground climbs in front, `air` how far off it the animal is. */
   move(dt: number, t: number, m: { speed: number; turn: number; slope: number; air: number; stance: Stance; quick: number; look?: number; breath: number }) {

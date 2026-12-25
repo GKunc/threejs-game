@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Hue, seeded } from '../../solo/isles';
 import { type Fixture, HALF, type Vale, deckAt } from '../../vale/land';
 import { BRIDGE, type Building } from '../../vale/places';
 import { FAR_SHADE } from '../atmosphere';
 import { Masonry, at, banner, lancetFrame, lancetShape, louvre } from '../masonry';
 import { PALETTE } from '../palette';
+import { once } from '../shelf';
 import { rod } from '../ships';
 import { Stuff as Made, type StuffId, dress } from '../surface';
 import { air } from './air';
@@ -81,24 +83,38 @@ class Site {
   }
 }
 
-/** Everything in the vale that was made by somebody. */
-export class Works {
-  readonly root = new THREE.Group();
-  readonly wheel = new THREE.Group();
-  readonly boom = new THREE.Group();
-  readonly wellEmber: THREE.Mesh;
+interface Fire { x: number; y: number; z: number; s: number; id?: string }
+interface Spot { x: number; y: number; z: number; turn: number }
+
+/** Everything that was built, before it's made of anything. */
+export interface Yard {
+  /** Stone and wood, in one lump for every square of the map. */
+  body: THREE.BufferGeometry[];
+  /** Whatever shines. There's little enough of it for one lump each. */
+  ember: THREE.BufferGeometry; home: THREE.BufferGeometry; lamp: THREE.BufferGeometry;
+  /** Lamps that wait for somebody to come along with a light. */
+  wicks: Array<{ x: number; y: number; z: number; id: string }>;
+  chests: Array<Spot & { id: string }>; lid: THREE.BufferGeometry;
+  coals: Array<Spot & { g: THREE.BufferGeometry }>;
+  wheel: Spot & { g: THREE.BufferGeometry };
+  boom: { at: THREE.Matrix4; g: THREE.BufferGeometry };
+  well: THREE.BufferGeometry;
   /** Where the fires are, and whether each is big. */
-  readonly fires: Array<{ x: number; y: number; z: number; s: number; id?: string }> = [];
-  readonly smoke: Array<{ x: number; y: number; z: number; s: number }> = [];
-  readonly lids = new Map<string, THREE.Object3D>();
-  private readonly stone = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 }));
-  /** How hot the charcoal is, from 0 to 1. It gets there in its own time. */
-  heat = 0.3;
-  private readonly coals = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  private readonly wicks = new Map<string, THREE.Mesh>();
-  private readonly ember = glowing(air.night, 0.9, 0.9);
-  private readonly home = glowing(air.night, 0.06, 1.7);
-  private readonly lamp = glowing(air.lamps, 0.25, 2.6);
+  fires: Fire[]; smoke: Fire[];
+}
+/** The whole of it, worked out from the land alone. */
+export const yardOf = (land: Vale) => once('works', () => new Builders(land).yard);
+
+/** Everybody who ever built anything in the vale. */
+class Builders {
+  readonly yard: Yard;
+  private readonly fires: Fire[] = [];
+  private readonly smoke: Fire[] = [];
+  private readonly wicks: Yard['wicks'] = [];
+  private readonly chests: Yard['chests'] = [];
+  private readonly coals: Yard['coals'] = [];
+  private wheel!: Yard['wheel'];
+  private boom!: Yard['boom'];
   private readonly work = new Map<number, Record<Stuff, Masonry>>();
   private readonly rnd = seeded(515);
 
@@ -107,21 +123,13 @@ export class Works {
     this.bridge();
     this.square();
     this.sheepfold();
-    for (const [, w] of this.work) {
-      for (const [k, material] of [['body', this.stone], ['ember', this.ember], ['home', this.home], ['lamp', this.lamp]] as const) {
-        if (w[k].empty) continue;
-        const m = new THREE.Mesh(w[k].build(), material);
-        m.castShadow = m.receiveShadow = k === 'body';
-        m.layers.enable(FAR_SHADE);
-        this.root.add(m);
-      }
-    }
-    this.root.add(this.wheel, this.boom);
-    const g = new Masonry(3).add(new THREE.IcosahedronGeometry(0.58, 1), 0xff7a2a, undefined, 0.07, 0.3).build();
-    this.wellEmber = new THREE.Mesh(g, this.lamp);
-    this.wellEmber.position.set(58, land.heightAt(58, 38) + 1.15, 38);
-    this.wellEmber.rotation.set(0.3, 0.8, 0.2);
-    this.root.add(this.wellEmber);
+    const all = (k: Stuff) => [...this.work.values()].filter((w) => !w[k].empty).map((w) => w[k].build());
+    const { fires, smoke, wicks, chests, coals, wheel, boom } = this;
+    this.yard = {
+      body: all('body'), ember: mergeGeometries(all('ember')), home: mergeGeometries(all('home')), lamp: mergeGeometries(all('lamp')),
+      wicks, chests, lid: lid(), coals, wheel, boom, fires, smoke,
+      well: new Masonry(3).add(new THREE.IcosahedronGeometry(0.58, 1), 0xff7a2a, undefined, 0.07, 0.3).build(),
+    };
   }
 
   private at(x: number, y: number, z: number, turn = 0) {
@@ -149,11 +157,7 @@ export class Works {
         this.lantern(s, 0, 2.62, 0.44, 1, f.id ? 'body' : 'lamp', f.id ? 0x2c2a30 : AMBER);
         if (!f.id) return;
         // Dark until somebody comes along with a light.
-        const wick = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.105, 0.29, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(AMBER).multiplyScalar(1.7) }));
-        wick.position.set(f.x + Math.sin(f.turn) * 0.44, f.y + 2.62, f.z + Math.cos(f.turn) * 0.44);
-        wick.visible = false;
-        this.wicks.set(f.id, wick);
-        this.root.add(wick);
+        this.wicks.push({ x: f.x + Math.sin(f.turn) * 0.44, y: f.y + 2.62, z: f.z + Math.cos(f.turn) * 0.44, id: f.id });
         return;
       }
       case 'well': {
@@ -240,21 +244,7 @@ export class Works {
       case 'chest': {
         s.box(1.05, 0.5, 0.62, 0, 0.24, 0, 0x5f4431, 0, 0.01);
         for (const k of [-0.4, 0, 0.4]) s.box(0.08, 0.53, 0.66, k, 0.25, 0, BRASS);
-        const lid = new Masonry(9);
-        lid.add(new THREE.CylinderGeometry(0.33, 0.33, 1.07, 9, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), 0x6b4d37, at(0, 0, 0.31));
-        for (const k of [-0.4, 0, 0.4]) lid.add(new THREE.CylinderGeometry(0.35, 0.35, 0.08, 9, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), BRASS, at(k, 0, 0.31));
-        lid.box(0.16, 0.2, 0.06, 0, -0.02, 0.64, BRASS);
-        const m = new THREE.Mesh(lid.build(), this.stone);
-        const hinge = new THREE.Group();
-        hinge.add(m);
-        hinge.position.set(0, 0.5, -0.31);
-        const all = new THREE.Group();
-        all.add(hinge);
-        all.position.set(f.x, f.y, f.z);
-        all.rotation.y = f.turn;
-        m.castShadow = true;
-        this.root.add(all);
-        this.lids.set(f.id, hinge);
+        this.chests.push({ x: f.x, y: f.y, z: f.z, turn: f.turn, id: f.id });
         return;
       }
       case 'listener': {
@@ -334,10 +324,7 @@ export class Works {
       }
     }
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const m = new THREE.Mesh(g, this.coals);
-    m.position.set(f.x, f.y, f.z);
-    m.rotation.y = f.turn;
-    this.root.add(m);
+    this.coals.push({ x: f.x, y: f.y, z: f.z, turn: f.turn, g });
   }
 
   /** A pitched roof in rows of shingles, its ridge along x. */
@@ -539,12 +526,7 @@ export class Works {
       w.add(new THREE.BoxGeometry(0.75, 0.07, 1.5), [PLANK, 0x6a7a58][i % 2], at(Math.cos(a) * 2.78, Math.sin(a) * 2.78, 0, 0, 0, 1, a + 0.35), 0.02);
     }
     w.add(new THREE.CylinderGeometry(0.2, 0.2, 5, 8).rotateX(Math.PI / 2), IRON, at(0, 0, 1.4));
-    const m = new THREE.Mesh(w.build(), this.stone);
-    m.castShadow = true;
-    this.wheel.add(m);
-    this.wheel.position.set(f.x, 1.75, f.z);
-    this.wheel.rotation.order = 'YXZ';
-    this.wheel.rotation.y = f.turn + Math.PI / 2;
+    this.wheel = { x: f.x, y: 1.75, z: f.z, turn: f.turn + Math.PI / 2, g: w.build() };
   }
 
   private ruin(s: Site, long: number, h: number) {
@@ -710,13 +692,7 @@ export class Works {
     b.add(rod([0, 0, 0], [7, 0, 0], 0.16, 0.11, 8), PLANK);
     for (let i = 0; i < 6; i++) b.add(rod([0.7 + i * 1.1, 0, 0], [1.15 + i * 1.1, 0, 0], 0.18, 0.18, 8), 0xa63c3c);
     b.add(new THREE.BoxGeometry(1.1, 0.9, 0.8), OLD, at(-0.7, -0.1, 0), 0.04);
-    const boom = new THREE.Mesh(b.build(), this.stone);
-    boom.castShadow = true;
-    const arm = new THREE.Group();
-    arm.add(boom);
-    this.boom.add(arm);
-    this.boom.applyMatrix4(at(f.x, f.y, f.z, f.turn));
-    arm.position.set(-3.5, 1.15, 0.2);
+    this.boom = { at: at(f.x, f.y, f.z, f.turn), g: b.build() };
     s.box(0.4, 1.5, 0.5, -3.5, 0.6, 0.2, BEAM);
     s.box(0.3, 1.15, 0.3, 3.5, 0.5, 0.2, BEAM);
   }
@@ -822,6 +798,89 @@ export class Works {
     const y = this.land.heightAt(12, 287);
     const s = this.at(12, y, 287, 0.4);
     s.box(2.6, 0.16, 0.55, 0, 0.55, 0, PLANK, 0, 0.02).box(2.6, 0.34, 0.08, 0, 0.42, 0.28, PLANK).box(2.6, 0.34, 0.08, 0, 0.42, -0.28, PLANK);
+  }
+}
+
+/** The lid of a chest, hung from its own back edge. */
+function lid() {
+  const w = new Masonry(9);
+  w.add(new THREE.CylinderGeometry(0.33, 0.33, 1.07, 9, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), 0x6b4d37, at(0, 0, 0.31));
+  for (const k of [-0.4, 0, 0.4]) w.add(new THREE.CylinderGeometry(0.35, 0.35, 0.08, 9, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), BRASS, at(k, 0, 0.31));
+  w.box(0.16, 0.2, 0.06, 0, -0.02, 0.64, BRASS);
+  return w.build();
+}
+
+/** Everything in the vale that was made by somebody. */
+export class Works {
+  readonly root = new THREE.Group();
+  readonly wheel = new THREE.Group();
+  readonly boom = new THREE.Group();
+  readonly wellEmber: THREE.Mesh;
+  readonly fires: Yard['fires'];
+  readonly smoke: Yard['smoke'];
+  readonly lids = new Map<string, THREE.Object3D>();
+  /** How hot the charcoal is, from 0 to 1. It gets there in its own time. */
+  heat = 0.3;
+  private readonly coals = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private readonly wicks = new Map<string, THREE.Mesh>();
+
+  constructor(land: Vale) {
+    const yard = yardOf(land);
+    [this.fires, this.smoke] = [yard.fires, yard.smoke];
+    const stone = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 }));
+    const lamp = glowing(air.lamps, 0.25, 2.6);
+    const solid = (g: THREE.BufferGeometry) => {
+      const m = new THREE.Mesh(g, stone);
+      m.castShadow = true;
+      return m;
+    };
+    for (const g of yard.body) {
+      const m = solid(g);
+      m.receiveShadow = true;
+      m.layers.enable(FAR_SHADE);
+      this.root.add(m);
+    }
+    this.root.add(new THREE.Mesh(yard.ember, glowing(air.night, 0.9, 0.9)), new THREE.Mesh(yard.home, glowing(air.night, 0.06, 1.7)), new THREE.Mesh(yard.lamp, lamp));
+
+    const [flame, burning] = [new THREE.CylinderGeometry(0.135, 0.105, 0.29, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(AMBER).multiplyScalar(1.7) })];
+    for (const { x, y, z, id } of yard.wicks) {
+      const wick = new THREE.Mesh(flame, burning);
+      wick.position.set(x, y, z);
+      wick.visible = false;
+      this.wicks.set(id, wick);
+      this.root.add(wick);
+    }
+    for (const { x, y, z, turn, id } of yard.chests) {
+      const hinge = new THREE.Group();
+      hinge.add(solid(yard.lid));
+      hinge.position.set(0, 0.5, -0.31);
+      const all = new THREE.Group();
+      all.add(hinge);
+      all.position.set(x, y, z);
+      all.rotation.y = turn;
+      this.root.add(all);
+      this.lids.set(id, hinge);
+    }
+    for (const { x, y, z, turn, g } of yard.coals) {
+      const m = new THREE.Mesh(g, this.coals);
+      m.position.set(x, y, z);
+      m.rotation.y = turn;
+      this.root.add(m);
+    }
+    this.wheel.add(solid(yard.wheel.g));
+    this.wheel.position.set(yard.wheel.x, yard.wheel.y, yard.wheel.z);
+    this.wheel.rotation.order = 'YXZ';
+    this.wheel.rotation.y = yard.wheel.turn;
+    const arm = new THREE.Group();
+    arm.add(solid(yard.boom.g));
+    arm.position.set(-3.5, 1.15, 0.2);
+    this.boom.add(arm);
+    this.boom.applyMatrix4(yard.boom.at);
+    this.root.add(this.wheel, this.boom);
+    this.wellEmber = new THREE.Mesh(yard.well, lamp);
+    this.wellEmber.position.set(58, land.heightAt(58, 38) + 1.15, 38);
+    this.wellEmber.rotation.set(0.3, 0.8, 0.2);
+    this.root.add(this.wellEmber);
   }
 
   /** What changes as things happen: the mill, the boom, the well, and what's been opened. */

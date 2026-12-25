@@ -13,6 +13,7 @@ import { Fighter, pickLook } from '../fighter';
 import { isReady } from '../human';
 import { type Controls, isTouch } from '../input';
 import type { Stage } from '../stage';
+import { once } from '../shelf';
 import { store } from '../store';
 import { air } from './air';
 import { Creature, prepareBeasts } from './creature';
@@ -32,7 +33,7 @@ const xpText = (xp: number) => (xp > 0 ? `+${xp} XP` : '');
 
 /** Plays the Undervale: shows what the saga says, and tells it what you do. */
 export class ValePlay {
-  readonly land = new Vale();
+  readonly land = once('land', () => new Vale());
   readonly view: ValeView;
   readonly save: ValeSave;
   saga?: Saga;

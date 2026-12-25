@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { Bone, COLLAR, type Piece, armWeights, bodyWeights, collarAt, once, piece, torso } from './human';
+import { Bone, COLLAR, type Piece, armWeights, bodyWeights, collarAt, piece, torso } from './human';
 import type { V3 } from './locks';
 import { Masonry, at } from './masonry';
+import { once } from './shelf';
 import { ARM_Y, type Weights, blend, both, limb, polygonise, pushWeights, skinned, smax } from './sdf';
 
 /*
@@ -274,6 +275,9 @@ const platesPiece = () => once('cut plates', () => piece('plates', (k) => {
     },
   });
 }, 0.6));
+
+/** Every piece of it there is. */
+export const quilting = () => [paddingPiece(1), paddingPiece(2), vestPiece(), platesPiece()];
 
 /** Everything Tansy Fob owns, and is prepared to part with. */
 const packGeometry = () => once('pack', () => {

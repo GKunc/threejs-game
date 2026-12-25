@@ -22,21 +22,25 @@ import { PALETTE } from './palette';
 import { PathScreen, loadProgress, saveProgress } from './path';
 import { detail } from './sdf';
 import { Session } from './session';
-import { Stage, isLevel } from './stage';
+import { Stage, isLevel, rich } from './stage';
 import { store } from './store';
 import { LocalRoom, findQuickRoom, joinRoom } from './transport';
 import type { BeastKind } from '../vale/beasts';
 import { Chart } from './vale/chart';
 import { Creature } from './vale/creature';
 import { RIDE_ZOOM, ValePlay } from './vale/play';
+import { LUSH, VALLEY, ordered } from './workshop';
 
 type Mode = 'menu' | 'vale' | 'solo' | 'practice' | 'online';
 
+// People are built in code. Phones get coarser ones.
+detail.coarseness = isTouch ? 1.6 : 1.15;
+// Everything that takes a while to make is made on other threads, starting before anything else does.
+const valley = ordered(VALLEY);
 const stage = new Stage($<HTMLCanvasElement>('view'), isTouch);
 const effects = new Effects(stage.scene);
 const guides = new Guides(stage.scene);
-// People are built in code. Phones get coarser ones.
-detail.coarseness = isTouch ? 1.6 : 1.15;
+const inTheValley = Promise.all([valley, rich(stage.level) && ordered(LUSH)]);
 prepareLooks();
 const sound = new Sound();
 const controls = new Controls($<HTMLCanvasElement>('view'), $('touch'), $('stick'));
@@ -92,6 +96,8 @@ $('start').addEventListener('click', (e) => {
   else startVale();
 });
 $('isles').addEventListener('click', () => startSolo());
+// Whoever is about to press it would rather not wait.
+for (const near of ['pointerenter', 'focus']) $('isles').addEventListener(near, () => void ordered(['isles'], true));
 $('down').addEventListener('click', () => startVale());
 $('quick').addEventListener('click', () => {
   if (inviteCode) {
@@ -149,11 +155,13 @@ let world: { land: Isles; view: IslesView } | undefined;
 let journey: Journey | undefined;
 const nobodyRang = new Set<string>();
 
+/** Where everything is up there. The map needs no more than that. */
+let skies: Isles | undefined;
+const isles = () => (skies ??= new Isles());
 /** Builds the isles the first time they're needed. */
 function raise() {
   if (!world) {
-    const land = new Isles();
-    world = { land, view: new IslesView(land) };
+    world = { land: isles(), view: new IslesView(isles()) };
     stage.scene.add(world.view.root);
   }
   return world;
@@ -165,7 +173,7 @@ function showPlace() {
   if (mode === 'solo' || mode === 'practice' || mode === 'online') stage.go(mode === 'solo' ? 'isles' : 'abbey');
 }
 
-const path = new PathScreen(progress, () => raise().land, {
+const path = new PathScreen(progress, isles, {
   travel: (bell) => { closeMap(); journey?.travel(bell); },
   changed: () => { journey?.refit(); vale?.saga?.refit(); learnedMoves(); },
   lit: () => { sound.unlock(); sound.chime(0.9, true); },
@@ -177,11 +185,18 @@ const path = new PathScreen(progress, () => raise().land, {
 let vale: ValePlay | undefined;
 const chart = new Chart(() => vale!.land, (hearth) => { closeMap(); vale?.saga?.travel(hearth); });
 
-/** Building a whole country stops everything for a moment. Say so first. */
-function soon(why: string, go: () => void) {
+/** On the way somewhere that isn't there yet. Nothing happens to anybody meanwhile. */
+let waiting = false;
+/** Building a whole country takes a moment. Say so first. */
+async function soon(why: string, ready: Promise<unknown>, go: () => void) {
+  if (waiting) return;
+  waiting = document.body.inert = true;
   $('notice').textContent = why;
   $('eyes').classList.add('shut');
-  requestAnimationFrame(() => setTimeout(go, 30));
+  // Once the page has had time to say it.
+  await Promise.all([ready, new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)))]);
+  waiting = document.body.inert = false;
+  go();
 }
 function grow() {
   vale ??= new ValePlay({
@@ -192,9 +207,17 @@ function grow() {
   });
   return vale;
 }
+/** Puts the vale behind the menu, if that's where everybody still is by then. */
+function backdrop() {
+  if (mode !== 'menu' || waiting) return;
+  grow();
+  showPlace();
+  openEyes();
+}
 function startVale() {
   sound.unlock();
-  const v = grow();
+  if (!vale) return void soon('Waking the valley up.', inTheValley, () => { grow(); startVale(); });
+  const v = vale;
   begin('vale');
   const game = v.start();
   local = new LocalRoom(session, player(), game);
@@ -212,7 +235,7 @@ addEventListener('pagehide', () => { if (mode === 'vale') vale?.keep(); });
 
 function startSolo() {
   sound.unlock();
-  if (!world) return soon('The ferry is going up. This takes a few seconds the first time.', () => { raise(); startSolo(); });
+  if (!world) return void soon('The ferry is going up. This takes a few seconds the first time.', ordered(['isles'], true), () => { raise(); startSolo(); });
   const { land } = world;
   begin('solo');
   journey = new Journey(land, progress);
@@ -234,11 +257,11 @@ function learnedMoves() {
   hud.setMoves(game.moves, slots, mode === 'vale');
 }
 
-/** From dark to light, for waking up somewhere. */
+/** From dark to light, for waking up somewhere. Not before there's something to see. */
 function openEyes() {
   const el = $('eyes');
   el.classList.add('shut');
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('shut')));
+  void stage.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => { if (!waiting) el.classList.remove('shut'); })));
 }
 
 function openMap() {
@@ -399,11 +422,14 @@ function begin(next: Mode, s = new Session()) {
   document.body.dataset.screen = next === 'menu' ? 'menu' : 'game';
   document.body.dataset.world = next === 'vale' ? 'vale' : '';
   $('hud').classList.toggle('solo', next === 'solo' || next === 'vale');
+  // A match doesn't wait for the valley.
+  if ((next === 'practice' || next === 'online') && (stage.waiting || $('eyes').classList.contains('shut'))) openEyes();
 }
 
 function toMenu(why = '') {
   controls.letGo();
   begin('menu');
+  if (!vale) void inTheValley.then(backdrop);
   setInvite(why ? inviteCode : '');
   $('notice').textContent = why;
 }
@@ -624,7 +650,7 @@ function frame(now: number) {
 
   if (mode !== 'menu') session.update(dt, controls.read(), now);
   // A match against the computer waits while the panel is open; an online one can't.
-  if (local && $('pause').hidden && document.body.dataset.screen === 'game') local.update(dt);
+  if (local && !waiting && $('pause').hidden && document.body.dataset.screen === 'game') local.update(dt);
 
   const view = session.view(now);
   const saga = vale?.saga;
@@ -726,7 +752,8 @@ function frame(now: number) {
     sound.setHum(0, 0);
     sound.setWind(0, 0);
     stage.subject = 0;
-    vale?.pose({ name: nameBox.value.trim() || 'Novice', color }, stage.camera, dt, t);
+    // Only there. Whoever is posing has gone by the time a game begins, even if nobody has arrived in it yet.
+    if (mode === 'menu') vale?.pose({ name: nameBox.value.trim() || 'Novice', color }, stage.camera, dt, t);
   }
 
   guides.update(saga?.status ?? journey?.status, view.players, stage.camera, t);
@@ -734,7 +761,7 @@ function frame(now: number) {
   if (saga) vale!.view.update(t, dt, stage.camera, focus, saga, stage.level);
   effects.update(dt);
   // Until there's something behind the menu, the night does.
-  if (mode !== 'menu' || vale) stage.render(dt, t, focus);
+  if (mode !== 'menu' || vale) stage.render(dt, t, focus); else stage.prepare();
 }
 const middle = new THREE.Vector3();
 const focusAt = new THREE.Vector3();
@@ -744,11 +771,7 @@ begin('menu');
 requestAnimationFrame(frame);
 // Behind the menu, once the page itself is up.
 $('eyes').classList.add('shut');
-setTimeout(() => {
-  grow();
-  if (mode === 'menu') showPlace();
-  openEyes();
-}, 60);
+void inTheValley.then(backdrop);
 
 // Lets the browser tests look inside without adding anything to the page.
 if (location.hostname === 'localhost') Object.assign(window, { game: { get session() { return session; }, get journey() { return journey; }, get world() { return world; }, get vale() { return vale; }, progress, controls, stage, fighters } });
