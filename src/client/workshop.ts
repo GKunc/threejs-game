@@ -34,7 +34,7 @@ const asked = new Map<string, { done: Promise<void>; tell: () => void }>();
 const refused = new Set<string>();
 let shut = typeof Worker === 'undefined';
 /** How long a thread may take to say it's there, and how long it stays with nothing to do. */
-const PATIENCE = 8000;
+const PATIENCE = 15000;
 const REST = 20000;
 
 function shutUp(why: string) {

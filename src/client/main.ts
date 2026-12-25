@@ -257,11 +257,11 @@ function learnedMoves() {
   hud.setMoves(game.moves, slots, mode === 'vale');
 }
 
-/** From dark to light, for waking up somewhere. */
+/** From dark to light, for waking up somewhere. Not before there's something to see. */
 function openEyes() {
   const el = $('eyes');
   el.classList.add('shut');
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('shut')));
+  void stage.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => { if (!waiting) el.classList.remove('shut'); })));
 }
 
 function openMap() {
@@ -423,7 +423,7 @@ function begin(next: Mode, s = new Session()) {
   document.body.dataset.world = next === 'vale' ? 'vale' : '';
   $('hud').classList.toggle('solo', next === 'solo' || next === 'vale');
   // A match doesn't wait for the valley.
-  if ((next === 'practice' || next === 'online') && $('eyes').classList.contains('shut')) openEyes();
+  if ((next === 'practice' || next === 'online') && (stage.waiting || $('eyes').classList.contains('shut'))) openEyes();
 }
 
 function toMenu(why = '') {
@@ -761,7 +761,7 @@ function frame(now: number) {
   if (saga) vale!.view.update(t, dt, stage.camera, focus, saga, stage.level);
   effects.update(dt);
   // Until there's something behind the menu, the night does.
-  if (mode !== 'menu' || vale) stage.render(dt, t, focus);
+  if (mode !== 'menu' || vale) stage.render(dt, t, focus); else stage.prepare();
 }
 const middle = new THREE.Vector3();
 const focusAt = new THREE.Vector3();

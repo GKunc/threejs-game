@@ -474,6 +474,12 @@ export class Lens {
     this.fresh = true;
   }
 
+  /** Every pass there is. The last one goes to the screen. */
+  get passes() {
+    const { formsPass, lightPass, beamPass, keepPass, smoothPass, joinPass, downPass, upPass, pupilPass, filmPass, edgePass } = this;
+    return [formsPass, lightPass, beamPass, keepPass, smoothPass, joinPass, downPass, upPass, pupilPass, filmPass, edgePass];
+  }
+
   size(w: number, h: number) {
     [w, h] = [Math.max(2, Math.floor(w)), Math.max(2, Math.floor(h))];
     this.solid.setSize(w, h);
@@ -504,7 +510,6 @@ export class Lens {
   /** `water` is half the width of the land that has water at height nought, if any has. */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, sun: Cascades, o: { dt: number; time: number; bright: number; water: number; ripples: THREE.Texture | null; soft: number; focus: number; bloom: number }) {
     const { renderer, u, craft } = this;
-    part(scene);
     const { autoClear } = renderer;
     renderer.autoClear = true;
     airy.beams = craft.beams ? 1 : 0;
@@ -584,14 +589,12 @@ export class Lens {
   }
 }
 
-/** Sorts what's solid from what isn't: solid things on layer 0, the rest on 1, and lights on both. */
-function part(scene: THREE.Object3D) {
-  scene.traverseVisible((o) => {
-    if ((o as THREE.Light).isLight) { o.layers.mask = -1; return; }
-    const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-    if (!m) return;
-    const { mask } = o.layers;
-    if (!(mask & 3)) return;
-    o.layers.mask = (mask & ~3) | (m.transparent ? 2 : 1);
-  });
+/** Sorts what's solid from what isn't: solid things on layer 0, the rest on 1, and lights on both. Everything has to have been through here. */
+export function part(o: THREE.Object3D) {
+  if ((o as THREE.Light).isLight) { o.layers.mask = -1; return; }
+  const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+  if (!m) return;
+  const { mask } = o.layers;
+  if (!(mask & 3)) return;
+  o.layers.mask = (mask & ~3) | (m.transparent ? 2 : 1);
 }

@@ -18,6 +18,7 @@ export class Clouds {
   private noise?: THREE.WebGL3DRenderTarget;
   private readonly quad = new FullScreenQuad();
   private readonly walk: THREE.ShaderMaterial;
+  private readonly swirl = swirls();
   private stripe = 0;
   private whole = 0;
   private size = 0;
@@ -104,6 +105,8 @@ export class Clouds {
     this.mesh.renderOrder = -6;
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
+    // Nobody sees them before these can be drawn.
+    this.mesh.userData.passes = [this.walk, this.swirl];
     this.mesh.onBeforeRender = (renderer) => this.draw(renderer as THREE.WebGLRenderer);
   }
 
@@ -128,7 +131,7 @@ export class Clouds {
     const before = renderer.getRenderTarget();
     const auto = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
-    this.noise ??= swirl(renderer);
+    this.noise ??= swirl(renderer, this.swirl);
     const { uniforms } = this.walk;
     uniforms.noise.value = this.noise.texture;
     this.quad.material = this.walk;
@@ -163,11 +166,22 @@ export class Clouds {
 }
 
 /** Curls and lumps that repeat in every direction: r is billows, g is lumps, b and a are finer still. */
-function swirl(renderer: THREE.WebGLRenderer) {
+function swirl(renderer: THREE.WebGLRenderer, material: THREE.ShaderMaterial) {
   const N = 64;
   const target = new THREE.WebGL3DRenderTarget(N, N, N, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   target.texture.wrapR = THREE.RepeatWrapping;
-  const material = new THREE.ShaderMaterial({
+  const quad = new FullScreenQuad(material);
+  for (let i = 0; i < N; i++) {
+    material.uniforms.slice.value = (i + 0.5) / N;
+    renderer.setRenderTarget(target, i);
+    quad.render(renderer);
+  }
+  material.dispose();
+  quad.dispose();
+  return target;
+}
+function swirls() {
+  return new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false, uniforms: { slice: { value: 0 } }, vertexShader: PASS,
     fragmentShader: `varying vec2 at; uniform float slice;
       vec3 h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
@@ -197,13 +211,4 @@ function swirl(renderer: THREE.WebGLRenderer) {
         gl_FragColor = vec4(clamp((puff - (1.0 - l) * 0.5) / 0.62, 0.0, 1.0), clamp(l * 1.15, 0.0, 1.0), clamp(c + 0.5, 0.0, 1.0), clamp(fine * 1.1, 0.0, 1.0));
       }`,
   });
-  const quad = new FullScreenQuad(material);
-  for (let i = 0; i < N; i++) {
-    material.uniforms.slice.value = (i + 0.5) / N;
-    renderer.setRenderTarget(target, i);
-    quad.render(renderer);
-  }
-  material.dispose();
-  quad.dispose();
-  return target;
 }

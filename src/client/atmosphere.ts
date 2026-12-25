@@ -136,6 +136,10 @@ export function changeTheAir() {
     else gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );`);
   chunk.shadowmap_pars_fragment += CASCADES;
 
+  // Most lamps are too far away to matter wherever you look. The first loop there is the one for lamps.
+  const LAMP = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+  swap('lights_fragment_begin', LAMP, `if ( directLight.visible ) ${LAMP}`);
+
   // With more than one shadowed sun, they are all the same sun.
   const [before, rest] = split(chunk.lights_fragment_begin, '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )');
   const [loop, after] = split(rest, '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )');
@@ -214,6 +218,9 @@ export class Cascades {
     this.fresh = 3;
   }
 
+  /** Draws all of them again over the next few frames. */
+  again() { this.fresh = 3; }
+
   /** Changes how much ground one of them covers. */
   reach(i: number, half: number) {
     const r = this.rings[i];
@@ -287,6 +294,7 @@ export class Mirror {
   }
 
   get texture() { return this.target.texture; }
+  get material() { return this.quad.material as THREE.Material; }
 
   /** Looks again, if there's anything new to see. */
   update(renderer: THREE.WebGLRenderer) {
