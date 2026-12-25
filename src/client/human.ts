@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  ARM_Y, type Job, type Shape, type Skin, type Weights, ball, blend, both, carve, chain, ellipsoid, limb, polygonise, rough, pushWeights,
+  ARM_Y, type Job, type Shape, type Skin, type Weights, ball, blend, both, carve, chain, ellipsoid, limb, polygonise, rough, roughly, pushWeights,
   skinned, slab, smax, smin,
 } from './sdf';
 import { airy } from './atmosphere';
@@ -132,9 +132,20 @@ const hairOnSkin = (look: Look) => {
 
 /** The rougher one for across the square, and the finer one for a talk. */
 const headPiece = (i: number): Piece => {
-  const both_ = () => once(`heads ${i}`, () => headGeometry(i, DROP, plainFace(LOOKS[i])));
+  const both_ = () => once(`heads ${i}`, () => { const g = headGeometry(i, DROP, plainFace(LOOKS[i])); roughly(g[1], g[2]); return g; });
   return { key: `head${i}`, start: function* () { yield; return both_()[1]; }, fine: { key: `head${i}+`, start: function* () { yield; return both_()[0]; } } };
 };
+/** For under a helmet, where nothing of a face may stick out. */
+const hiddenPiece = (i: number): Piece => ({ key: `hidden${i}`, start: function* () {
+  yield;
+  const g = once(`heads ${i}`, () => headGeometry(i, DROP, plainFace(LOOKS[i])))[1].clone(), at = g.getAttribute('position').clone() as THREE.BufferAttribute;
+  for (let k = 0; k < at.count; k++) {
+    const [x, y, z] = [at.getX(k), at.getY(k), at.getZ(k) - 0.012], far = Math.hypot(x, z), most = 0.088 + 0.1 * step(1.535, 1.5, y);
+    if (far > most) at.setXYZ(k, (x * most) / far, y, (z * most) / far + 0.012);
+  }
+  g.setAttribute('position', at);
+  return g;
+} });
 const browPiece = (i: number): Piece => ({ key: `brow${i}`, start: function* () { yield; return browGeometry(i, LOOKS[i].woman, LOOKS[i].age, Bone.Head).translate(0, -DROP, 0); } });
 const lashPiece = (i: number): Piece => ({ key: `lash${i}`, start: function* () { yield; return lashGeometry(headOf(i), LOOKS[i].woman, Bone.Head).translate(0, -DROP, 0); } });
 /** Teeth and a tongue, for when somebody opens their mouth. */
@@ -806,7 +817,7 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
   const dark = clothed(material(new THREE.Color(wool).multiplyScalar(0.42), 1), { kind: 'cloth', coarse: 1.2 });
   const brass = clothed(material(0xc9a352, 0.35, { metalness: 0.75 }), { kind: 'metal' });
 
-  wear(headPiece(lookIndex), skin, true);
+  wear(covered ? hiddenPiece(lookIndex) : headPiece(lookIndex), skin, true);
   worn[0].always = true;
   // What there is at every setting but the better ones.
   const drawn: THREE.Object3D[] = [];
@@ -828,10 +839,10 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
   };
   const lash = hairlets(new THREE.Color(look.hair).multiplyScalar(0.3), doing, orb), bristle = hairlets(browColor(look), doing, orb);
   made.push(lash, bristle);
-  add(browPiece(lookIndex), bristle, true);
-  add(lashPiece(lookIndex), lash, true);
-  add(teethPiece(lookIndex), toothed(material(0xffffff, 0.4, { envMapIntensity: 0.2 })), true);
   if (!covered) {
+    add(browPiece(lookIndex), bristle, true);
+    add(lashPiece(lookIndex), lash, true);
+    add(teethPiece(lookIndex), toothed(material(0xffffff, 0.4, { envMapIntensity: 0.2 })), true);
     const card = hairy(material(look.hair, 0.6), true);
     add(lockPiece(lookIndex), card);
     add(whiskerPiece(lookIndex), card);
@@ -879,7 +890,7 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
     eye.add(...plain_, real);
     drawn.push(...plain_);
     lively.push(real);
-    bones[Bone.Head].add(eye);
+    if (!covered) bones[Bone.Head].add(eye);
     return eye;
   });
 

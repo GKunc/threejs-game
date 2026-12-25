@@ -170,6 +170,8 @@ export function* polygonise(f: Shape, min: P3, max: P3, size: number, skin: Skin
 }
 
 const roughs = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+/** Says what to show of something far away, for what falls apart when it's simplified. */
+export const roughly = (g: THREE.BufferGeometry, far: THREE.BufferGeometry) => { roughs.set(g, far); return g; };
 /** The same surface for somebody far away: points closer together than `cell` are treated as one, and what's left flat is dropped. */
 export function rough(g: THREE.BufferGeometry, cell = 0.036) {
   const known = roughs.get(g);

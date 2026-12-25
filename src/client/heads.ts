@@ -229,7 +229,47 @@ const common = cached(() => {
 });
 export type Tint = (x: number, y: number, z: number, lips: number, lids: number, ear: number) => readonly [number, number, number];
 
-/** Somebody's head to wear: the finer one, and one with a quarter of the faces. `drop` lowers it onto the shoulders. */
+/** For somebody far away: a net thrown over the head and tied to the nearest places on it, tighter in front. It goes straight across eyes and mouths. */
+const loose = cached(() => {
+  const { usual, marks } = all();
+  const [ROWS, COLS] = [21, 26];
+  const ways: number[] = [], which: number[] = [];
+  for (let j = 0; j < usual.length / 3; j++) {
+    if (marks[j * 4 + 3] > 0.12 || marks[j * 4] < -5.5 || marks[j * 4 + 1] < -0.5) continue;
+    const [x, y, z] = [0, 1, 2].map((c) => usual[j * 3 + c] - HEART[c]), l = Math.hypot(x, y, z);
+    ways.push(x / l, y / l, z / l);
+    which.push(j);
+  }
+  const net: number[] = [];
+  for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
+    const t = (col / COLS) * Math.PI * 2 - Math.PI, turn = t - 0.42 * Math.sin(t), down = 0.02 + (row / (ROWS - 1)) * 2.86;
+    const [x, y, z] = [Math.sin(turn) * Math.sin(down), Math.cos(down), -Math.cos(turn) * Math.sin(down)];
+    let best = -2, at = 0;
+    for (let k = 0; k < which.length; k++) {
+      const near = ways[k * 3] * x + ways[k * 3 + 1] * y + ways[k * 3 + 2] * z;
+      if (near > best) { best = near; at = which[k]; }
+    }
+    net.push(at);
+  }
+  const index: number[] = [];
+  const tri = (a: number, b: number, c: number) => { if (a !== b && b !== c && a !== c) index.push(a, b, c); };
+  for (let row = 0; row + 1 < ROWS; row++) for (let col = 0; col < COLS; col++) {
+    const next = (col + 1) % COLS, [a, b, c, d] = [net[row * COLS + col], net[row * COLS + next], net[(row + 1) * COLS + col], net[(row + 1) * COLS + next]];
+    tri(a, b, c);
+    tri(b, d, c);
+  }
+  // Ears, or somebody bald would lose them.
+  const ear = (j: number) => marks[j * 4 + 3] > 0.12, cage = all().coarse, tied = new Map<string, number>();
+  const tie = (j: number) => {
+    const key = [0, 1, 2].map((c) => Math.round(usual[j * 3 + c] / 0.013)).join();
+    if (!tied.has(key)) tied.set(key, j);
+    return tied.get(key)!;
+  };
+  for (let i = 0; i < cage.length; i += 3) if (ear(cage[i]) && ear(cage[i + 1]) && ear(cage[i + 2])) tri(tie(cage[i]), tie(cage[i + 1]), tie(cage[i + 2]));
+  return Uint16Array.from(index);
+});
+
+/** Somebody's head to wear: the finer one, and one with a quarter of the faces, and one for far away. `drop` lowers it onto the shoulders. */
 export function headGeometry(i: number, drop: number, tint: Tint) {
   const { w, usual, marks, coarse } = all();
   const h = headOf(i);
@@ -242,7 +282,7 @@ export function headGeometry(i: number, drop: number, tint: Tint) {
   }
   const shared = common();
   const own = { position: attribute(p, 3), normal: attribute(h.normal, 3), color: attribute(color, 3), shutBy: attribute(h.shut, 3) };
-  return [w.net.fine, coarse].map((index) => {
+  return [w.net.fine, coarse, loose()].map((index) => {
     const g = new THREE.BufferGeometry();
     for (const [name, a] of Object.entries({ ...own, ...shared })) g.setAttribute(name, a);
     g.setIndex(new THREE.BufferAttribute(index, 1));
@@ -339,7 +379,6 @@ export function carried(i: number, g: THREE.BufferGeometry) {
     });
     p.setXYZ(j, x + mx / sum, y + my / sum, z + mz / sum);
   }
-  void marks;
   p.needsUpdate = true;
   return g;
 }

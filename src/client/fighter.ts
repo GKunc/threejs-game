@@ -273,7 +273,7 @@ export class Fighter {
     grow(Bone.UpperL, (w) => { for (let i = 0; i < 9; i++) spike(w, rnd, -0.2 - rnd() * 0.14, 1.49, 0.01 + (rnd() - 0.5) * 0.08, 0.14 + rnd() * 0.26, (rnd() - 0.3) * 0.8, 0.1 + rnd() * 0.8, 0.15); });
     grow(Bone.ForeL, (w) => { for (let i = 0; i < 8; i++) spike(w, rnd, -0.48 - rnd() * 0.18, 1.48, 0.02 + (rnd() - 0.5) * 0.06, 0.1 + rnd() * 0.14, (rnd() - 0.3), 0.5 + rnd() * 0.5, 0.18); });
     // Half a crown, on the side she turned to the stones.
-    grow(Bone.Head, (w) => { for (let i = 0; i < 8; i++) { const a = -0.5 - (i / 7) * 2; spike(w, rnd, Math.sin(a) * 0.088, 1.725 + Math.cos(i) * 0.014, Math.cos(a) * -0.088 + 0.03, 0.1 + Math.sin((i / 7) * Math.PI) * 0.16, Math.cos(a) * -0.3 + 0.1, -Math.sin(a) * 0.5, 0.14); } });
+    grow(Bone.Head, (w) => { for (let i = 0; i < 8; i++) { const a = -0.5 - (i / 7) * 2; spike(w, rnd, Math.sin(a) * 0.07, 1.722 + Math.cos(i) * 0.014, Math.cos(a) * -0.074 + 0.026, 0.1 + Math.sin((i / 7) * Math.PI) * 0.16, Math.cos(a) * -0.3 + 0.1, -Math.sin(a) * 0.5, 0.14); } });
   }
 
   /** Changes blades. */
