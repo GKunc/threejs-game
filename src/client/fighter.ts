@@ -5,7 +5,7 @@ import type { Dress } from '../shared/protocol';
 import { Masonry, at } from './masonry';
 import { CALM as CALM_MOOD, type Mood, burning, crust, hot, metal, spike } from './vale/ember';
 import { seeded } from '../solo/isles';
-import { Bone, GRIP, JOINTS, LENGTHS, LID_OPEN, LID_SHUT, LOOKS, type Person, makePerson } from './human';
+import { Bone, GRIP, JOINTS, LENGTHS, LOOKS, type Person, makePerson } from './human';
 import { PALETTE } from './palette';
 import { bendLimb, frame } from './rig';
 import { isCloaked } from './garb';
@@ -334,7 +334,7 @@ export class Fighter {
   }
 
   private animate(p: PlayerState, dt: number, t: number) {
-    const { bones, eyes, lids, hands } = this.person;
+    const { bones, eyes, hands, doing } = this.person;
     const ease = (rate: number) => 1 - Math.exp(-rate * dt);
     const sin = Math.sin(p.yaw);
     const cos = Math.cos(p.yaw);
@@ -460,12 +460,18 @@ export class Fighter {
     this.spread(t);
 
     // ---- Face
-    this.person.part(this.speech);
     this.nextBlink -= dt;
     if (this.nextBlink < -0.13) this.nextBlink = 1.5 + Math.random() * 4;
-    const lid = p.action === Action.Stun ? -0.1 : this.nextBlink < 0 ? LID_SHUT : LID_OPEN;
-    for (const l of lids) l.rotation.x += (lid - l.rotation.x) * ease(45);
-    this.person.blink(lerp(0.13, 1, clamp((LID_OPEN - lids[0].rotation.x) / (LID_OPEN - LID_SHUT), 0, 1)));
+    const stunned = p.action === Action.Stun;
+    // The upper lid follows the eye down, and a little of the way up.
+    const lid = stunned ? 0.35 : this.nextBlink < 0 ? 1 : 0.04 - clamp(this.glance.eyeY, -0.4, 0.12) * 1.1 + (this.armed ? 0.06 : 0);
+    doing.x += (lid - doing.x) * ease(45);
+    // Lips go wide for some sounds and round for others, and what's meant shows in the brows.
+    const vowel = Math.sin(t * 7.9 + Math.sin(t * 3.1) * 1.7), meant = Math.max(0, Math.sin(t * 0.9 + p.id) - 0.35) * 1.3;
+    const fierce = this.armed && p.action !== Action.None ? 1 : 0;
+    doing.y += ((stunned ? 0.3 : fierce * 0.25 + this.said * (0.1 + Math.max(0, vowel) * 0.3)) - doing.y) * ease(14);
+    doing.z += (this.said * Math.max(0, -vowel) * 0.55 - doing.z) * ease(14);
+    doing.w += ((this.said * meant * 0.8 - (this.armed ? 0.25 : 0) - fierce * 0.45) - doing.w) * ease(6);
     for (const e of eyes) e.rotation.set(clamp(clamp(p.pitch, -0.3, 0.3) * 0.4 + this.glance.eyeY, -0.4, 0.4), clamp(-n.twist * 0.2 + this.glance.eyeX, -0.5, 0.5), 0);
   }
 

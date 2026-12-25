@@ -36,8 +36,12 @@ export interface Growth {
   /** How far they stand off what they lie on, halfway along and at the tip. */
   lift: [number, number];
   steps?: number;
+  /** Starts a hair at a time, for where there's skin to be seen between them. */
+  soft?: boolean;
   weights: (x: number, y: number, z: number) => Weights;
   seed: number;
+  /** How many places to try for each, where good ones are hard to come by. */
+  tries?: number;
 }
 
 /** Ribbons, \`steps\` long each. Works a few at a time. */
@@ -47,7 +51,7 @@ export function* grow(all: Growth[]): Job {
     const rnd = seeded(g.seed);
     const steps = g.steps ?? 6;
     let made = 0;
-    for (let tries = 0; made < g.count && tries < g.count * 6; tries++) {
+    for (let tries = 0; made < g.count && tries < g.count * (g.tries ?? 6); tries++) {
       if (tries % 12 === 0) yield;
       const at = g.root(rnd);
       if (!at) continue;
@@ -95,7 +99,7 @@ export function* grow(all: Growth[]): Job {
           const q = Math.hypot(...r);
           nor.push(r[0] / q, r[1] / q, r[2] / q);
           flow.push(...way);
-          lock.push((k + 1) / 2, v, which, deep);
+          lock.push((k + 1) / 2, v, which, deep * 0.49 + (g.soft ? 0.5 : 0));
           pushWeights(g.weights(...p), si, sw);
         }
         if (j) { const q = start + j * 2 - 2; tris.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
@@ -115,40 +119,6 @@ function ribbon(pos: number[], nor: number[], flow: number[], lock: number[], si
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   g.setIndex(tris);
-  return g;
-}
-
-/** Single hairs, for brows: slivers standing on the skin. */
-export function* bristles(on: Shape, hairs: Array<{ at: V3; way: V3; long: number; wide: number }>, bone: number): Job {
-  const pos: number[] = [], nor: number[] = [], flow: number[] = [], lock: number[] = [], si: number[] = [], sw: number[] = [], tris: number[] = [];
-  let i = 0;
-  for (const h of hairs) {
-    if (i++ % 6 === 0) yield;
-    let [x, y, z] = h.at;
-    const start = pos.length / 3;
-    const rows = 3;
-    for (let j = 0; j <= rows; j++) {
-      const v = j / rows;
-      const n = slope(on, x, y, z);
-      const d = 0.0002 + Math.sin(v * 2.4) * 0.0011 - on(x, y, z);
-      x += n[0] * d; y += n[1] * d; z += n[2] * d;
-      const s: V3 = [n[1] * h.way[2] - n[2] * h.way[1], n[2] * h.way[0] - n[0] * h.way[2], n[0] * h.way[1] - n[1] * h.way[0]];
-      const half = h.wide * 0.5 * (1 - v * 0.85);
-      for (const k of [-1, 1]) {
-        pos.push(x + s[0] * half * k, y + s[1] * half * k, z + s[2] * half * k);
-        nor.push(...n);
-        flow.push(...h.way);
-        lock.push(h.at[0] * 3.1, v, 0, 1);
-        pushWeights([[bone, 1]], si, sw);
-      }
-      if (j < rows) { const q = start + j * 2; tris.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
-      const ds = h.long / rows;
-      x += h.way[0] * ds; y += h.way[1] * ds; z += h.way[2] * ds;
-    }
-  }
-  const g = ribbon(pos, nor, flow, lock, si, sw, tris);
-  // Too thin to shine.
-  (g.attributes.color.array as Float32Array).fill(0.85);
   return g;
 }
 

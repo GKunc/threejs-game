@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { airy } from './atmosphere';
+import { type Head, type Lid, onFace } from './heads';
+import { type V3, seeded } from './locks';
 import { SKINS, Stuff, skinUniforms } from './surface';
 
 /*
@@ -93,31 +95,66 @@ const FILL = /* glsl */ `
   if (airy.fill > 0.0) outgoingLight += diffuseColor.rgb * (airy.low * 0.4 + airy.mid * 0.25 + airy.glow * 0.1) * airy.fill * (0.3 + 0.7 * saturate(dot(normal, normalize(vViewPosition)))) * smoothstep(3.4, 1.3, length(vViewPosition));`;
 const USUAL = 'RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);';
 
-// ---------- Eyelids ----------
+// ---------- Faces that move ----------
 
-/** Where the right eye is, its size, and how much bigger the lids are that go over it. */
-export const EYE: readonly [number, number, number] = [0.0322, 1.676, -0.0718];
+/** The size eyes are painted at. Each pair is then made as big as its owner's. */
 export const EYE_R = 0.0138;
-export const LID_R = EYE_R * 1.075;
 
-/** The edges of the lids at a distance from the middle of the eye, going outwards. */
-const LIDS = /* glsl */ `
-  const float LW = 0.0131;
-  float tilted(float x) { return x * 0.085 + 0.0003; }
-  float under(float x) { float u = clamp(x / LW, -1.0, 1.0); return -0.0035 * (1.0 - pow(abs(u - 0.1 * (1.0 - u * u)), 2.6)) + tilted(x); }
-  float wide_(float x) { float u = clamp(x / LW, -1.0, 1.0); return 0.0049 * (1.0 - pow(abs(u + 0.14 * (1.0 - u * u)), 2.4)) + tilted(x); }
-  float over(float x) { float u = clamp(x / LW, -1.0, 1.0); return mix(0.0049 * (1.0 - pow(abs(u + 0.14 * (1.0 - u * u)), 2.4)) + tilted(x), under(x) + 0.0002, shut); }`;
+/** What a face is doing: x shuts the eyes, y draws the corners of the mouth back, z rounds the lips, and w lifts the brows. */
+export type Doing = THREE.IUniform<THREE.Vector4>;
+
+/** Lets a face move, at every setting. `orb` is where the right eye is and its size, so a lid goes round it and not through. */
+export function living<M extends Material>(m: M, doing: Doing, orb: THREE.Vector4): M {
+  const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (s, r) => {
+    before(s, r);
+    Object.assign(s.uniforms, { doing, orb: { value: orb } });
+    s.vertexShader = `attribute vec3 shutBy, wideBy, roundBy, liftBy; uniform vec4 doing, orb;\n${s.vertexShader}`
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        float lid_ = min(1.0, dot(shutBy, shutBy) * 4e5);
+        vec3 orb_ = vec3(position.x < 0.0 ? -orb.x : orb.x, orb.yz);
+        objectNormal = normalize(mix(objectNormal, normalize(position - orb_), lid_ * doing.x * 0.7));`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed += shutBy * doing.x + wideBy * doing.y + roundBy * doing.z + liftBy * doing.w;
+        if (lid_ > 0.0) { vec3 e_ = transformed - orb_; float l_ = length(e_); transformed = orb_ + e_ * (max(l_, orb.w * 1.035) / l_); }`);
+  };
+  m.customProgramCacheKey = () => `${key()} living`;
+  return m;
+}
 
 // ---------- Skin ----------
 
+/** Where hair starts on the usual head: how high, going round from the middle of the forehead to the back. */
+export const ROUND_BY = [0, 14, 27, 38, 48, 57, 64, 70, 78, 86, 97, 110, 122, 140, 180];
+export function hairline(woman: boolean, age: number) {
+  const back = woman ? 0 : 0.35 + age * 0.65;
+  const y = woman
+    ? [1.7435, 1.7435, 1.742, 1.737, 1.7255, 1.707, 1.69, 1.672, 1.658, 1.685, 1.69, 1.679, 1.642, 1.612, 1.6]
+    : [1.7495, 1.7505, 1.7515, 1.7465, 1.7315, 1.7045, 1.684, 1.66, 1.645, 1.685, 1.69, 1.679, 1.642, 1.612, 1.6];
+  return y.map((v, i) => v + back * 0.011 * [0.35, 0.6, 1, 0.8, 0.35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0][i]);
+}
+
 /** What makes one face different from another, besides its shape. */
-export interface Complexion { woman: boolean; hair: number; age: number; freckles: number; stubble: number; shaven: boolean; lips: number }
+export interface Complexion { woman: boolean; hair: number; age: number; freckles: number; stubble: number; shaven: boolean }
 
 const FACE = /* glsl */ `
-  uniform vec4 who; uniform vec4 marks; uniform vec3 hairs; uniform float parted;
+  varying vec3 vUsual; varying vec4 vMarks;
+  uniform vec4 who; uniform vec4 marks_; uniform vec3 hairs; uniform float line[${ROUND_BY.length}];
   float kept = 0.0, thin = 0.0, wetLip = 0.0, oil = 0.0, bristle = 0.0;
-  /** Where the lips meet. */
-  float seam(float x) { return 1.6125 + 3.2 * x * x - 0.0006 * exp(-(x * x) / 0.000025); }`;
+  const float ROUND_BY[${ROUND_BY.length}] = float[${ROUND_BY.length}](${ROUND_BY.map((v) => ((v * Math.PI) / 180).toFixed(4)).join(', ')});
+  const int LAST = ${ROUND_BY.length - 1};
+  float steep(int i) { return (line[i + 1] - line[i]) / ((ROUND_BY[i + 1] - ROUND_BY[i]) * 0.08); }
+  /** How far above where the hair starts. */
+  float overLine(vec3 q) {
+    float a = atan(q.x, -q.z);
+    int i = 0;
+    for (int k = 1; k < ${ROUND_BY.length - 1}; k++) if (a > ROUND_BY[k]) i = k;
+    float t = clamp((a - ROUND_BY[i]) / (ROUND_BY[i + 1] - ROUND_BY[i]), 0.0, 1.0);
+    float g = mix(steep(max(i - 1, 0)) + steep(i), steep(i) + steep(min(i + 1, LAST - 1)), t) * 0.5;
+    return (q.y - mix(line[i], line[i + 1], smoothstep(0.0, 1.0, t) * 0.4 + t * 0.6)) / sqrt(1.0 + g * g);
+  }
+  /** How high the brow is there. */
+  float browAt(float x) { return 1.6905 + 0.0072 * smoothstep(0.01, 0.036, x) - 0.0075 * smoothstep(0.036, 0.054, x); }`;
 
 /** Under the skin the light spreads: red furthest. */
 const SINKS = /* glsl */ `
@@ -128,70 +165,67 @@ const SINKS = /* glsl */ `
   reflectedLight.directDiffuse += C * D * vec3(1.6, 0.34, 0.16) * thin * pow(saturate(dot(-L, V) * 0.6 + 0.4), 3.0) * saturate(0.35 - d);`;
 
 const SKIN_COLOR = /* glsl */ `
-  kept = clamp(vColor.r, 0.0, 1.0);
-  vec3 q = vec3(abs(vRest.x), vRest.y + ${DROP}, vRest.z);
-  bool head = q.x < 0.12 && q.y > 1.4;
-  // The skin stops at the edge of the lids, which have their own.
-  vec3 toEye = q - vec3(${EYE.join(', ')});
-  if (head && dot(toEye, toEye) < ${((LID_R + 0.0012) ** 2).toFixed(9)} && toEye.z < 0.0 && abs(toEye.x) < LW && min(wide_(toEye.x) - toEye.y, toEye.y - under(toEye.x)) + 0.0013 * smoothstep(LW, 0.0112, abs(toEye.x)) > 0.0) discard;
+  // Hands and arms aren't part of a head, and know nothing about one.
+  bool head = vUsual.y > 0.5;
+  vec3 q = vec3(abs(vUsual.x), vUsual.yz);
+  float lip = head ? vMarks.x : 20.0, lid = head ? vMarks.y : 20.0;
+  kept = head ? clamp(vMarks.z * 1.12, 0.0, 1.0) : clamp(vColor.r, 0.0, 1.0);
   vec3 skLean, skWide;
   vec4 sk = wrapped(vRest * 2.1, normalize(vFacing), ${Stuff.skin}, skLean);
   vec4 broad = wrapped(vRest * 0.45, normalize(vFacing), ${Stuff.skin}, skWide);
-  vec3 c = diffuse * mix(vec3(0.95, 0.99, 1.02), vec3(1.05, 0.95, 0.9), broad.b) * (0.93 + sk.b * 0.14);
+  vec3 c = diffuse * mix(vec3(0.97, 0.99, 1.01), vec3(1.03, 0.97, 0.94), broad.b) * (0.94 + sk.b * 0.12);
   if (head) {
     // Blood: in the cheeks, the end of the nose and the ears.
-    float red = 0.55 * smoothstep(0.034, 0.006, distance(q, vec3(0.047, 1.648, -0.07))) + 0.6 * smoothstep(0.024, 0.004, distance(q, vec3(0.0, 1.648, -0.112))) + 0.5 * smoothstep(0.074, 0.082, q.x) * step(1.6, q.y);
-    c *= mix(vec3(1.0), vec3(1.03, 0.82, 0.78), red);
-    // Thin and a little blue round the eyes.
-    float socket = smoothstep(0.03, 0.01, distance(q.xy, vec2(0.0325, 1.6755)) + max(q.z + 0.055, 0.0));
-    c *= mix(vec3(1.0), vec3(0.95, 0.89, 0.9), socket);
-    kept = mix(kept, 1.0, smoothstep(0.042, 0.014, distance(q.xy, vec2(0.0325, 1.671)) + max(q.z + 0.055, 0.0)) * (0.86 - who.y * 0.3));
-    if (q.z < -0.055) {
-      // Lips have an edge, and the upper one a bow.
-      float x = q.x, m = seam(x), k = clamp(1.0 - x * x / 0.00063, 0.0, 1.0);
-      float up = (0.0078 * pow(k, 0.7) - 0.0013 * exp(-x * x / 0.000012) + 0.0007 * exp(-pow((x - 0.006) / 0.004, 2.0))) * marks.w, down = 0.0092 * pow(k, 0.75) * marks.w;
-      float in_ = q.y > m ? up - (q.y - m) : down - (m - q.y);
-      wetLip = smoothstep(-0.0009, 0.0009, in_) * step(0.001, k);
-      float line = dapple(vec2(vRest.x * 1500.0, vRest.y * 160.0));
-      c = mix(c, c * mix(vec3(0.94, 0.68, 0.66), vec3(0.9, 0.5, 0.5), who.x) * (0.9 + line * 0.13) * (q.y > m ? 0.88 : 1.02), wetLip * 0.9);
-      // Between them it's dark, and darker the further they part.
-      float gap = smoothstep(0.0011 + parted * 0.012, 0.0003 + parted * 0.009, abs(q.y - m)) * smoothstep(0.0262, 0.0225, x);
-      float tooth = smoothstep(m + parted * 0.0035, m + parted * 0.0065, q.y) * smoothstep(0.019, 0.013, x) * min(1.0, parted * 14.0) * (0.75 + 0.25 * smoothstep(0.0, 0.16, abs(fract(x * 125.0 + 0.5) - 0.5)));
-      c = mix(c, mix(vec3(0.022, 0.006, 0.006), vec3(0.34, 0.29, 0.22), tooth), gap);
-      kept = mix(kept, min(kept, 0.5), gap);
-      wetLip *= 1.0 - gap;
-      c *= 1.0 - 0.75 * smoothstep(0.0036, 0.0016, length((q - vec3(0.0066, 1.6374, -0.1015)) * vec3(1.0, 1.0, 0.45)));
-    }
+    float red = 0.5 * smoothstep(0.036, 0.004, distance(q, vec3(0.044, 1.644, -0.079))) + 0.45 * smoothstep(0.024, 0.004, distance(q, vec3(0.0, 1.638, -0.112))) + 0.45 * vMarks.w;
+    c *= mix(vec3(1.0), vec3(1.03, 0.83, 0.79), red);
+    // Thin round the eyes, and a line where the lashes grow.
+    float socket = smoothstep(13.0, 1.0, lid) * step(-0.5, lid);
+    c *= mix(vec3(1.0), vec3(0.96, 0.9, 0.89), socket * (0.55 + who.y * 0.6));
+    float rim = smoothstep(0.75, 0.1, abs(lid + 0.1));
+    float over_ = smoothstep(-0.0015, 0.0015, q.y - 1.6722 - (q.x - 0.0305) * 0.03);
+    c = mix(c, vec3(0.45, 0.2, 0.16) * (0.35 + diffuse), smoothstep(0.1, -0.5, lid) * 0.6);
+    c = mix(c, hairs * 0.3, rim * over_ * (0.4 + who.x * 0.42));
+    // Lips: soft at the edge, darker where they meet.
+    wetLip = smoothstep(0.9, -0.35, lip) * step(-9.0, lip);
+    float line_ = dapple(vec2(vRest.x * 1300.0, vRest.y * 140.0));
+    vec3 lipped = c * mix(vec3(0.92, 0.72, 0.7), vec3(0.93, 0.56, 0.56), who.x) * (0.93 + line_ * 0.1);
+    c = mix(c, lipped, wetLip * mix(0.75, 0.95, who.x));
+    float gap = smoothstep(-3.9, -5.4, lip);
+    c = mix(c, c * vec3(0.5, 0.3, 0.28), gap * 0.75);
+    c = mix(c, vec3(0.16, 0.03, 0.028), smoothstep(-5.6, -7.5, lip));
+    kept = mix(kept, kept * 0.35, smoothstep(-6.0, -11.0, lip));
+    wetLip *= 1.0 - gap * 0.6;
     // Freckles, each where it is and none like another.
-    if (marks.y > 0.0) {
+    if (marks_.y > 0.0) {
       float f = 0.0;
       for (int i = 0; i < 2; i++) {
-        vec2 p = vec2(vRest.x, q.y) * (i == 0 ? 210.0 : 360.0), g = floor(p);
+        vec2 p = vUsual.xy * (i == 0 ? 230.0 : 390.0), g = floor(p);
         float r = pebble(g + float(i) * 31.0);
-        f = max(f, step(0.55, r) * smoothstep(0.42 * r, 0.12 * r, length(p - g - 0.5 + (vec2(pebble(g + 5.0), pebble(g + 9.0)) - 0.5) * 0.5)));
+        f = max(f, step(0.6, r) * smoothstep(0.4 * r, 0.1 * r, length(p - g - 0.5 + (vec2(pebble(g + 5.0), pebble(g + 9.0)) - 0.5) * 0.5)));
       }
-      f *= smoothstep(0.075, 0.03, distance(q, vec3(0.024, 1.655, -0.092))) * step(wetLip, 0.2);
-      c = mix(c, c * vec3(0.74, 0.55, 0.42), f * marks.y * 0.75);
+      f *= smoothstep(0.062, 0.02, distance(q * vec3(1.0, 1.35, 1.0), vec3(0.026, 1.652 * 1.35, -0.095))) * step(wetLip, 0.1) * smoothstep(1.0, 4.0, lid);
+      c = mix(c, c * vec3(0.8, 0.63, 0.5), f * marks_.y * 0.7);
     }
     // What was shaved off this morning, on the chin or all over.
-    float chin = marks.z * smoothstep(1.638, 1.618, q.y + max(q.z + 0.05, 0.0) * -0.55) * smoothstep(1.53, 1.56, q.y) * smoothstep(0.03, 0.0, q.z) * (1.0 - wetLip) * smoothstep(0.002, 0.012, distance(q, vec3(0.0, 1.6, -0.086)) - 0.006 + who.x);
-    vec3 e = (q - vec3(0.0, 1.643, -0.112)) / vec3(0.071, who.x > 0.5 ? 0.101 : 0.106, 0.083);
-    float crown = marks.x * smoothstep(1.0, 1.14, length(e)) * smoothstep(0.0, 0.022, q.y - (q.z > 0.02 ? 1.615 : 1.652)) * smoothstep(0.024, 0.036, length((q - vec3(0.09, 1.662, 0.006)) * vec3(1.0, 0.8, 1.0)));
+    float side = smoothstep(-0.07, 0.0, q.z);
+    float high = mix(1.622 + smoothstep(0.02, 0.05, q.x) * 0.006, 1.66, side);
+    float chin = marks_.z * smoothstep(0.006, -0.007, q.y - high) * smoothstep(1.535, 1.56, q.y) * smoothstep(0.012, -0.012, q.z) * smoothstep(0.0, 2.5, lip) * mix(1.0, 0.45, smoothstep(0.006, 0.0, abs(q.y - 1.6225)) * smoothstep(0.006, 0.001, q.x));
+    float crown = marks_.x * smoothstep(-0.003, 0.012, overLine(q) + (dapple(vUsual.xz * 160.0 + vUsual.y * 90.0) - 0.5) * 0.005) * (1.0 - vMarks.w);
     vec3 w = pow(abs(normalize(vFacing)), vec3(4.0)); w /= w.x + w.y + w.z;
     float dots = 0.0;
     vec2 at[3] = vec2[3](vRest.zy, vRest.xz, vRest.xy);
     for (int i = 0; i < 3; i++) { vec2 p = at[i] * 1150.0, g = floor(p); dots += w[i] * smoothstep(0.42, 0.18, length(p - g - 0.5 + (vec2(pebble(g), pebble(g + 3.0)) - 0.5) * 0.55)); }
     float seen_ = smoothstep(0.0011, 0.0004, length(fwidth(vRest)));
-    bristle = max(chin * 0.62, crown);
-    c = mix(c, mix(c * vec3(0.66, 0.68, 0.72), hairs, max(crown * 0.72, 0.12)), bristle * mix(0.68, 0.5 + dots * 0.42, seen_));
+    bristle = max(chin * 0.5, crown);
+    c = mix(c, mix(c * vec3(0.68, 0.7, 0.74), hairs, max(crown * 0.72, 0.12)), bristle * mix(0.68, 0.5 + dots * 0.42, seen_));
     // The skin a brow grows out of.
-    float brow = smoothstep(0.0055, 0.0015, abs(q.y - (1.699 + 0.0045 * smoothstep(0.012, 0.032, q.x) - 0.0055 * smoothstep(0.034, 0.05, q.x)))) * smoothstep(0.009, 0.016, q.x) * smoothstep(0.053, 0.044, q.x) * step(q.z, -0.05);
-    c = mix(c, hairs, brow * (who.x > 0.5 ? 0.42 : 0.55));
-    oil = smoothstep(0.045, 0.01, abs(vRest.x)) * smoothstep(1.69, 1.72, q.y) * step(q.z, -0.03) * 0.7 + smoothstep(0.02, 0.006, distance(q, vec3(0.0, 1.655, -0.108)));
-    thin = smoothstep(0.077, 0.083, q.x) * smoothstep(1.63, 1.645, q.y) * smoothstep(1.705, 1.69, q.y);
+    float brow = smoothstep(0.0048, 0.0008, abs(q.y - browAt(q.x)) * mix(1.0, 1.7, smoothstep(0.03, 0.054, q.x))) * smoothstep(0.0095, 0.0175, q.x) * smoothstep(0.056, 0.047, q.x) * step(q.z, -0.04);
+    c = mix(c, mix(c, hairs, 0.8), brow * (who.x > 0.5 ? 0.42 : 0.55));
+    oil = smoothstep(0.045, 0.01, q.x) * smoothstep(1.695, 1.72, q.y) * step(q.z, -0.03) * 0.6 + smoothstep(0.02, 0.006, distance(q, vec3(0.0, 1.645, -0.11)));
+    thin = vMarks.w * smoothstep(0.074, 0.08, q.x);
   } else {
     // Fingertips and knuckles.
-    c *= mix(vec3(1.0), vec3(1.02, 0.86, 0.83), smoothstep(0.8, 0.86, q.x) * 0.7);
+    c *= mix(vec3(1.0), vec3(1.02, 0.86, 0.83), smoothstep(0.8, 0.86, abs(vRest.x)) * 0.7);
     thin = 0.12;
   }
   totalEmissiveRadiance = vec3(0.0);
@@ -199,71 +233,94 @@ const SKIN_COLOR = /* glsl */ `
   diffuseColor.rgb = c * vec3(pow(kept, 0.62), kept, pow(kept, 1.12));`;
 
 const SKIN_NORMAL = /* glsl */ `
-  vec3 q = vec3(abs(vRest.x), vRest.y + ${DROP}, vRest.z);
+  vec3 q = vec3(abs(vUsual.x), vUsual.yz);
   vec3 skLean;
   wrapped(vRest * 2.1, normalize(vFacing), ${Stuff.skin}, skLean);
-  normal = normalize(normal + vTurn * skLean * (0.1 + who.y * 0.09) * (1.0 - wetLip * 0.6));
-  if (q.x < 0.12 && q.y > 1.5) {
+  normal = normalize(normal + vTurn * skLean * (0.085 + who.y * 0.08) * (1.0 - wetLip * 0.6));
+  if (q.y > 1.5) {
     float old = who.y, h = 0.0;
     if (q.z < -0.03) {
-      float wave = (dapple(vec2(vRest.x * 46.0, 2.0)) - 0.5) * 0.005, across = smoothstep(0.052, 0.024, q.x);
-      for (int i = 0; i < 4; i++) { float d = (q.y - 1.7165 - float(i) * 0.0092 - wave * (1.0 + float(i) * 0.3)) / 0.0011; h -= exp(-d * d) * across * (0.00052 - float(i) * 0.00007); }
+      float wave = (dapple(vec2(vUsual.x * 46.0, 2.0)) - 0.5) * 0.005, across = smoothstep(0.05, 0.022, q.x);
+      for (int i = 0; i < 4; i++) { float d = (q.y - 1.7085 - float(i) * 0.0092 - wave * (1.0 + float(i) * 0.3)) / 0.0011; h -= exp(-d * d) * across * (0.0005 - float(i) * 0.00008); }
       // Between the brows, beside the eyes, under them, and from the nose to the mouth.
-      h -= 0.0005 * groove(q.xy, vec2(0.0052, 1.6905), vec2(0.0062, 1.7085), 0.0012);
-      for (int i = 0; i < 4; i++) { float a = -0.75 + float(i) * 0.48; h -= 0.00045 * groove(vec2(q.x, q.y), vec2(0.0485, 1.677 + a * 0.004), vec2(0.0485 + cos(a) * 0.015, 1.677 + sin(a) * 0.017 + a * 0.004), 0.0009); }
-      h -= 0.00055 * groove(q.xy, vec2(0.0155, 1.6665), vec2(0.0345, 1.6605), 0.0018);
+      h -= 0.0004 * groove(q.xy, vec2(0.0052, 1.684), vec2(0.0062, 1.7), 0.0012);
+      for (int i = 0; i < 4; i++) { float a = -0.75 + float(i) * 0.48; h -= 0.0004 * groove(q.xy, vec2(0.0495, 1.673 + a * 0.004), vec2(0.0495 + cos(a) * 0.014, 1.673 + sin(a) * 0.016 + a * 0.004), 0.0009); }
+      h -= 0.0004 * groove(q.xy, vec2(0.0175, 1.6635), vec2(0.0365, 1.6575), 0.0016);
       h *= old;
-      h -= 0.0007 * (0.35 + old) * groove(q.xy, vec2(0.0185, 1.644), vec2(0.0325, 1.6095), 0.0024);
-      h -= wetLip * 0.00012 * dapple(vec2(vRest.x * 1500.0, vRest.y * 160.0));
-      h += wetLip * 0.0009;
+      h -= wetLip * 0.0001 * dapple(vec2(vRest.x * 1300.0, vRest.y * 140.0));
     }
     press(normal, h);
   }`;
 const SKIN_ROUGH = /* glsl */ `
-  roughnessFactor = clamp(0.56 - oil * 0.12 + bristle * 0.18 - wetLip * 0.2 + who.y * 0.04, 0.24, 0.9);
+  roughnessFactor = clamp(0.55 - oil * 0.1 + bristle * 0.18 - wetLip * 0.19 + who.y * 0.04, 0.24, 0.9);
   roughnessFactor = mix(roughnessFactor, 0.2, airy.wet * 0.55);`;
 
-/** `parted` is how far the jaw has dropped, in radians. */
-export function skinned(m: Material, c: Complexion, parted: THREE.IUniform<number>): Material {
+export function skinned(m: Material, c: Complexion): Material {
   return paint(m, 'skin', {
-    uniforms: { parted, who: { value: new THREE.Vector4(c.woman ? 1 : 0, c.age, 0, 0) }, marks: { value: new THREE.Vector4(c.shaven ? 1 : 0, c.freckles, c.stubble, c.lips) }, hairs: { value: new THREE.Color(c.hair) } },
-    head: `const float shut = 0.0; ${LIDS} ${FACE}`, color: SKIN_COLOR, normal: SKIN_NORMAL, rough: SKIN_ROUGH, light: SINKS,
+    uniforms: {
+      who: { value: new THREE.Vector4(c.woman ? 1 : 0, c.age, 0, 0) }, marks_: { value: new THREE.Vector4(c.shaven ? 1 : 0, c.freckles, c.stubble, 0) },
+      hairs: { value: new THREE.Color(c.hair) }, line: { value: hairline(c.woman, c.age) },
+    },
+    vertexHead: 'attribute vec3 usual; attribute vec4 marks; varying vec3 vUsual; varying vec4 vMarks;', vertex: 'vUsual = usual; vMarks = marks;',
+    head: FACE, color: SKIN_COLOR, normal: SKIN_NORMAL, rough: SKIN_ROUGH, light: SINKS,
   });
 }
 
 // ---------- Eyes ----------
 
-export function eyeball(color: THREE.ColorRepresentation, shut: THREE.IUniform<number>, side: 1 | -1): Material {
+/** The edges of the lids across an eye: heights at even steps from the nose outwards, and where the first and the last of them are. */
+export interface Opening { from: number; to: number; edges: THREE.Vector2[] }
+const STEPS = 9;
+/** Works that out from the lids themselves, for an eye painted at the usual size. */
+export function openingOf(h: Head): Opening {
+  const k = EYE_R / h.size;
+  const flat = (l: Lid) => l.map(({ p }) => [(p[0] - h.eye[0]) * k, (p[1] - h.eye[1]) * k]);
+  const [up, low] = [flat(h.upper), flat(h.lower)];
+  const from = Math.min(up[0][0], low[0][0]), to = Math.max(up[up.length - 1][0], low[low.length - 1][0]);
+  const at = (l: number[][], x: number) => {
+    let i = 1;
+    while (i < l.length - 1 && l[i][0] < x) i++;
+    const [a, b] = [l[i - 1], l[i]];
+    return a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0] || 1)));
+  };
+  return { from, to, edges: Array.from({ length: STEPS }, (_, i) => { const x = from + ((to - from) * i) / (STEPS - 1); return new THREE.Vector2(at(up, x), at(low, x)); }) };
+}
+
+export function eyeball(color: THREE.ColorRepresentation, doing: Doing, side: 1 | -1, open: Opening): Material {
   return paint(new THREE.MeshStandardMaterial({ color, roughness: 0.1 }), `eye${side}`, {
-    uniforms: { shut },
-    head: `uniform float shut; ${LIDS} float cornea = 0.0; varying vec3 vFrom;`,
+    uniforms: { doing, edges: { value: open.edges }, ends: { value: new THREE.Vector2(open.from, open.to) } },
+    head: `uniform vec4 doing; uniform vec2 edges[${STEPS}], ends; float cornea = 0.0; varying vec3 vFrom;
+      vec2 edgesAt(float x) { float t = clamp((x - ends.x) / (ends.y - ends.x), 0.0, 1.0) * ${(STEPS - 1).toFixed(1)}; int i = int(min(floor(t), ${(STEPS - 2).toFixed(1)})); return mix(edges[i], edges[i + 1], t - float(i)); }`,
     vertexHead: 'varying vec3 vFrom;',
     vertex: 'vFrom = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;',
     color: /* glsl */ `
+      const float IRIS = 0.0052;
       vec3 n = normalize(vRest);
       float out_ = vRest.x * ${side.toFixed(1)}, off = length(vRest.xy);
       // The clear part bulges, and bends the light on its way to what's behind it.
-      cornea = smoothstep(0.0072, 0.0056, off) * step(vRest.z, 0.0);
+      cornea = smoothstep(IRIS * 1.16, IRIS * 0.9, off) * step(vRest.z, 0.0);
       vec3 skin_ = vRest + vec3(0.0, 0.0, -0.0012) * cornea, look = normalize(skin_ - vFrom);
       vec3 bent = refract(look, normalize(n + vec3(vRest.xy * 34.0, 0.0) * cornea), 0.75);
-      vec2 p = mix(vRest.xy, skin_.xy + bent.xy / min(bent.z, 1e3) * (-0.0108 - skin_.z) * step(0.05, bent.z), cornea);
-      float r = length(p) / 0.0062, a = atan(p.y, p.x);
+      vec2 p = mix(vRest.xy, skin_.xy + bent.xy / min(bent.z, 1e3) * (-0.0112 - skin_.z) * step(0.05, bent.z), cornea);
+      float r = length(p) / IRIS, a = atan(p.y, p.x);
       // White, but not very: pinker in the corners, with threads in it.
       float vein = ridged(vec2(a * 5.0 + dapple(vRest.xy * 900.0) * 1.2, off * 420.0)) * smoothstep(0.0062, 0.012, off);
-      vec3 white_ = mix(vec3(0.8, 0.77, 0.73), vec3(0.62, 0.36, 0.31), smoothstep(0.0085, 0.0135, off) * 0.55 + smoothstep(0.75, 1.0, vein) * 0.28);
+      vec3 white_ = mix(vec3(0.8, 0.77, 0.74), vec3(0.64, 0.4, 0.35), smoothstep(0.0085, 0.0138, off) * 0.5 + smoothstep(0.8, 1.0, vein) * 0.18);
       float fibre = dapple(vec2(a * 13.0, r * 1.7)) * 0.6 + dapple(vec2(a * 31.0 + 4.0, r * 3.1)) * 0.4;
-      vec3 iris = diffuse * (0.42 + fibre * 1.25) * mix(0.62, 1.25, smoothstep(0.35, 0.8, r));
+      vec3 iris = diffuse * (0.55 + fibre * 1.3) * mix(0.7, 1.3, smoothstep(0.35, 0.8, r));
       iris = mix(iris, diffuse * vec3(1.5, 1.2, 0.75) * (0.5 + fibre), smoothstep(0.14, 0.0, abs(r - 0.5 - fibre * 0.1)) * 0.55);
-      iris *= 1.0 - 0.82 * smoothstep(0.8, 1.02, r);
-      float hole = 0.36 - airy.sun.y * 0.06 + airy.night * 0.12;
+      iris *= 1.0 - 0.8 * smoothstep(0.78, 1.02, r);
+      float hole = 0.37 - airy.sun.y * 0.06 + airy.night * 0.12;
       iris = mix(vec3(0.004), iris, smoothstep(hole - 0.05, hole + 0.05, r + fibre * 0.03));
-      vec3 c = mix(iris, white_, smoothstep(0.96, 1.1, r));
+      vec3 c = mix(iris, white_, smoothstep(0.94, 1.1, r));
       // The lids and the lashes keep the light off the top of it.
-      float gap = over(out_) - vRest.y, low = vRest.y - under(out_);
-      float shade = mix(0.42, 1.0, smoothstep(-0.0004, 0.0034, gap)) * mix(0.6, 1.0, smoothstep(-0.0002, 0.0016, low)) * mix(1.0, 0.55, smoothstep(0.0095, 0.0135, abs(vRest.x)));
+      vec2 edge = edgesAt(out_);
+      edge.x = mix(edge.x, edge.y, doing.x);
+      float gap = edge.x - vRest.y, low = vRest.y - edge.y;
+      float shade = mix(0.4, 1.0, smoothstep(-0.0006, 0.0036, gap)) * mix(0.62, 1.0, smoothstep(-0.0003, 0.0016, low)) * mix(1.0, 0.62, smoothstep(0.0095, 0.0135, abs(vRest.x)));
       diffuseColor.rgb = c * shade;`,
-    normal: 'normal = normalize(normal + normalMatrix_ * vec3(vRest.xy * 30.0, 0.0) * cornea);'.replace('normalMatrix_', 'vTurn'),
-    rough: 'roughnessFactor = mix(0.22, 0.045, cornea);',
+    normal: 'normal = normalize(normal + vTurn * vec3(vRest.xy * 30.0, 0.0) * cornea);',
+    rough: 'roughnessFactor = mix(0.24, 0.045, cornea);',
     light: /* glsl */ `
       RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
       float soft = saturate((d + 0.35) / 1.35);
@@ -271,120 +328,107 @@ export function eyeball(color: THREE.ColorRepresentation, shut: THREE.IUniform<n
   });
 }
 
-/** Skin that covers an eye, except for the opening. */
-export function lidSkin(m: Material, c: Complexion, shut: THREE.IUniform<number>): Material {
-  return paint(m, 'lid', {
-    uniforms: { shut, who: { value: new THREE.Vector4(c.woman ? 1 : 0, c.age, 0, 0) }, hairs: { value: new THREE.Color(c.hair) } },
-    vertexHead: 'attribute float outward; varying float vOut;', vertex: 'vOut = outward;',
-    head: `uniform float shut; ${LIDS} uniform vec4 who; uniform vec3 hairs; varying float vOut; float thin = 0.0, rim = 0.0;`,
-    color: /* glsl */ `
-      float hi = over(vOut) - vRest.y, lo = vRest.y - under(vOut), open_ = min(hi, lo) * step(abs(vOut), LW);
-      if (vRest.z > 0.0 || (open_ > 0.0 && shut < 0.97)) discard;
-      vec3 skLean;
-      vec4 sk = wrapped(vRest * 2.1, normalize(vRest), ${Stuff.skin}, skLean);
-      vec3 c = diffuse * (0.93 + sk.b * 0.14) * vec3(0.9, 0.82, 0.82);
-      float edge = -open_;
-      // The wet edge, and the line of the lashes along the top one.
-      rim = smoothstep(0.0011, 0.0003, edge);
-      c = mix(c, vec3(0.42, 0.17, 0.13) * (0.4 + diffuse), rim * 0.55 * step(lo, 0.0));
-      c = mix(c, hairs * 0.35, smoothstep(0.0014, 0.0002, edge) * step(hi, 0.0) * (0.55 + who.x * 0.35));
-      c *= mix(1.0, 0.8, smoothstep(0.0022, 0.0, abs(vRest.y - over(vOut) - 0.0043)) * (1.0 - shut));
-      diffuseColor.rgb = c;`,
-    normal: /* glsl */ `
-      vec3 skLean;
-      wrapped(vRest * 2.1, normalize(vRest), ${Stuff.skin}, skLean);
-      normal = normalize(normal + vTurn * skLean * 0.12);
-      float fold = (vRest.y - over(vOut) - 0.0043) / 0.0009;
-      press(normal, -0.0007 * exp(-fold * fold) * (1.0 - shut * 0.7) - 0.0006 * rim);`,
-    rough: 'roughnessFactor = mix(0.5, 0.26, rim);',
-    light: SINKS,
-  });
+/** One tooth from the next. */
+export function toothed(m: Material): Material {
+  return paint(m, 'teeth', { color: 'diffuseColor.rgb *= vColor.rgb * (vColor.g > vColor.r * 0.6 ? 1.0 - 0.45 * smoothstep(0.4, 0.5, abs(fract(abs(vRest.x) / 0.0076) - 0.5)) : 1.0);' });
 }
 
-/** Lashes stay on the edge of the lid, so it's the graphics card that puts them there. */
-export function lashes(c: Complexion, shut: THREE.IUniform<number>): Material {
-  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(c.hair).multiplyScalar(0.35), roughness: 0.6, side: THREE.DoubleSide });
-  return paint(m, `lash${c.woman ? 1 : 0}`, {
-    uniforms: { shut },
-    vertexHead: `attribute vec4 lash; uniform float shut; ${LIDS}`,
-    vertex: /* glsl */ `
-      {
-        // lash: along the lid, root to tip, which side of the hair, and which eye. The lower ones are negative along the root.
-        float x = lash.x * LW * 0.95, low = step(lash.y, -0.001), t = abs(lash.y), s = lash.w;
-        float y = low > 0.5 ? under(x) : over(x), R = ${(LID_R * 1.002).toFixed(6)};
-        vec3 p = vec3(x, y, -sqrt(max(R * R - x * x - y * y, 0.0)));
-        float len = (low > 0.5 ? 0.0028 : ${c.woman ? '0.0062' : '0.0043'}) * (0.75 + 0.25 * sin(lash.x * 71.0)) * (0.8 + 0.35 * lash.x);
-        vec3 way = normalize(normalize(p) + vec3(lash.x * 0.55, low > 0.5 ? -0.5 : 0.1 - shut * 0.75, 0.0));
-        p += way * len * t + vec3(0.0, (low > 0.5 ? -0.2 : 0.75 - shut * 0.5) * len * t * t, 0.0);
-        p.x += lash.z * 0.00022 * (1.0 - t * 0.85);
-        transformed = vec3(p.x * s, p.yz);
-      }`,
-    color: 'diffuseColor.rgb = diffuse;',
-    // Too thin to shine.
-    last: 'outgoingLight = totalDiffuse;',
-  });
-}
-
-/** One eye's worth: hairs, each a sliver bent twice. */
-export function lashGeometry(side: 1 | -1) {
-  const pos: number[] = [], at: number[] = [], tris: number[] = [];
-  for (const [n, sign] of [[34, 1], [18, -1]]) for (let i = 0; i < n; i++) {
-    const x = -0.82 + (i / (n - 1)) * 1.76 + Math.sin(i * 12.9) * 0.012;
-    const start = pos.length / 3;
-    for (const t of [0.002, 0.4, 0.75, 1]) for (const k of [-1, 1]) { pos.push(0, 0, 0); at.push(Math.min(0.99, x), t * sign, k, side); }
-    for (let j = 0; j < 3; j++) { const q = start + j * 2; tris.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 2 ? -1 : 0)), 3));
-  g.setAttribute('lash', new THREE.Float32BufferAttribute(at, 4));
-  g.setIndex(tris);
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.04);
-  return g;
-}
-
-/** A ball to go over the eye. Knows which way is out. */
-export function lidGeometry(side: 1 | -1) {
-  const g = new THREE.SphereGeometry(LID_R, 36, 26);
-  g.rotateX(-Math.PI / 2);
-  const p = g.attributes.position;
-  g.setAttribute('outward', new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => p.getX(i) * side), 1));
-  return g;
-}
-
-/** The same for the plain look, where nothing is left out of anything: skin from the edge of an opening to the back of the eye. The upper one comes down to blink. */
-export function plainLid(side: 1 | -1, upper: boolean, skin: THREE.Color, dark: THREE.Color) {
-  const LW = 0.0131;
-  const edge = (x: number) => {
-    const u = Math.max(-1, Math.min(1, x / LW)), tilt = x * 0.085 + 0.0003;
-    return upper ? 0.0046 * (1 - Math.abs(u + 0.14 * (1 - u * u)) ** 2.4) + tilt : -0.0033 * (1 - Math.abs(u - 0.1 * (1 - u * u)) ** 2.6) + tilt;
+/** Lashes and brows: single hairs, too thin to shine, that go where the skin under them goes. */
+export function hairlets(color: THREE.ColorRepresentation, doing: Doing, orb: THREE.Vector4): Material {
+  const m = living(new THREE.MeshStandardMaterial({ color, roughness: 0.75, side: THREE.DoubleSide }), doing, orb);
+  const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (s, r) => {
+    before(s, r);
+    // Lit like the skin they lie on, whichever way they're turned.
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal *= faceDirection;').replace('#include <opaque_fragment>', 'outgoingLight = totalDiffuse;\n#include <opaque_fragment>');
   };
-  const wide = 18, high = 6;
-  const pos: number[] = [], col: number[] = [], tris: number[] = [];
-  for (let i = 0; i <= wide; i++) {
-    const x = -Math.cos((i / wide) * Math.PI) * LID_R * 0.998;
-    const r = Math.sqrt(Math.max(0, LID_R * LID_R - x * x));
-    const from = Math.asin(Math.max(-1, Math.min(1, edge(x) / Math.max(r, 1e-5))));
-    for (let j = 0; j <= high; j++) {
-      // From the edge over the top, or under the bottom, to behind.
-      const t = j < 2 ? j * 0.09 : 0.09 + (j - 1) / (high - 1) * 0.91;
-      const a = from + ((upper ? 1 : -1) * Math.PI * 0.62 - from) * t;
-      pos.push(x * side, Math.sin(a) * r, -Math.cos(a) * r);
-      const c = j ? skin : dark;
-      col.push(c.r, c.g, c.b);
-    }
+  m.customProgramCacheKey = () => `${key()} hairlet`;
+  return paint(m, 'hairlet', { color: 'diffuseColor.rgb = diffuse;' });
+}
+
+interface Hairlet { path: Array<{ p: V3; shut: V3; lift: V3 }>; wide: number; across: V3; n: V3 }
+/** Slivers, from what each of them passes through. */
+function slivers(all: Hairlet[], bone: number) {
+  const pos: number[] = [], nor: number[] = [], shut: number[] = [], lift: number[] = [], tris: number[] = [];
+  for (const h of all) {
+    const start = pos.length / 3, rows = h.path.length;
+    h.path.forEach((at, j) => {
+      const half = h.wide * 0.5 * (1 - (j / (rows - 1)) * 0.88);
+      for (const k of [-1, 1]) {
+        pos.push(at.p[0] + h.across[0] * half * k, at.p[1] + h.across[1] * half * k, at.p[2] + h.across[2] * half * k);
+        nor.push(...h.n); shut.push(...at.shut); lift.push(...at.lift);
+      }
+      if (j) { const q = start + j * 2 - 2; tris.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+    });
   }
-  for (let i = 0; i < wide; i++) for (let j = 0; j < high; j++) {
-    const [a, b] = [i * (high + 1) + j, (i + 1) * (high + 1) + j];
-    if (upper === (side > 0)) tris.push(a, a + 1, b, b, a + 1, b + 1); else tris.push(a, b, a + 1, b, b + 1, a + 1);
-  }
-  const g = new THREE.BufferGeometry();
+  const g = new THREE.BufferGeometry(), n = pos.length / 3;
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  // A ball's own normals: smoother than any that could be worked out.
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((v) => v / LID_R), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('shutBy', new THREE.Float32BufferAttribute(shut, 3));
+  g.setAttribute('liftBy', new THREE.Float32BufferAttribute(lift, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : bone)), 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4));
   g.setIndex(tris);
   return g;
+}
+const unit = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const NOWHERE: V3 = [0, 0, 0];
+
+/** Both eyes' lashes: along the edge of the upper lid, and shorter ones along the lower. */
+export function lashGeometry(h: Head, woman: boolean, bone: number) {
+  const rnd = seeded(5);
+  const all: Hairlet[] = [];
+  for (const [lid, many, long, upper] of [[h.upper, woman ? 58 : 46, woman ? 0.0074 : 0.0052, true], [h.lower, 26, 0.0027, false]] as const) for (let i = 0; i < many; i++) {
+    const t = 0.1 + ((i + rnd() * 0.7) / many) * 0.89, f = t * (lid.length - 1), k = Math.min(lid.length - 2, Math.floor(f)), u = f - k;
+    const mix = (a: readonly number[], b: readonly number[]) => [0, 1, 2].map((c) => a[c] + (b[c] - a[c]) * u) as V3;
+    const p = mix(lid[k].p, lid[k + 1].p), shut = mix(lid[k].shut, lid[k + 1].shut);
+    const out = unit([p[0] - h.eye[0], p[1] - h.eye[1], p[2] - h.eye[2]]);
+    const lean = (t - 0.42) * 1.15 + (rnd() - 0.5) * 0.24;
+    const way = unit([out[0] + lean, out[1] * 0.4 + (upper ? 0.22 : -0.5), out[2]]);
+    const len = long * (0.72 + 0.28 * rnd()) * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.8)) + (upper ? t * 0.18 : 0));
+    const path = [0, 0.35, 0.7, 1].map((v) => {
+      const up = (upper ? 0.62 : -0.18) * v * v;
+      return {
+        p: [p[0] + way[0] * len * v - out[0] * 0.0003, p[1] + (way[1] * v + up) * len, p[2] + way[2] * len * v - out[2] * 0.0003] as V3,
+        // Shut, they point down.
+        shut: (upper ? [shut[0], shut[1] - (way[1] * v + up + 0.42 * v) * len * 0.9, shut[2]] : shut) as V3, lift: NOWHERE,
+      };
+    });
+    all.push({ path, wide: 0.0003, across: unit(cross(way, [0, 1, 0])), n: out });
+    all.push({ path: path.map((q) => ({ p: [-q.p[0], q.p[1], q.p[2]], shut: [-q.shut[0], q.shut[1], q.shut[2]], lift: NOWHERE })), wide: 0.0003, across: [1, 0, 0], n: [-out[0], out[1], out[2]] });
+  }
+  return slivers(all, bone);
+}
+
+/** Brows, a hair at a time: up at the start, along in the middle, and down at the end. */
+export function browGeometry(i: number, woman: boolean, age: number, bone: number) {
+  const rnd = seeded(90 + i);
+  const thick = woman ? 0.0032 : 0.0046 + age * 0.0008;
+  const all: Hairlet[] = [];
+  const step = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const line = (x: number) => 1.6905 + 0.0072 * step(0.01, 0.036, x) - 0.0075 * step(0.036, 0.054, x);
+  for (const side of [1, -1]) for (let k = 0; k < (woman ? 260 : 360); k++) {
+    const t = rnd() ** 0.9, off = (rnd() + rnd() - 1) * thick * (1 - t * 0.66) * (0.65 + 0.35 * step(0, 0.15, t));
+    let x = 0.0115 + t * 0.0405 + off * 0.35 * (1 - t), y = line(x) + off;
+    // Those at the top lie down, and those at the bottom stand up, so they meet along the middle.
+    let a = 1.15 * (1 - step(0, 0.35, t)) + 0.32 - 0.72 * step(0.45, 0.95, t) - (off / thick) * 0.45 + (rnd() - 0.5) * 0.3;
+    const long = (0.0045 + rnd() * 0.0032 + (woman ? 0 : age * 0.0022)) * (1 - t * 0.25);
+    const path: Hairlet['path'] = [];
+    let n: V3 = [0, 0, -1];
+    for (let j = 0; j <= 3; j++) {
+      const at = onFace(i, x * side, y);
+      if (!at) break;
+      if (!j) n = at.n;
+      const lie = 0.0002 + Math.sin((j / 3) * 2.4) * 0.00085;
+      path.push({ p: [at.p[0] + at.n[0] * lie, at.p[1] + at.n[1] * lie, at.p[2] + at.n[2] * lie], shut: NOWHERE, lift: at.lift });
+      x += Math.cos(a) * (long / 3); y += Math.sin(a) * (long / 3); a -= 0.1;
+    }
+    if (path.length < 4) continue;
+    const [p, q] = [path[0].p, path[3].p];
+    all.push({ path, wide: 0.00024 + rnd() * 0.00014, across: unit(cross([q[0] - p[0], q[1] - p[1], q[2] - p[2]], n)), n });
+  }
+  return slivers(all, bone);
 }
 
 // ---------- Hair ----------
@@ -407,17 +451,19 @@ export function hairy(m: Material, cards: boolean): Material {
     vertex: 'vFlow = vTurn * flow; vLock = lock;',
     head: 'varying vec3 vFlow; varying vec4 vLock; vec3 strand = vec3(0.0, 1.0, 0.0); float jit = 0.5, inside = 1.0;',
     color: cards ? /* glsl */ `
-      vec4 st = texture(skins, vec3((floor(vLock.z * 4.0) + 0.04 + vLock.x * 0.92) * 0.25, vLock.y * 0.45 + vLock.z * 7.0, ${Stuff.strands}.0));
+      float soft_ = step(0.5, vLock.w), deep_ = fract(vLock.w * 2.0);
+      vec4 st = texture(skins, vec3(vLock.z * 7.31 + vLock.x * 0.86, vLock.y * 0.5 + vLock.z * 3.7, ${Stuff.strands}.0));
       float side_ = 1.0 - abs(vLock.x * 2.0 - 1.0), v = vLock.y;
-      float full_ = smoothstep(0.1, 0.42, st.a) * smoothstep(0.0, 0.16, side_ + st.a * 0.12);
-      full_ *= smoothstep(1.0, 0.62, v + (1.0 - st.b) * 0.4) * smoothstep(0.0, 0.05, v);
+      float full_ = smoothstep(0.08, 0.4, st.a) * smoothstep(0.0, 0.22, side_ + st.a * 0.1);
+      // Every hair starts and ends where it likes.
+      full_ *= smoothstep(1.0, 0.55, v + (1.0 - st.b) * 0.45) * smoothstep(0.0, 0.05 + soft_ * 0.16, v - soft_ * fract(st.b * 7.0) * 0.26);
       diffuseColor.a = clamp(full_ * 1.25, 0.0, 1.0);
       if (diffuseColor.a < 0.05) discard;
       jit = st.b;
-      inside = mix(0.35, 1.0, smoothstep(0.0, 0.3, v));
-      diffuseColor.rgb = diffuse * (0.5 + st.b * 0.75) * (0.78 + fract(vLock.z * 91.7) * 0.44) * mix(0.42, 1.12, smoothstep(0.0, 0.45, v)) * mix(0.75, 1.0, vLock.w);` : /* glsl */ `
-      vec4 st = texture(skins, vec3(vLock.x * 26.0, vLock.y * 5.0, ${Stuff.strands}.0));
-      vec4 fine = texture(skins, vec3(vLock.x * 71.0 + 0.3, vLock.y * 9.0, ${Stuff.strands}.0));
+      inside = mix(0.35 + soft_ * 0.4, 1.0, smoothstep(0.0, 0.3, v));
+      diffuseColor.rgb = diffuse * (0.55 + st.b * 0.65) * (0.82 + fract(vLock.z * 91.7) * 0.36) * mix(0.6 + soft_ * 0.35, 1.12, smoothstep(0.0, 0.45, v)) * mix(0.75, 1.0, deep_);` : /* glsl */ `
+      vec4 st = texture(skins, vec3(vLock.x * 40.0, vLock.y * 5.0, ${Stuff.strands}.0));
+      vec4 fine = texture(skins, vec3(vLock.x * 97.0 + 0.3, vLock.y * 9.0, ${Stuff.strands}.0));
       // At the edge it goes thin, a hair at a time.
       if (vLock.w < 0.1 + 0.85 * (1.0 - fine.a) * (0.35 + 0.65 * fine.b)) discard;
       jit = mix(st.b, fine.b, 0.5);

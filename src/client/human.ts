@@ -4,9 +4,10 @@ import {
   skinned, slab, smax, smin,
 } from './sdf';
 import { airy } from './atmosphere';
-import { type Complexion, DROP, EYE, EYE_R, LID_R, clothed, eyeball, hairy, lashGeometry, lashes, lidGeometry, lidSkin, plainLid, skinned as fleshed } from './flesh';
+import { type Complexion, DROP, EYE_R, ROUND_BY, browGeometry, clothed, eyeball, hairlets, hairline, hairy, lashGeometry, living, openingOf, skinned as fleshed, toothed } from './flesh';
 import { dress, woolOf } from './garb';
-import { type Combed, type Growth, type V3, bristles, combed, grow, peeled, seeded as seededBy } from './locks';
+import { type Tint, bare, carried, headGeometry, headOf, jawAt, mouthful } from './heads';
+import { type Combed, type Growth, type V3, combed, grow, peeled } from './locks';
 
 /*
  * The people. Everybody shares one skeleton and one set of robes; heads, hair and beards differ.
@@ -34,24 +35,25 @@ export const LENGTHS = { upperArm: 0.27, foreArm: 0.245, thigh: 0.42, shin: 0.41
 /** Middle of a closed fist, measured from the right wrist. The left is its mirror image. */
 export const GRIP = new THREE.Vector3(0.082, 0, -0.022);
 
-type HairStyle = 'tonsure' | 'crop' | 'bald' | 'tied' | 'bun' | 'bob' | 'braid' | 'shaved';
+type HairStyle = 'crop' | 'bald' | 'tied' | 'bun' | 'bob' | 'loose' | 'braid' | 'shaved';
 export interface Look {
   woman: boolean; skin: number; hair: number; eyes: number; style: HairStyle;
-  beard: 0 | 1 | 2; jaw: number; nose: number; size: number;
+  beard: 0 | 1 | 2; size: number;
   /** 0 for somebody young, and 1 for the oldest there is. */
   age: number; freckles?: number;
 }
+/** In the same order as their faces, which are in tools/faces/people.py. */
 export const LOOKS: Look[] = [
-  { woman: false, skin: 0xe0ac8a, hair: 0x5a3a24, eyes: 0x4b6b7a, style: 'tonsure', beard: 0, jaw: 1.04, nose: 1.1, size: 1.02, age: 0.35 },
-  { woman: true, skin: 0xf0c3a4, hair: 0x9c4a22, eyes: 0x4f7a52, style: 'bun', beard: 0, jaw: 0.9, nose: 0.88, size: 0.96, age: 0.08, freckles: 1 },
-  { woman: false, skin: 0x7d4f35, hair: 0x17110f, eyes: 0x3a2417, style: 'bald', beard: 2, jaw: 1.06, nose: 1.12, size: 1.04, age: 0.5 },
-  { woman: true, skin: 0x8d5a3c, hair: 0x1b1312, eyes: 0x3a2417, style: 'shaved', beard: 0, jaw: 0.92, nose: 1, size: 0.98, age: 0.12 },
-  { woman: false, skin: 0xd9a07a, hair: 0x2a1d18, eyes: 0x4a3524, style: 'tied', beard: 1, jaw: 1, nose: 1, size: 1, age: 0.28 },
-  { woman: true, skin: 0xe3b28c, hair: 0x231a1c, eyes: 0x3d2a1e, style: 'bob', beard: 0, jaw: 0.93, nose: 0.85, size: 0.94, age: 0.16 },
-  { woman: false, skin: 0xecc0a0, hair: 0xb9b4ac, eyes: 0x5c7f96, style: 'crop', beard: 2, jaw: 1.02, nose: 1.2, size: 0.98, age: 1 },
-  { woman: true, skin: 0xc68a62, hair: 0x4a2b1a, eyes: 0x5a4326, style: 'braid', beard: 0, jaw: 0.9, nose: 0.95, size: 0.96, age: 0.2, freckles: 0.45 },
+  { woman: false, skin: 0xe0ac8a, hair: 0x5a3a24, eyes: 0x4b6b7a, style: 'crop', beard: 0, size: 1.02, age: 0.35 },
+  { woman: true, skin: 0xf0c3a4, hair: 0x9c4a22, eyes: 0x4f7a52, style: 'bun', beard: 0, size: 0.96, age: 0.08, freckles: 1 },
+  { woman: false, skin: 0x7d4f35, hair: 0x17110f, eyes: 0x3a2417, style: 'bald', beard: 2, size: 1.04, age: 0.5 },
+  { woman: true, skin: 0x8d5a3c, hair: 0x1b1312, eyes: 0x3a2417, style: 'shaved', beard: 0, size: 0.98, age: 0.12 },
+  { woman: false, skin: 0xd9a07a, hair: 0x2a1d18, eyes: 0x4a3524, style: 'tied', beard: 1, size: 1, age: 0.28 },
+  { woman: true, skin: 0xe3b28c, hair: 0x231a1c, eyes: 0x3d2a1e, style: 'bob', beard: 0, size: 0.94, age: 0.16 },
+  { woman: false, skin: 0xecc0a0, hair: 0xb9b4ac, eyes: 0x5c7f96, style: 'crop', beard: 2, size: 0.98, age: 1 },
+  { woman: true, skin: 0xc68a62, hair: 0x4a2b1a, eyes: 0x5a4326, style: 'braid', beard: 0, size: 0.96, age: 0.2, freckles: 0.45 },
   // Nobody else has this one: it's the last monk's.
-  { woman: true, skin: 0xe6cdbd, hair: 0xd3ccd2, eyes: 0x8d82c4, style: 'braid', beard: 0, jaw: 0.88, nose: 1.06, size: 0.99, age: 0.62 },
+  { woman: true, skin: 0xe6cdbd, hair: 0xd3ccd2, eyes: 0x8d82c4, style: 'loose', beard: 0, size: 0.99, age: 0.35 },
 ];
 
 const cache = new Map<string, unknown>();
@@ -84,9 +86,11 @@ function finish(p: Piece) {
   advance(p, Infinity);
   return cache.get(p.key) as THREE.BufferGeometry;
 }
-/** Sets a finished piece of the head down on the shoulders. */
-function* lowered(job: Job): Job {
-  return (yield* job).translate(0, -DROP, 0);
+/** Fits something made for the usual head to somebody's own, and sets it down on the shoulders. */
+function* settled(i: number, job: Job): Job {
+  const g = yield* job;
+  yield;
+  return carried(i, g).translate(0, -DROP, 0);
 }
 
 const step = (a: number, b: number, x: number) => {
@@ -99,147 +103,113 @@ const rigid = (bone: number): Skin['weights'] => () => [[bone, 1]];
 
 // ---------- Head ----------
 
-
-function skull(look: Look): Shape {
-  const j = look.jaw;
-  const w = look.woman;
-  return blend(0.026,
-    ellipsoid([0, 1.711, 0.014], [0.0755, 0.0925, 0.0965]),
-    ellipsoid([0, 1.728, -0.036], [0.057, 0.053, 0.05]),
-    ellipsoid([0, 1.646, -0.026], [0.0545 * j, 0.076, 0.06]),
-    both(limb([0.0525 * j, 1.607, 0.004], [0.0165 * j, 1.5655, -0.0635], w ? 0.0135 : 0.0165, w ? 0.0105 : 0.0135)),
-    ellipsoid([0, 1.5655, -0.0665], w ? [0.0135, 0.0125, 0.0125] : [0.019 * j, 0.0145, 0.0145]),
-  );
-}
-
-/** Where the lips meet, at a distance from the middle. */
-const seam = (x: number) => 1.6125 + 3.2 * x * x - 0.0006 * Math.exp(-((x / 0.005) ** 2));
-
-/** `lidded` closes the skin round the eyes, for skin that leaves the opening out by itself. `open` cuts a real one. */
-function headShape(look: Look, lidded = false, open = false): Shape {
-  const n = look.nose;
-  const w = look.woman;
-  const face = blend(0.016, skull(look),
-    // Cheekbones, the ridge over the eyes, and the teeth behind the mouth.
-    both(ellipsoid([0.0475, 1.6555, -0.0485], w ? [0.0165, 0.0135, 0.0185] : [0.0165, 0.0125, 0.0195])),
-    both(limb([0.0135, 1.6965, -0.0805], [0.0475, 1.6975, -0.0625], w ? 0.0065 : 0.0098, w ? 0.006 : 0.0078)),
-    ellipsoid([0, 1.612, -0.0655], [0.0315, 0.0275, 0.0245]),
-    // Something in the cheeks.
-    both(ellipsoid([0.0395, 1.627, -0.0395], [0.0195 * look.jaw, 0.0335, 0.0305])),
-  );
-  const sockets = carve(0.012, face, both(ellipsoid([EYE[0] + 0.0005, EYE[1] + 0.0008, -0.0975], [0.0192, 0.0108, 0.0182])));
-  const full_ = lidded ? blend(0.012, sockets, both(ball(EYE, LID_R - 0.0004))) : sockets;
-  // Or really open, a little further than the lids that go in it are.
-  const round_ = open ? carve(0.0015, full_, both(ellipsoid([EYE[0] + 0.0002, EYE[1] + 0.0009, EYE[2] - 0.0145], [0.0142, 0.0072, 0.0085]))) : full_;
-  const nose = blend(0.0085, round_,
-    limb([0, 1.6905, -0.0835], [0, 1.6555, -0.0905 - 0.0125 * n], 0.0062, 0.0078 * n),
-    ball([0, 1.6485, -0.0935 - 0.0165 * n], 0.0088 * n),
-    // Its sides, down to the cheeks.
-    both(limb([0.0065, 1.676, -0.0795], [0.0088 * n, 1.6495, -0.0895], 0.0062, 0.0082 * n)),
-    both(ellipsoid([0.0122 * n, 1.6445, -0.0915 - 0.0055 * n], [0.0062 * n, 0.0066, 0.0088])),
-    limb([0, 1.6415, -0.0925 - 0.0135 * n], [0, 1.6365, -0.0895], 0.0042),
-  );
-  const nostrils = carve(0.0035, nose, both(ellipsoid([0.0066 * n, 1.6372, -0.0925 - 0.0085 * n], [0.0036 * n, 0.0045, 0.0062])));
-  const full = w ? 1.22 : 1;
-  const lips = blend(0.0055, nostrils,
-    both(chain([[0.0035, 1.6172, -0.0915], [0.0135, 1.6172, -0.0885], [0.0245, 1.6148, -0.0785]], [0.0043 * full, 0.0041 * full, 0.0018], 0.004)),
-    both(chain([[0, 1.6068, -0.0895], [0.0105, 1.6074, -0.0875], [0.0232, 1.6125, -0.0782]], [0.0056 * full, 0.0051 * full, 0.0018], 0.004)),
-  );
-  const mouth = carve(0.0028, lips,
-    both(chain([[0, seam(0), -0.0975], [0.012, seam(0.012), -0.0945], [0.027, seam(0.027), -0.0785]], [0.0016, 0.0015, 0.0011], 0.002)),
-    // The groove under the nose, and the lines from its wings to the corners of the mouth.
-    limb([0, 1.633, -0.0985], [0, 1.6245, -0.0985], 0.0034, 0.004),
-  );
-  const lines = carve(0.009, mouth, both(limb([0.0205, 1.643, -0.0905], [0.0345, 1.613, -0.0755], 0.0025, 0.0016)));
-  const ear = blend(0.003,
-    carve(0.004, ellipsoid([0.0765, 1.6685, 0.013], [0.0082, 0.027, 0.0172]), ellipsoid([0.0868, 1.6695, 0.0105], [0.0088, 0.0175, 0.0105])),
-    // The rim, and the lobe.
-    chain([[0.0785, 1.679, -0.0035], [0.0835, 1.6945, 0.0085], [0.086, 1.692, 0.024], [0.0845, 1.674, 0.0315], [0.08, 1.652, 0.02]], [0.0026, 0.0032, 0.0034, 0.003, 0.003], 0.003),
-    ellipsoid([0.0765, 1.6455, 0.0075], [0.0036, 0.0065, 0.006]),
-  );
-  const throat = w ? 0.0445 : 0.0535;
-  const neck = blend(0.02,
-    limb([0, 1.61, 0.022], [0, 1.43, 0.026], throat, throat * 1.14),
-    // The cords from behind the ears down to the collarbones.
-    both(limb([0.052, 1.625, 0.03], [0.014, 1.462, -0.026], 0.0115, 0.0095)),
-    ...(w ? [] : [ellipsoid([0, 1.522, -0.031], [0.0085, 0.013, 0.011])]),
-  );
-  return blend(0.012, lines, both(ear), neck);
-}
-
-/** How much of a place on the face goes with the chin: everything under the lips' meeting, and less towards the ears. */
-const chinward = (x: number, y: number, z: number) => {
+/** Lips, lids, stubble and brows for the plain look, where there's no better paint than the corners of the mesh. */
+const plainFace = (look: Look, grows = growsIn(look)): Tint => (x, y, z, lips, lids, ear) => {
   const ax = Math.abs(x);
-  const mouth = step(0.036, 0.024, ax) * step(-0.058, -0.074, z);
-  const line = seam(Math.min(ax, 0.026)) * mouth + 1.628 * (1 - mouth);
-  const soft = 0.0034 * mouth + 0.022 * (1 - mouth);
-  return step(line + soft, line - soft, y) * step(0, -0.045, z) * step(1.53, 1.56, y - z * 0.2 - 0.01);
+  const lip = step(0.9, -0.5, lips) * (look.woman ? 0.9 : 0.6), gap = step(-3.6, -5, lips), deep = step(-5.5, -7.5, lips);
+  const upper = step(-0.0015, 0.0015, y - 1.6722 - (ax - 0.0305) * 0.03);
+  const lash = step(1.2, 0, Math.abs(lids)) * (0.25 + upper * (look.woman ? 0.6 : 0.4)), socket = lids > -0.5 ? step(13, 1, lids) : 0;
+  const blush = near(ax, y, z, [0.044, 1.644, -0.079], 0.036) * 0.5 + near(ax, y, z, [0, 1.638, -0.112], 0.022) * 0.45 + ear * 0.4;
+  const stubble = look.woman ? 0 : step(0.006, -0.007, y - 1.622 - step(-0.07, 0, z) * 0.038) * step(0.012, -0.012, z) * step(1.535, 1.56, y) * step(0, 2.5, lips) * (look.beard ? 0.1 : 0.2);
+  const over = browLine(ax), brow = z < -0.04 ? step(look.woman ? 0.0046 : 0.0058, 0.0012, Math.abs(y - over)) * step(0.0085, 0.0165, ax) * step(0.058, 0.047, ax) * (look.woman ? 0.62 : 0.78) : 0;
+  const crown = look.style === 'bald' ? 0 : step(-0.002, 0.012, grows(x, y, z)) * (1 - ear) * (look.style === 'shaved' ? 0.75 : 1);
+  const c: V3 = [1 - stubble - lip * 0.09 - socket * 0.05, 1 - stubble - lip * 0.42 - blush * 0.2 - socket * 0.13, 1 - stubble * 0.8 - lip * 0.4 - blush * 0.22 - socket * 0.13];
+  const dark = (1 - gap * 0.55) * (1 - deep * 0.8) * (1 - lash * 0.75);
+  // As dark as the hair is, next to the skin.
+  const own = hairOnSkin(look);
+  const hair = Math.max(brow, crown);
+  return [c[0] * dark * (1 - hair) + own[0] * hair, c[1] * dark * (1 - hair) + own[1] * hair, c[2] * dark * (1 - hair) + own[2] * hair];
 };
-const faceWeights: Skin['weights'] = (x, y, z) => {
-  const w = step(1.47, 1.57, y);
-  const j = chinward(x, y, z);
-  return [[Bone.Chest, 1 - w], [Bone.Head, w * (1 - j)], [Bone.Jaw, w * j]];
+/** Brows stay darker than the hair does when it goes white. */
+const browColor = ({ hair, skin }: Look) => {
+  const c = new THREE.Color(hair), pale = step(0.12, 0.5, c.g);
+  return c.lerp(new THREE.Color(0x4a4340), pale * 0.6).lerp(new THREE.Color(skin), 0.12);
+};
+const hairOnSkin = (look: Look) => {
+  const [h, k] = [new THREE.Color(look.hair), new THREE.Color(look.skin)];
+  return [h.r / k.r, h.g / k.g, h.b / k.b].map((v) => Math.min(1, v * 1.1 + 0.06));
 };
 
-/** For somebody right in front of you there are two: one for skin that can leave the eyes open, and one for the plain look. */
-const headPiece = (i: number, plain = false) => piece(plain ? `face${i}` : `head${i}`, (k) => {
-  const look = LOOKS[i];
-  return lowered(polygonise(headShape(look, k < 1, plain), [-0.11, 1.42, -0.135], [0.11, 1.82, 0.125], 0.0068 * k, {
-    weights: faceWeights,
-    tint: (x, y, z) => {
-      const ax = Math.abs(x);
-      // The shape of the lips, and the line where they meet.
-      const m = seam(ax), full = Math.max(0, 1 - (ax * ax) / 0.00063), lip = look.woman ? 1.1 : 0.94;
-      const within = y > m ? (0.0078 * full ** 0.7 - 0.0012 * Math.exp(-ax * ax / 0.000012)) * lip - y + m : 0.0092 * full ** 0.75 * lip - m + y;
-      const lips = z < -0.07 && full > 0 ? step(-0.002, 0.0016, within) : 0;
-      const gap = z < -0.07 ? step(0.0031, 0.0006, Math.abs(y - m)) * step(0.027, 0.021, ax) * 0.5 : 0;
-      const blush = near(ax, y, z, [0.046, 1.648, -0.07], 0.034) * 0.5 + near(ax, y, z, [0, 1.648, -0.112], 0.022) * 0.5 + near(ax, y, z, [0.088, 1.67, 0.01], 0.03) * 0.4;
-      const lid = near(ax, y, z, EYE, 0.026) * 0.22;
-      const stubble = look.woman ? 0 : step(1.63, 1.585, y) * step(0.03, -0.03, z) * 0.14;
-      const red = lips * (look.woman ? 0.55 : 0.3);
-      const dark = 1 - gap;
-      return [(1 - lid * 0.7 - stubble - red * 0.2) * dark, (1 - lid - stubble - blush * 0.18 - red * 0.75) * dark, (1 - lid * 0.8 - stubble * 0.8 - blush * 0.16 - red * 0.65) * dark];
-    },
-  }));
-}, 0.54);
-
-/** Brows and lashes in the hair colour, so the eyes read from a distance. */
-const browPiece = (i: number) => piece(`brow${i}`, () => {
-  const { woman } = LOOKS[i];
-  const t = woman ? 0.0026 : 0.0044;
-  return lowered(polygonise(
-    both(chain([[0.0135, 1.7, -0.0955], [0.031, 1.7055, -0.0905], [0.05, 1.699, -0.073]], [t, t * 1.05, t * 0.5])),
-    [-0.065, 1.67, -0.11], [0.065, 1.72, -0.055], 0.0025, { weights: rigid(Bone.Head) }));
-});
+/** The rougher one for across the square, and the finer one for a talk. */
+const headPiece = (i: number): Piece => {
+  const both_ = () => once(`heads ${i}`, () => headGeometry(i, DROP, plainFace(LOOKS[i])));
+  return { key: `head${i}`, start: function* () { yield; return both_()[1]; }, fine: { key: `head${i}+`, start: function* () { yield; return both_()[0]; } } };
+};
+const browPiece = (i: number): Piece => ({ key: `brow${i}`, start: function* () { yield; return browGeometry(i, LOOKS[i].woman, LOOKS[i].age, Bone.Head).translate(0, -DROP, 0); } });
+const lashPiece = (i: number): Piece => ({ key: `lash${i}`, start: function* () { yield; return lashGeometry(headOf(i), LOOKS[i].woman, Bone.Head).translate(0, -DROP, 0); } });
+/** Teeth and a tongue, for when somebody opens their mouth. */
+const teethPiece = (i: number): Piece => ({ key: `teeth${i}`, start: function* () {
+  yield;
+  const { teeth, tongue } = mouthful(i, DROP);
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [], tris: number[] = [];
+  for (const [{ p, n, index }, bone, c] of [[teeth[0], Bone.Head, [0.62, 0.56, 0.47]], [teeth[1], Bone.Jaw, [0.5, 0.44, 0.36]], [tongue, Bone.Jaw, [0.3, 0.08, 0.07]]] as const) {
+    const start = pos.length / 3;
+    for (let j = 0; j < p.length; j += 3) {
+      const isTongue = c[1] < 0.5, y = p[j + 1] - (isTongue ? 0.005 : 0), z = p[j + 2] + (isTongue ? 0.006 : 0);
+      // Darker further in.
+      const l = 0.08 + 0.92 * step(-0.055, -0.094, z);
+      pos.push(p[j], y, z); nor.push(n[j], n[j + 1], n[j + 2]); col.push(c[0] * l, c[1] * l, c[2] * l);
+      pushWeights([[bone, 1]], si, sw);
+    }
+    for (const t of index) tris.push(start + t);
+  }
+  return skinned(pos, nor, col, si, sw, tris);
+} });
 
 const strands = (x: number, y: number, z: number, amount: number) =>
   Math.sin(Math.atan2(x, z) * 34 + y * 30) * Math.sin(y * 70 + x * 40) * amount;
 
-/** The face is a window cut out of a full head of hair, and so are the ears and the neck. Its edge makes the hairline. */
-const windowIn = (look: Look) => ellipsoid([0, 1.643, -0.112], [0.071, look.woman ? 0.099 : 0.104, 0.083]);
-const nape: Shape = (_x, y, z) => y - (z > 0.02 ? 1.615 : 1.652);
-const ears = both(ellipsoid([0.09, 1.662, 0.006], [0.021, 0.038, 0.028]));
-const BRAID: V3[] = Array.from({ length: 9 }, (_, i) => [i % 2 ? 0.005 : -0.005, 1.67 - i * 0.034, 0.118 + Math.min(i, 5) * 0.012]);
+/** How high the brow is there. */
+const browLine = (x: number) => 1.6905 + 0.0072 * step(0.01, 0.036, x) - 0.0075 * step(0.036, 0.054, x);
+
+/** How far a place is inside where the hair grows, along the skin. The skin is painted by the same line. */
+function growsIn(look: Look): Shape {
+  const line = hairline(look.woman, look.age), round_ = ROUND_BY.map((v) => (v * Math.PI) / 180);
+  const steep = line.slice(1).map((v, i) => (v - line[i]) / ((round_[i + 1] - round_[i]) * 0.08));
+  return (x, y, z) => {
+    const a = Math.atan2(Math.abs(x), -z);
+    let i = 0;
+    while (i < round_.length - 2 && a > round_[i + 1]) i++;
+    const t = Math.max(0, Math.min(1, (a - round_[i]) / (round_[i + 1] - round_[i])));
+    const g = ((steep[Math.max(0, i - 1)] + steep[i]) * (1 - t) + (steep[i] + steep[Math.min(steep.length - 1, i + 1)]) * t) / 2;
+    return (y - line[i] - (line[i + 1] - line[i]) * (step(0, 1, t) * 0.4 + t * 0.6)) / Math.sqrt(1 + g * g);
+  };
+}
+const ears = both(ellipsoid([0.0835, 1.6545, 0.009], [0.018, 0.031, 0.024]));
+const KNOT: V3 = [0, 1.803, 0.05];
+const BRAID: V3[] = Array.from({ length: 9 }, (_, i) => [i % 2 ? 0.005 : -0.005, 1.665 - i * 0.034, 0.112 + Math.min(i, 5) * 0.012]);
+
+/** How far back a bob is from its front edge: the hairline above, and below that, a line down past the corner of the eye. */
+/** Where hair that hangs is cut. Long hair goes down inside the collar. */
+const endOf = (style: HairStyle) => (z: number) => (style === 'loose' ? 1.49 : 1.583 + Math.max(0, 0.02 - z) * 0.1);
+const hangs = ({ style }: Look) => style === 'bob' || style === 'loose';
+const bobFront = (grows: Shape, long: boolean): Shape => (x, y, z) => {
+  const high = step(1.675, 1.715, y);
+  return (z + 0.03 + (long ? -0.042 * step(1.625, 1.55, y) : 0.02 * step(1.66, 1.59, y))) * (1 - high) + (grows(x, y, z) - 0.002) * high;
+};
 
 function hairShape(look: Look): Shape {
   const { style } = look;
-  const base = skull(look);
-  const thick = style === 'shaved' ? 0.0035 : style === 'crop' ? 0.012 : 0.0145;
-  const window_ = windowIn(look);
+  const crop = style === 'crop';
+  const grows = growsIn(look);
+  // Short at the sides and full on top, or all one length and drawn tight.
+  const thick = (x: number, y: number, z: number) => style === 'shaved' ? 0.0025 : crop ? 0.0055 + (0.0165 - look.age * 0.006) * step(1.7, 1.765, y - Math.abs(x) * 0.12 + z * 0.04) : 0.0115 + (look.woman ? 0.0055 * step(1.715, 1.765, y) * step(0.06, -0.04, z) : 0);
   // Thin where it starts, and thicker further in.
-  const cap: Shape = (x, y, z) => base(x, y, z) - thick * step(1.6, 1.68, y) * (style === 'shaved' ? 1 : style === 'bob' ? 0.55 + 0.45 * step(0, 0.03, window_(x, y, z)) : 0.32 + 0.68 * step(0, 0.034, window_(x, y, z))) + strands(x, y, z, style === 'shaved' ? 0 : 0.0012);
-  const tidy = carve(0.008, cap, window_, nape, ears);
+  const cap: Shape = (x, y, z) => bare(x, y, z) - thick(x, y, z) * (style === 'shaved' ? 1 : 0.1 + 0.9 * step(0, crop ? 0.026 : 0.034, grows(x, y, z))) + strands(x, y, z, style === 'shaved' ? 0 : 0.0009);
+  const start: Shape = (x, y, z) => grows(x, y, z) - 0.002;
+  const tidy = carve(0.003, cap, start, ears);
   switch (style) {
-    case 'bald': case 'shaved': return tidy;
-    case 'crop': return carve(0.01, blend(0.02, tidy, ellipsoid([0, 1.778, -0.035], [0.056, 0.026, 0.045])), window_);
-    case 'tonsure': return carve(0.006, tidy, ellipsoid([0, 1.815, 0.02], [0.061, 0.05, 0.066]));
-    case 'bun': return blend(0.012, tidy, ball([0, 1.785, 0.088], 0.037), limb([0, 1.76, 0.07], [0, 1.785, 0.088], 0.02));
-    case 'tied': return blend(0.012, tidy, chain([[0, 1.72, 0.108], [0, 1.68, 0.135], [0, 1.58, 0.135], [0, 1.48, 0.15]], [0.017, 0.02, 0.019, 0.006]));
+    case 'bald': case 'shaved': case 'crop': return tidy;
+    case 'bun': return blend(0.012, tidy, ball(KNOT, 0.036), limb([0, 1.765, 0.045], KNOT, 0.022));
+    case 'tied': return blend(0.012, tidy, chain([[0, 1.712, 0.1], [0, 1.675, 0.127], [0, 1.575, 0.129], [0, 1.475, 0.145]], [0.017, 0.02, 0.019, 0.006]));
     case 'braid': return blend(0.012, tidy, blend(0.006, ...BRAID.map((p, i) => ellipsoid(p, [0.0215 - i * 0.0011, 0.023, 0.0195]))));
-    case 'bob': {
-      const fall = both(chain([[0.06, 1.74, -0.012], [0.083, 1.67, -0.004], [0.08, 1.592, -0.008]], [0.024, 0.0235, 0.0165], 0.02));
-      const back = ellipsoid([0, 1.655, 0.055], [0.083, 0.082, 0.056]);
-      return carve(0.012, blend(0.022, carve(0.008, cap, nape), fall, back), window_);
+    case 'bob': case 'loose': {
+      const long = style === 'loose';
+      const fall = both(long
+        ? chain([[0.054, 1.735, -0.022], [0.076, 1.67, -0.008], [0.079, 1.6, 0.002], [0.066, 1.5, 0.016]], [0.02, 0.021, 0.021, 0.02], 0.02)
+        : chain([[0.056, 1.735, -0.03], [0.0775, 1.67, -0.018], [0.0745, 1.585, -0.018]], [0.02, 0.0205, 0.0145], 0.02));
+      const back = long ? blend(0.03, ellipsoid([0, 1.645, 0.05], [0.082, 0.09, 0.058]), both(limb([0.03, 1.62, 0.07], [0.028, 1.5, 0.07], 0.036, 0.032))) : ellipsoid([0, 1.645, 0.048], [0.08, 0.08, 0.056]);
+      return carve(0.008, blend(0.022, cap, fall, back), bobFront(grows, long), (_x, y, z) => y - endOf(style)(z));
     }
   }
 }
@@ -254,58 +224,61 @@ const up = (z: number) => step(0.03, -0.07, z) * 1.1;
 function combOf({ style }: Look): Combed {
   switch (style) {
     case 'bun': return (x, y, z) => {
-      const [a, b, c] = away(x, y, z, [0, 1.785, 0.088]);
+      const [a, b, c] = away(x, y, z, KNOT);
       // Drawn back to it, and wound round it.
-      const wound = step(0.052, 0.038, Math.hypot(x, y - 1.785, z - 0.088));
+      const wound = step(0.052, 0.038, Math.hypot(x, y - KNOT[1], z - KNOT[2]));
       return [-a * (1 - wound) + b * wound, -b * (1 - wound) - a * wound + up(z), -c + wound * c * 0.6];
     };
     case 'tied': return (x, y, z) => {
-      const [a, b, c] = away(x, y, z, [0, 1.722, 0.112]);
-      const tail = step(0.104, 0.122, z) * step(1.735, 1.715, y);
+      const [a, b, c] = away(x, y, z, [0, 1.712, 0.106]);
+      const tail = step(0.098, 0.116, z) * step(1.727, 1.707, y);
       return [-a * (1 - tail), -b * (1 - tail) - tail + up(z), -c * (1 - tail) + tail * 0.12];
     };
     case 'braid': return (x, y, z) => {
-      const [a, b, c] = away(x, y, z, [0, 1.67, 0.115]);
-      const tail = step(0.1, 0.112, z) * step(1.69, 1.665, y);
-      return [-a * (1 - tail) + tail * Math.sign(Math.sin((1.67 - y) * 92)) * 0.75, -b * (1 - tail) - tail + up(z), -c * (1 - tail)];
+      const [a, b, c] = away(x, y, z, [0, 1.665, 0.109]);
+      const tail = step(0.095, 0.107, z) * step(1.685, 1.66, y);
+      return [-a * (1 - tail) + tail * Math.sign(Math.sin((1.665 - y) * 92)) * 0.75, -b * (1 - tail) - tail + up(z), -c * (1 - tail)];
     };
-    case 'bob': return (x, y, z) => {
-      const top = step(1.745, 1.785, y);
-      const front = step(0, -0.05, z) * step(1.68, 1.72, y);
-      return [Math.sign(x - 0.018) * (top + front * 0.9) - x * 1.6 * (1 - top), -0.25 - (1 - top), 0.25 * top + (z < 0 ? 0.02 + front * 0.5 : 0.05) * (1 - top)];
+    case 'bob': case 'loose': return (x, y, z) => {
+      const top = step(1.72, 1.765, y), middle = style === 'loose' ? 0.003 : 0.018;
+      const front = step(0, -0.05, z) * step(1.67, 1.71, y);
+      // Along the parting it goes back before it goes over.
+      const parted = Math.exp(-(((x - middle) / 0.02) ** 2)) * front;
+      return [Math.sign(x - middle) * (top + front * 0.9) * (1 - parted * 0.75) - x * 1.6 * (1 - top), (-0.25 - (1 - top)) * (1 - parted) + parted * 0.5, 0.25 * top + parted + (z < 0 ? 0.02 + front * 0.5 : 0.05) * (1 - top)];
     };
+    // Brushed back off the forehead and over to one side, and down at the sides.
     default: return (x, y, z) => {
-      const [a, b, c] = away(x, y, z, [0.012, 1.8, 0.05]);
-      const front = step(-0.02, -0.07, z);
-      return [a + front * 0.35, b - 0.45, c - front * 0.2];
+      const top = step(1.7, 1.75, y - Math.abs(x) * 0.25), behind = step(0.02, 0.07, z);
+      return [(0.55 + x * 4) * top * (1 - behind) + x * 2 * behind, (0.5 * step(0, -0.07, z) - 0.1) * top - 0.75 * (1 - top) - behind * 0.6, 0.8 * top + 0.62 * (1 - top) * (1 - behind) + 0.25 * behind];
     };
   }
 }
 /** Where a strand is, among its neighbours. */
 const acrossOf = ({ style }: Look) => (x: number, y: number, z: number) => {
-  if (style === 'bun') return Math.hypot(x, y - 1.785, z - 0.088) < 0.045 ? Math.hypot(x, y - 1.785) : Math.atan2(x, y - 1.785 - (z - 0.088)) * 0.075;
-  if (style === 'tied' || style === 'braid') return z > 0.108 && y < 1.7 ? Math.atan2(x, z - 0.115) * 0.02 + (style === 'braid' ? y * 0.9 : 0) : Math.atan2(x, y - 1.7) * 0.075;
+  if (style === 'bun') return Math.hypot(x, y - KNOT[1], z - KNOT[2]) < 0.044 ? Math.hypot(x, y - KNOT[1]) : Math.atan2(x, y - KNOT[1] - (z - KNOT[2])) * 0.075;
+  if (style === 'tied' || style === 'braid') return z > 0.103 && y < 1.69 ? Math.atan2(x, z - 0.109) * 0.02 + (style === 'braid' ? y * 0.9 : 0) : Math.atan2(x, y - 1.69) * 0.075;
   return Math.atan2(x, z - 0.03) * 0.08;
 };
 /** The tail and the braid hang from the back of the head. */
 const hairWeights = ({ style }: Look): Skin['weights'] => (_x, y, z) => {
-  const w = z > 0.095 && (style === 'tied' || style === 'braid') ? step(1.672, 1.615, y) : 0;
+  const w = z > 0.09 && (style === 'tied' || style === 'braid') ? step(1.665, 1.608, y) : 0;
   return [[Bone.Tail, w], [Bone.Head, 1 - w]];
 };
 
 const hairPiece = (i: number) => LOOKS[i].style === 'bald' ? null : piece(`hair${i}`, function* (k) {
   const look = LOOKS[i];
-  const window_ = windowIn(look);
-  const g = yield* polygonise(hairShape(look), [-0.115, 1.34, -0.125], [0.115, 1.85, 0.205], 0.0082 * k, {
+  const grows = growsIn(look);
+  const g = yield* polygonise(hairShape(look), [-0.11, 1.34, -0.115], [0.11, 1.83, 0.2], 0.0078 * k, {
     weights: hairWeights(look),
     tint: (x, y, z) => { const t = 0.86 + strands(x, y, z, 0.34); return [t, t, t]; },
   });
-  const head = headShape(look);
-  combed(g, combOf(look), acrossOf(look), look.style === 'bob'
+  const front = bobFront(grows, look.style === 'loose');
+  combed(g, combOf(look), acrossOf(look), hangs(look)
     // It hangs over the ears and the neck, and only the ends of it are thin.
-    ? (x, y, z) => Math.min(window_(x, y, z) * 1.4, (y - 1.588 - Math.max(0, 0.02 - z) * 0.1) * 0.9)
-    : (x, y, z) => Math.min(window_(x, y, z), z > 0.09 ? 1 : nape(x, y, z), ears(x, y, z), z < 0.05 ? (head(x, y, z) + 0.0006) * 7 : 1));
-  return peeled(g, head).translate(0, -DROP, 0);
+    ? (x, y, z) => Math.min((front(x, y, z) - 0.002) * 2, (y - endOf(look.style)(z) + 0.005) * 0.9)
+    : (x, y, z) => Math.min((grows(x, y, z) - 0.004) * 2, ears(x, y, z)));
+  yield;
+  return carried(i, peeled(g, bare)).translate(0, -DROP, 0);
 }, 0.7);
 
 const anyWay = (rnd: () => number): V3 => {
@@ -318,26 +291,33 @@ const anyWay = (rnd: () => number): V3 => {
 const lockPiece = (i: number) => LOOKS[i].style === 'bald' || LOOKS[i].style === 'shaved' ? null : piece(`locks${i}`, () => {
   const look = LOOKS[i];
   const { style } = look;
-  const hair = hairShape(look), bone = skull(look);
-  const on: Shape = (x, y, z) => Math.min(hair(x, y, z), bone(x, y, z) - 0.0016);
+  const hair = hairShape(look), grows = growsIn(look);
+  const on: Shape = (x, y, z) => Math.min(hair(x, y, z), bare(x, y, z) - 0.001);
   const drawn = style === 'bun' || style === 'tied' || style === 'braid';
-  const heart: V3 = [0, 1.7, 0.012];
+  const heart: V3 = [0, 1.69, 0.005];
   const root = (rnd: () => number): V3 | null => {
     const d = anyWay(rnd);
-    const l = toSurface(hair, heart, d);
+    const l = toSurface(on, heart, d);
     const p: V3 = [heart[0] + d[0] * l, heart[1] + d[1] * l, heart[2] + d[2] * l];
-    return bone(...p) > 0.0028 && p[1] > 1.6 && windowIn(look)(...p) > (drawn ? 0.008 : 0.002) ? p : null;
+    return p[1] > (style === 'loose' ? 1.52 : 1.59) && (hangs(look) || grows(...p) > 0 && ears(...p) > 0.001) ? p : null;
   };
-  const window_ = windowIn(look);
-  const fringe = style === 'bob' ? 0.003 : 0.007;
-  const base = { on, comb: combOf(look), weights: hairWeights(look), root, stop: ((x, y, z) => window_(x, y, z) + fringe) as Shape };
+  const base = { on, comb: combOf(look), weights: hairWeights(look), root, stop: (hangs(look) ? (x, y, z) => bobFront(grows, style === 'loose')(x, y, z) + 0.006 : (x, y, z) => Math.min(grows(x, y, z) + 0.004, ears(x, y, z))) as Shape };
+  /** Along where it starts, so that nobody can see where that is. */
+  const edge = (rnd: () => number): V3 | null => { const p = root(rnd); return p && grows(...p) < 0.013 * (0.3 + rnd()) && p[1] > 1.655 && p[2] < 0.03 ? p : null; };
   const all: Growth[] = [drawn
-    ? { ...base, count: 620, long: [0.05, 0.1], wide: [0.007, 0.011], lift: [0.0016, 0.0008], steps: 7, seed: 11 + i }
-    : style === 'bob'
-      ? { ...base, count: 760, long: [0.06, 0.12], wide: [0.008, 0.013], lift: [0.0032, 0.0014], steps: 8, seed: 11 + i }
-      : { ...base, count: 900, long: [0.026, 0.044], wide: [0.006, 0.01], lift: [0.0036, 0.0052], steps: 5, seed: 11 + i }];
+    ? { ...base, count: 820, long: [0.05, 0.1], wide: [0.008, 0.013], lift: [0.0016, 0.0008], steps: 7, seed: 11 + i }
+    : hangs(look)
+      ? { ...base, count: style === 'loose' ? 1100 : 900, long: [0.06, 0.12], wide: [0.009, 0.014], lift: [0.003, 0.0012], steps: 8, seed: 11 + i }
+      : { ...base, count: 1500, long: [0.026, 0.046], wide: [0.007, 0.011], lift: [0.0034, 0.0036], steps: 5, seed: 11 + i },
+  { ...base, root: edge, count: 1100, tries: 60, long: style === 'crop' ? [0.02, 0.036] : [0.032, 0.056], wide: [0.004, 0.008], lift: style === 'crop' ? [0.0032, 0.0026] : [0.0018, 0.0012], steps: 5, soft: true, seed: 211 + i }];
+  // A few that got away, in front of the ears.
+  if (drawn) all.push({
+    ...base, count: look.woman ? 46 : 16, tries: 400, long: [0.05, 0.105], wide: [0.003, 0.0065], lift: [0.0035, 0.0075], steps: 8, soft: true, seed: 401 + i, stop: undefined,
+    on: (x, y, z) => bare(x, y, z) - 0.0012, comb: (x, y) => [x * (2 + (1.72 - y) * 22), -1, 0.16 - step(1.69, 1.64, y) * 0.3],
+    root: (rnd) => { const p = root(rnd), a = p && Math.atan2(Math.abs(p[0]), -p[2]); return p && a! > 0.86 && a! < 1.14 && grows(...p) < 0.011 ? p : null; },
+  });
   if (style === 'tied' || style === 'braid') {
-    const path: V3[] = style === 'braid' ? BRAID : [[0, 1.7, 0.125], [0, 1.66, 0.136], [0, 1.6, 0.136], [0, 1.54, 0.142], [0, 1.5, 0.147]];
+    const path: V3[] = style === 'braid' ? BRAID : [[0, 1.69, 0.117], [0, 1.65, 0.128], [0, 1.59, 0.129], [0, 1.53, 0.136], [0, 1.49, 0.142]];
     all.push({
       ...base, count: 240, long: style === 'braid' ? [0.02, 0.034] : [0.06, 0.1], wide: [0.005, 0.009], lift: [0.0016, 0.0026], steps: 5, seed: 31 + i,
       root: (rnd) => {
@@ -346,71 +326,56 @@ const lockPiece = (i: number) => LOOKS[i].style === 'bald' || LOOKS[i].style ===
       },
     });
   }
-  return lowered(grow(all));
+  return settled(i, grow(all));
 });
 
 function beardShape(look: Look): Shape {
   const long = look.beard === 2;
-  const jaw = skull(look);
-  const grow_: Shape = (x, y, z) => jaw(x, y, z) - (long ? 0.013 : 0.0065) * step(1.655, 1.6, y) + strands(x, y, z, 0.0014);
-  const body = long ? blend(0.022, grow_, limb([0, 1.575, -0.066], [0, 1.515, -0.078], 0.026, 0.012)) : grow_;
-  const trimmed = carve(0.006, body, beardTop, (_x, _y, z) => 0.012 - z, mouthGap);
-  return blend(0.005, trimmed, both(chain([[0.002, 1.6295, -0.0965], [0.018, 1.6245, -0.0905], [0.0285, 1.61, -0.077]], [0.0046, 0.0046, 0.0028])));
+  const grow_: Shape = (x, y, z) => bare(x, y, z) - (long ? 0.012 : 0.0055) * step(0, 0.022, beardTop(x, y, z)) + strands(x, y, z, 0.0012);
+  const body = long ? blend(0.022, grow_, limb([0, 1.572, -0.078], [0, 1.51, -0.086], 0.024, 0.011)) : grow_;
+  const trimmed = carve(0.004, body, beardTop, (_x, _y, z) => 0.002 - z, mouthGap, (_x, y, z) => y - 1.5 - step(-0.05, 0, z) * 0.05);
+  return blend(0.004, trimmed, both(chain([[0.002, 1.6205, -0.1105], [0.0155, 1.6165, -0.106], [0.0275, 1.604, -0.094]], [0.0042, 0.0042, 0.0026])));
 }
-const beardTop: Shape = (x, y, z) => 1.626 + step(-0.055, 0, z) * 0.032 - Math.max(0, 0.03 - Math.abs(x)) * 0.1 - y;
-const mouthGap = ellipsoid([0, 1.611, -0.098], [0.0245, 0.0112, 0.026]);
+/** Below nothing above where it starts on the cheeks. */
+const beardTop: Shape = (x, y, z) => 1.619 + step(-0.075, -0.008, z) * 0.042 - Math.max(0, 0.03 - Math.abs(x)) * 0.06 - y;
+const mouthGap = ellipsoid([0, 1.6035, -0.108], [0.0262, 0.0128, 0.03]);
 const beardComb: Combed = (x, y, z) => {
-  const lip = step(1.612, 1.622, y) * step(0.032, 0.022, Math.abs(x)) * step(-0.07, -0.085, z);
-  return [-x * 7 * (1 - lip) + Math.sign(x) * lip * 1.3, -1, -0.25 * (1 - lip)];
+  const lip = step(1.606, 1.615, y) * step(0.034, 0.024, Math.abs(x)) * step(-0.08, -0.092, z);
+  return [-x * 6 * (1 - lip) + Math.sign(x) * lip * 1.2, -1, -0.25 * (1 - lip)];
 };
 
 const beardPiece = (i: number) => !LOOKS[i].beard ? null : piece(`beard${i}`, function* (k) {
-  const g = yield* polygonise(beardShape(LOOKS[i]), [-0.09, 1.48, -0.125], [0.09, 1.67, 0.03], 0.0066 * k, {
+  const g = yield* polygonise(beardShape(LOOKS[i]), [-0.09, 1.48, -0.13], [0.09, 1.675, 0.02], 0.0064 * k, {
     weights: beardWeights,
     tint: (x, y, z) => { const t = 0.86 + strands(x, y, z, 0.3); return [t, t, t]; },
   });
-  const head = headShape(LOOKS[i]);
-  combed(g, beardComb, (x, y) => Math.atan2(x, 0.11) * 0.09 + y * 0.02, (x, y, z) => Math.min(beardTop(x, y, z), z < -0.06 ? mouthGap(x, y, z) * 1.6 : 1, 0.012 - z, (head(x, y, z) + 0.0004) * 6));
-  return peeled(g, head).translate(0, -DROP, 0);
+  combed(g, beardComb, (x, y) => Math.atan2(x, 0.11) * 0.09 + y * 0.02, (x, y, z) => Math.min(beardTop(x, y, z), z < -0.06 ? mouthGap(x, y, z) * 1.6 : 1, 0.002 - z, (bare(x, y, z) + 0.0002) * 6));
+  yield;
+  return carried(i, peeled(g, bare)).translate(0, -DROP, 0);
 }, 0.6);
 const beardWeights: Skin['weights'] = (x, y, z) => {
-  const j = chinward(x, y, z);
+  const j = jawAt(x, y, z);
   return [[Bone.Head, 1 - j], [Bone.Jaw, j]];
 };
 const whiskerPiece = (i: number) => !LOOKS[i].beard ? null : piece(`whiskers${i}`, () => {
   const look = LOOKS[i];
   const long = look.beard === 2;
-  const beard = beardShape(look), face = headShape(look);
-  const on: Shape = (x, y, z) => Math.min(beard(x, y, z), face(x, y, z) - 0.0008);
+  const beard = beardShape(look);
+  const on: Shape = (x, y, z) => Math.min(beard(x, y, z), bare(x, y, z) - 0.0006);
   const base = { on, comb: beardComb, weights: beardWeights, wide: [0.005, 0.008] as [number, number], steps: 4, stop: ((x, y, z) => mouthGap(x, y, z) + 0.0022) as Shape };
   const from = (heart: V3, ok: (p: V3) => boolean) => (rnd: () => number): V3 | null => {
     const d = anyWay(rnd);
     if (d[2] > 0.35) return null;
-    const l = toSurface(beard, heart, d);
+    const l = toSurface(on, heart, d);
     const p: V3 = [heart[0] + d[0] * l, heart[1] + d[1] * l, heart[2] + d[2] * l];
-    return p[2] < 0.012 && ok(p) ? p : null;
+    return p[2] < 0.002 && ok(p) ? p : null;
   };
-  const chin = from([0, 1.585, -0.03], (p) => p[1] < 1.64 && face(...p) > 0.0015);
-  return lowered(grow([
-    { ...base, count: long ? 620 : 560, root: chin, long: long ? [0.024, 0.042] : [0.012, 0.02], lift: long ? [0.0034, 0.003] : [0.0022, 0.0034], seed: 51 + i },
-    { ...base, count: 130, root: from([0, 1.62, -0.07], (p) => p[1] > 1.615 && p[1] < 1.633 && Math.abs(p[0]) < 0.03 && p[2] < -0.07), long: [0.009, 0.015], lift: [0.0018, 0.0022], seed: 71 + i },
+  const chin = from([0, 1.585, -0.04], (p) => p[1] < 1.665 && p[1] > 1.5 && beardTop(...p) > 0);
+  return settled(i, grow([
+    { ...base, count: long ? 680 : 620, root: chin, long: long ? [0.024, 0.042] : [0.01, 0.017], lift: long ? [0.0034, 0.003] : [0.0018, 0.0028], seed: 51 + i },
+    { ...base, count: 260, tries: 40, soft: true, root: from([0, 1.61, -0.05], (p) => p[1] < 1.665 && p[2] < -0.005 && Math.abs(beardTop(...p) - 0.002) < 0.004), long: long ? [0.014, 0.024] : [0.007, 0.012], wide: [0.004, 0.007], lift: [0.0014, 0.002], seed: 91 + i },
+    { ...base, count: 190, tries: 40, root: from([0, 1.61, -0.08], (p) => p[1] > 1.608 && p[1] < 1.6255 && Math.abs(p[0]) < 0.029 && p[2] < -0.08), long: [0.009, 0.015], lift: [0.0016, 0.002], seed: 71 + i },
   ]));
-});
-
-/** Brows, a hair at a time: up at the start, along in the middle, and down at the end. */
-const bristlePiece = (i: number) => piece(`bristles${i}`, () => {
-  const look = LOOKS[i];
-  const rnd = seededBy(90 + i);
-  const thick = look.woman ? 0.0024 : 0.0038 + look.age * 0.0006;
-  const hairs = [1, -1].flatMap((side) => Array.from({ length: look.woman ? 230 : 300 }, () => {
-    const t = rnd() ** 0.9;
-    const x = 0.0105 + t * 0.0405;
-    const y = 1.6985 + 0.0052 * step(0, 0.55, t) - 0.0075 * step(0.55, 1, t) + (rnd() - 0.5) * 2 * thick * (1 - t * 0.72) * (0.6 + 0.4 * step(0, 0.15, t));
-    const a = 0.95 * (1 - step(0, 0.3, t)) + 0.3 - 0.75 * step(0.5, 0.95, t) + (rnd() - 0.5) * 0.35;
-    const way: V3 = [Math.cos(a) * side, Math.sin(a), 0.12 + t * 0.55];
-    return { at: [x * side, y, -0.088 + t * 0.02] as V3, way, long: 0.0042 + rnd() * 0.003 + (look.woman ? 0 : look.age * 0.0025), wide: 0.00026 + rnd() * 0.00014 };
-  }));
-  return lowered(bristles(headShape(look, true), hairs, Bone.Head));
 });
 
 // ---------- Hands and arms ----------
@@ -739,12 +704,6 @@ const bucklePiece = piece('buckle', (k) => polygonise(
   carve(0.003, slab([0, 1.035, -0.128], [0.026, 0.021, 0.008], 0.005), slab([0, 1.035, -0.135], [0.016, 0.011, 0.02], 0.003)),
   [-0.035, 1.005, -0.145], [0.035, 1.065, -0.112], 0.0035 * (k + 1) / 2, { weights: (_x, y) => bodyWeights(y) }));
 
-const eyeGeometry = () => once('eye', () => {
-  const g = new THREE.SphereGeometry(EYE_R, 20, 14);
-  g.rotateX(-Math.PI / 2);
-  return g;
-});
-
 /** Hip, knee and ankle of each leg. The robe is held outside these, so knees push the cloth instead of poking through. */
 function overLegs(m: THREE.MeshStandardMaterial, legs: THREE.Vector3[], gap: number) {
   const before = m.onBeforeCompile.bind(m);
@@ -773,9 +732,6 @@ function overLegs(m: THREE.MeshStandardMaterial, legs: THREE.Vector3[], gap: num
 
 // ---------- Putting a person together ----------
 
-export const LID_OPEN = -0.05;
-export const LID_SHUT = -0.58;
-
 export interface Person {
   /** Contains the skin and clothes. Bones live in the same space. */
   group: THREE.Group;
@@ -783,18 +739,14 @@ export interface Person {
   /** Hip, knee and ankle, right then left: keep these up to date so the robe hangs clear of the legs. */
   legs: THREE.Vector3[];
   eyes: THREE.Object3D[];
-  /** Rotate about x: LID_OPEN to look out, LID_SHUT to blink. */
-  lids: THREE.Object3D[];
   /** Three shapes for each hand; show one at a time. */
   hands: Record<'right' | 'left', Record<Grip, THREE.Object3D>>;
   /** Someone a long way off needs neither eyelids nor sixty thousand triangles, and someone up close needs more of both. */
   seen: (far: boolean, close: boolean) => void;
   /** Whether what they need close up is still being made. */
   waiting: () => boolean;
-  /** 0 with the eyes open, and 1 with them shut. */
-  blink: (much: number) => void;
-  /** How far the mouth is open, in radians of jaw. */
-  part: (much: number) => void;
+  /** What the face is doing. x shuts the eyes, y draws the corners of the mouth back, z rounds the lips, and w lifts the brows. */
+  doing: THREE.Vector4;
   dispose: () => void;
 }
 
@@ -819,7 +771,7 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
     made.push(m);
     return m;
   };
-  const worn: Array<{ mesh: THREE.SkinnedMesh; near: THREE.BufferGeometry; fine?: Piece | (() => THREE.BufferGeometry); plain?: Piece }> = [];
+  const worn: Array<{ mesh: THREE.SkinnedMesh; near: THREE.BufferGeometry; fine?: Piece | (() => THREE.BufferGeometry); always?: boolean }> = [];
   /** Only the larger pieces throw shadows; nobody can see a buckle's. */
   const wear = (what: THREE.BufferGeometry | Piece, m: THREE.Material, shadow = false, fine?: Piece | (() => THREE.BufferGeometry)) => {
     const mesh = new THREE.SkinnedMesh('key' in what ? finish(what) : what, m);
@@ -832,9 +784,11 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
     return mesh;
   };
 
-  const parted = { value: 0 };
-  const face: Complexion = { woman: look.woman, hair: look.hair, age: look.age, freckles: look.freckles ?? 0, stubble: look.woman ? 0 : look.beard ? 0.5 : 1, shaven: look.style === 'shaved', lips: look.woman ? 1.1 : 0.94 };
-  const skin = fleshed(material(look.skin, 0.62, { emissive: look.skin, emissiveIntensity: 0.07 }), face, parted);
+  const doing = { value: new THREE.Vector4() };
+  const head = headOf(lookIndex);
+  const orb = new THREE.Vector4(head.eye[0], head.eye[1] - DROP, head.eye[2], head.size);
+  const face: Complexion = { woman: look.woman, hair: look.hair, age: look.age, freckles: look.freckles ?? 0, stubble: look.woman ? 0 : look.beard ? 0.4 : 0.8, shaven: look.style !== 'bald' && !covered };
+  const skin = fleshed(living(material(look.skin, 0.62, { emissive: look.skin, emissiveIntensity: 0.07 }), doing, orb), face);
   const hair = hairy(material(look.hair, 0.6), false);
   const cloth = clothed(material(wool, 0.95), { kind: 'cloth', folds: 0.0065 });
   const robe = material(new THREE.Color(wool).multiplyScalar(0.92), 0.95, { side: THREE.DoubleSide });
@@ -853,16 +807,16 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
   const brass = clothed(material(0xc9a352, 0.35, { metalness: 0.75 }), { kind: 'metal' });
 
   wear(headPiece(lookIndex), skin, true);
-  worn[0].plain = headPiece(lookIndex, true).fine;
-  // What there is at every setting but the better ones, up close.
-  const drawn: THREE.Object3D[] = [wear(browPiece(lookIndex), hair)];
-  const small: THREE.Object3D[] = [];
+  worn[0].always = true;
+  // What there is at every setting but the better ones.
+  const drawn: THREE.Object3D[] = [];
   const [locks, beard] = covered ? [null, null] : [hairPiece(lookIndex), beardPiece(lookIndex)];
   const cap = locks && wear(locks, hair, true);
   if (beard) wear(beard, hair);
   // And what there is only then.
-  const close: Array<{ mesh: THREE.SkinnedMesh; piece: Piece }> = [];
-  const add = (p: Piece | null, m: THREE.Material) => {
+  const close: Array<{ mesh: THREE.SkinnedMesh; piece: Piece; plain: boolean }> = [];
+  /** `plain` for what there is up close at every setting. */
+  const add = (p: Piece | null, m: THREE.Material, plain = false) => {
     if (!p) return;
     const mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), m);
     mesh.bind(skeleton, new THREE.Matrix4());
@@ -870,9 +824,13 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
     mesh.receiveShadow = true;
     mesh.visible = false;
     group.add(mesh);
-    close.push({ mesh, piece: p });
+    close.push({ mesh, piece: p, plain });
   };
-  add(bristlePiece(lookIndex), hair);
+  const lash = hairlets(new THREE.Color(look.hair).multiplyScalar(0.3), doing, orb), bristle = hairlets(browColor(look), doing, orb);
+  made.push(lash, bristle);
+  add(browPiece(lookIndex), bristle, true);
+  add(lashPiece(lookIndex), lash, true);
+  add(teethPiece(lookIndex), toothed(material(0xffffff, 0.4, { envMapIntensity: 0.2 })), true);
   if (!covered) {
     const card = hairy(material(look.hair, 0.6), true);
     add(lockPiece(lookIndex), card);
@@ -901,58 +859,28 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
     return m;
   } });
 
-  // Eyes are little balls that sit in the sockets and turn with the head.
-  const shut = { value: 0 };
-  const socket = new THREE.MeshBasicMaterial({ color: 0x1c0b09, side: THREE.BackSide });
-  made.push(socket);
-  /** The better eyes, lids and lashes, instead of the ones that are drawn. */
-  const living: THREE.Object3D[] = [];
-  const white = new THREE.MeshStandardMaterial({ color: 0xe9e1d6, roughness: 0.6 });
+  // Eyes are little balls that sit in the sockets and turn with the head. There are plain ones, and ones with something behind them.
+  const lively: THREE.Object3D[] = [];
+  const white = new THREE.MeshStandardMaterial({ color: 0xcfc6bb, roughness: 0.6 });
   const iris = new THREE.MeshStandardMaterial({ color: look.eyes, roughness: 0.55 });
   const pupil = new THREE.MeshBasicMaterial({ color: 0x0c0a0c });
   made.push(white, iris, pupil);
+  const opening = openingOf(head);
   // They lie on the ball, so they have to be as round as it is.
-  const discs = once('iris', () => [0.0064, 0.0029].map((r, i) => new THREE.SphereGeometry(EYE_R + 0.0002 + i * 0.0002, 20, 4, 0, Math.PI * 2, 0, Math.asin(r / EYE_R)).rotateX(-Math.PI / 2)));
-  const eyes = [1, -1].map((s) => {
+  const discs = once('iris', () => [0.0056, 0.0026].map((r, i) => new THREE.SphereGeometry(EYE_R + 0.0001 + i * 0.0001, 20, 4, 0, Math.PI * 2, 0, Math.asin(r / EYE_R)).rotateX(-Math.PI / 2)));
+  const eyes = ([1, -1] as const).map((s) => {
     const eye = new THREE.Group();
-    eye.position.set(EYE[0] * s, EYE[1] - DROP - JOINTS[Bone.Head][1], EYE[2] - JOINTS[Bone.Head][2]);
-    const ball_ = new THREE.Mesh(eyeGeometry(), white);
-    eye.add(ball_);
-    drawn.push(ball_);
-    discs.forEach((d, i) => {
-      const m = new THREE.Mesh(d, i ? pupil : iris);
-      eye.add(m);
-      drawn.push(m);
-    });
-    const real = new THREE.Mesh(once('eyeball', () => new THREE.SphereGeometry(EYE_R, 40, 30).rotateX(-Math.PI / 2)), eyeball(look.eyes, shut, s as 1 | -1));
+    eye.position.set(orb.x * s, orb.y - JOINTS[Bone.Head][1], orb.z - JOINTS[Bone.Head][2]);
+    eye.scale.setScalar(orb.w / EYE_R);
+    const plain_ = [new THREE.Mesh(once('eye', () => new THREE.SphereGeometry(EYE_R, 20, 14).rotateX(-Math.PI / 2)), white), ...discs.map((d, i) => new THREE.Mesh(d, i ? pupil : iris))];
+    const real = new THREE.Mesh(once('eyeball', () => new THREE.SphereGeometry(EYE_R, 40, 30).rotateX(-Math.PI / 2)), eyeball(look.eyes, doing, s, opening));
     made.push(real.material);
     real.receiveShadow = true;
-    // Behind it, where you'd otherwise see out of the back of their head.
-    const cup = new THREE.Mesh(once('cup', () => new THREE.SphereGeometry(LID_R * 0.99, 20, 14)), socket);
-    eye.add(real, cup);
-    living.push(real, cup);
+    eye.add(...plain_, real);
+    drawn.push(...plain_);
+    lively.push(real);
     bones[Bone.Head].add(eye);
     return eye;
-  });
-
-  // Upper lids, resting slightly closed. Turning them down makes a blink.
-  const lidColor = new THREE.Color(look.skin).multiplyScalar(0.9), lineColor = new THREE.Color(look.hair).multiplyScalar(0.4).lerp(lidColor, look.woman ? 0.05 : 0.35);
-  const drawnLid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, emissive: look.skin, emissiveIntensity: 0.06 });
-  made.push(drawnLid);
-  const lidded = lidSkin(material(look.skin, 0.55, { vertexColors: false, side: THREE.DoubleSide }), face, shut);
-  const lashed = lashes(face, shut);
-  made.push(lashed);
-  const lids = eyes.map((eye, i) => {
-    const s = i ? -1 : 1;
-    const [lid, low] = [true, false].map((upper) => new THREE.Mesh(once(`lid${s}${upper}${lookIndex}`, () => plainLid(s, upper, lidColor, upper ? lineColor : lidColor.clone().lerp(lineColor, 0.4))), drawnLid));
-    const real = new THREE.Mesh(once(`lid${s}`, () => lidGeometry(s)), lidded);
-    real.receiveShadow = true;
-    const hairs = new THREE.Mesh(once(`lash${s}`, () => lashGeometry(s)), lashed);
-    for (const m of [lid, low, real, hairs]) { m.position.copy(eye.position); bones[Bone.Head].add(m); }
-    drawn.push(lid, low);
-    living.push(real);
-    small.push(hairs);
-    return lid;
   });
 
   // The left one waits for the right.
@@ -966,9 +894,9 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
 
   let state = 1;
   let lacking = false;
-  for (const o of [...living, ...small]) o.visible = false;
+  for (const o of lively) o.visible = false;
   return {
-    group, bones, legs, eyes, lids, hands,
+    group, bones, legs, eyes, hands, doing: doing.value,
     seen: (far, near_) => {
       const rich = airy.rich > 0 && !far;
       const now = far ? 0 : !rich ? (near_ ? 4 : 1) : near_ ? 3 : 2;
@@ -983,25 +911,19 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
         lacking = true;
         return undefined;
       };
-      for (const w of worn) w.mesh.geometry = far ? rough(w.near) : (now === 3 && got(w.fine)) || (now === 4 && got(w.plain)) || w.near;
-      let ready = now === 3;
+      for (const w of worn) w.mesh.geometry = far ? rough(w.near) : ((now === 3 || (now === 4 && w.always)) && got(w.fine)) || w.near;
       for (const c of close) {
-        const g = now === 3 ? got(c.piece) : undefined;
+        const g = now === 3 || (now === 4 && c.plain) ? got(c.piece) : undefined;
         if (g) c.mesh.geometry = g;
         c.mesh.visible = !!g;
-        ready &&= !!g;
       }
       // Somebody with a shaved head has it painted on.
       if (cap) cap.visible = !(rich && look.style === 'shaved');
       for (const o of drawn) o.visible = !far && !rich;
-      if (rich && !ready) drawn[0].visible = true;
-      for (const o of living) o.visible = rich;
-      for (const o of small) o.visible = now === 3;
+      for (const o of lively) o.visible = rich;
       for (const e of [...eyes, buckle]) e.visible = !far;
     },
     waiting: () => lacking,
-    blink: (much) => { shut.value = much; },
-    part: (much) => { parted.value = much; },
     dispose: () => {
       for (const m of made) m.dispose();
       skeleton.dispose();
@@ -1011,7 +933,7 @@ export function makePerson(lookIndex: number, plain: number, dye: THREE.ColorRep
 
 const SHARED = [tunicPiece, cowlPiece, bracerPiece, trouserPiece, bootPiece, bucklePiece, rightHand('fist'), rightHand('open'), rightHand('loose')];
 
-const everything = (look: number) => [...SHARED, headPiece(look), browPiece(look), hairPiece(look), beardPiece(look)].filter((p) => p !== null);
+const everything = (look: number) => [...SHARED, headPiece(look), hairPiece(look), beardPiece(look)].filter((p) => p !== null);
 
 const todo: Piece[] = [];
 
