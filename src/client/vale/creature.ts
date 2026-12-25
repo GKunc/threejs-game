@@ -353,6 +353,8 @@ export class Animal {
   readonly group = new THREE.Group();
   /** Where a rider sits, in the animal's own space. */
   readonly seat = new THREE.Vector3();
+  /** Where each foot is, front ones first. */
+  readonly feet = [0, 1, 2, 3].map(() => new THREE.Vector3());
   private readonly bones: THREE.Bone[];
   private readonly plan: Plan;
   private readonly joints: P3[];
@@ -456,8 +458,9 @@ export class Animal {
       const at = fore ? p.front : p.back;
       const [a, b, c, d] = at.map((q) => v9.clone().set(q[0] * s, q[1], q[2]));
       const phase = (this.phase + lerp(trot[i], bound[i], run)) % 1;
-      const duty = lerp(0.58, 0.34, clamp(m.speed / top, 0, 1));
-      const half = Math.min(long * duty * 0.5, size * 0.62);
+      // The faster they go, the sooner a foot has to leave the ground again, or it would be dragged along it.
+      const duty = Math.min(lerp(0.58, 0.34, clamp(m.speed / top, 0, 1)), (size * 1.24) / long);
+      const half = long * duty * 0.5;
       let travel: number;
       let lift = 0;
       let fold = 0;
@@ -489,6 +492,7 @@ export class Animal {
       const pole = v13.set(0, 0, 0).copy(b).sub(v14.copy(a).lerp(c, 0.5));
       pole.x = s * 0.05;
       const bent = bendLimb(root, low, ab, bc, pole);
+      this.feet[i].copy(foot).sub(low).add(bent.end);
       const dir = (from_: THREE.Vector3, to: THREE.Vector3) => v14.copy(to).sub(from_).normalize();
       const out = v15.copy(pole).normalize();
       const u = dir(a, b);

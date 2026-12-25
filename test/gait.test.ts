@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ANKLE, Gait, type Going, cadence, rolled, stays } from '../src/client/gait';
+import { Animal, type Beastly, IDLE } from '../src/client/vale/creature';
 
 const DT = 1 / 60;
 const STAND = [[0.12, -0.15, 0], [-0.12, 0.2, 0.3]] as const;
@@ -105,5 +106,28 @@ describe('gait', () => {
     }));
     // A fast runner's foot does about 20 metres a second.
     expect(worst).toBeLessThan(32);
+  });
+});
+
+describe('animals', () => {
+  // As fast as they ever go: the hart at a trot and flat out, and the rest when they're after somebody.
+  for (const [kind, speed] of [['hart', 12], ['hart', 18.5], ['hound', 8.6]] as Array<[Beastly, number]>) it(`don't drag their feet: ${kind} at ${speed}`, () => {
+    const a = new Animal(kind);
+    const fine = DT / 4;
+    const step = () => a.move(fine, 0, { speed, turn: 0, slope: 0, air: 0, stance: IDLE, quick: 6, breath: 2 });
+    for (let i = 0; i < 960; i++) step();
+    // A foot that's down goes back as fast as the ground does. The rest of the time it's off it, coming forwards.
+    const seen = Array.from({ length: 480 }, () => { step(); return a.feet.map((f) => f.toArray()); });
+    const low = [0, 1, 2, 3].map((k) => Math.min(...seen.map((f) => f[k][1])) + 0.004);
+    let [down, slid] = [0, 0];
+    // Not the moment it comes down, or the one it leaves.
+    seen.slice(2, -1).forEach((now, i) => now.forEach((f, k) => {
+      const was = seen[i + 1][k];
+      if ([seen[i][k], was, f, seen[i + 3][k]].some((q) => q[1] > low[k])) return;
+      down++;
+      slid = Math.max(slid, Math.abs((f[2] - was[2]) / fine - speed));
+    }));
+    expect(down).toBeGreaterThan(60);
+    expect(slid).toBeLessThan(speed * 0.03);
   });
 });
