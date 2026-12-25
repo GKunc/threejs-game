@@ -1,7 +1,28 @@
 import { FIELDS, type PlayerState } from './player';
 import type { GameEvent, Phase, World } from './world';
 
-export interface RosterEntry { id: number; name: string; color: number; bot: boolean }
+/** One of the Quenched, one of those who give the orders, or somebody who has listened to the embers for too long. */
+export type Dress = 'quenched' | 'warden' | 'charred';
+export interface RosterEntry {
+  id: number;
+  name: string;
+  color: number;
+  bot: boolean;
+  /** A particular face and robe colour, for characters who should always look the same. */
+  look?: number;
+  robe?: number;
+  /** Not there to fight, so there's no health to show. */
+  calm?: boolean;
+  /** What sort of creature, if it isn't a person. */
+  kind?: string;
+  /** What they wear, or what has happened to them, that nobody else has. */
+  dress?: Dress;
+  /** How big, next to anybody else of the kind. */
+  size?: number;
+  /** Which robe, if it isn't a plain one, and how many times it has been quilted. */
+  garb?: string;
+  quilt?: number;
+}
 
 /** Browser to room: a run of consecutive inputs, flattened as keys, yaw, pitch, keys, yaw, pitch… */
 export type ClientMessage = { t: 'i'; seq: number; view: number; in: number[] };

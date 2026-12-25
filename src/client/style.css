@@ -4,10 +4,10 @@
 
 :root {
   --night: #141a3a;
-  --lead: #161a33;
+  --ink: #161a33;
   --vellum: #f5ead4;
   --dawn: #f3a987;
-  --glass: #3f74ff;
+  --health: #cf3f39;
   --display: 'Grenze Gotisch Variable', serif;
   --text: 'Grenze', Georgia, serif;
   --edge: max(clamp(20px, 5vw, 72px), env(safe-area-inset-left));
@@ -42,7 +42,7 @@ button { cursor: pointer; touch-action: manipulation; }
   border: 2px solid rgb(245 234 212 / 0.4);
 }
 .actions button:hover { border-color: var(--vellum); }
-.actions .primary { background: var(--vellum); border-color: var(--vellum); color: var(--lead); }
+.actions .primary { background: var(--vellum); border-color: var(--vellum); color: var(--ink); }
 .actions .primary:hover { background: #fff; border-color: #fff; }
 .actions button:disabled { opacity: 0.5; cursor: default; }
 
@@ -78,12 +78,104 @@ fieldset { border: 0; padding: 0; }
 #colors { display: flex; gap: 8px; margin-top: 6px; }
 #colors label { margin: 0; cursor: pointer; }
 #colors input { position: absolute; opacity: 0; }
-#colors svg { display: block; width: 38px; height: 62px; opacity: 0.62; transition: transform 0.15s, opacity 0.15s; }
-#colors label:hover svg { opacity: 0.85; }
-#colors input:checked + svg { opacity: 1; transform: translateY(-5px); filter: drop-shadow(0 0 10px var(--c)); }
-#colors input:focus-visible + svg { outline: 3px solid var(--dawn); outline-offset: 3px; }
+#colors i { display: block; width: 36px; height: 36px; background: var(--c); border: 3px solid var(--ink); opacity: 0.75; transition: opacity 0.15s; }
+#colors label:hover i { opacity: 1; }
+#colors input:checked + i { opacity: 1; border-color: var(--vellum); }
+#colors input:focus-visible + i { outline: 3px solid var(--dawn); outline-offset: 3px; }
 #notice { min-height: 1.35em; color: var(--dawn); font-weight: 600; }
 #notice:empty { min-height: 0; }
+
+/* The map, your skills, and what you wear: one at a time, under the same three headings. */
+#path {
+  position: fixed;
+  inset: 0;
+  display: none;
+  grid-template: auto auto 1fr / minmax(0, 1180px);
+  gap: 10px;
+  justify-content: center;
+  padding: max(18px, env(safe-area-inset-top)) var(--edge) 18px;
+  overflow-y: auto;
+  background: rgb(20 26 58 / 0.93);
+}
+[data-screen='path'] #path { display: grid; }
+[data-screen='path'] #menu { display: none; }
+#path header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+#tabs { display: flex; gap: clamp(16px, 3vw, 44px); }
+#tabs button { padding: 0 0 5px; font: 600 clamp(24px, 3.4vw, 46px)/1 var(--display); white-space: nowrap; color: rgb(245 234 212 / 0.55); background: none; border: 0; border-bottom: 4px solid transparent; }
+#tabs button:hover { color: var(--vellum); }
+#tabs [aria-selected='true'] { color: var(--vellum); border-color: var(--vellum); }
+#tabs .new:not([aria-selected='true']) { color: var(--dawn); }
+#path-points { padding: 0; color: var(--dawn); font-weight: 600; background: none; border: 0; text-align: left; }
+#path-saving { font-size: 17px; color: var(--dawn); }
+#path-map { align-self: center; }
+#path-skills { align-self: start; margin-top: 12px; }
+#path [hidden] { display: none; }
+h3 { font: 600 24px/1.1 var(--text); }
+#path-back { flex: none; padding: 4px 14px 6px; font-weight: 600; font-size: 19px; background: none; border: 2px solid rgb(245 234 212 / 0.4); }
+#path-back:hover { border-color: var(--vellum); }
+
+/* Filled in where you have been, an outline where you have not. */
+#the-isles { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr); gap: 12px 36px; align-items: center; }
+#map { display: block; width: 100%; height: calc(100dvh - 150px); min-height: 270px; }
+#map .isle { cursor: pointer; outline: none; }
+#map .isle .rim { fill: color-mix(in srgb, var(--c) 34%, #59604f); stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+#map .isle.dim .rim { fill: #222852; stroke: rgb(245 234 212 / 0.22); stroke-width: 1.4; }
+#map .isle:hover .rim { stroke: rgb(245 234 212 / 0.7); }
+#map .isle.chosen .rim, #map .isle:focus-visible .rim { stroke: var(--vellum); stroke-width: 3; }
+#map .spans line { stroke: #8c7f8c; stroke-width: 2.6; }
+#map .spans circle { fill: #8c7f8c; }
+#map .marks, #map .names, #map .you { pointer-events: none; }
+#map .marks path, #map .marks circle { stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; fill: #6c7199; }
+#map .marks .lit path, #map .marks .lit circle { fill: #ffcf6e; }
+#map .marks .camp path { fill: #dfe8ff; }
+#map .marks .hour path { fill: #e0d3bd; }
+#map .marks .hour circle { fill: var(--ink); stroke: none; }
+#map .marks .light circle { stroke: none; opacity: 0.34; }
+#map .marks .light path { stroke: var(--vellum); stroke-width: 1; }
+#map .names text { font: 600 11.5px/1 var(--text); text-anchor: middle; fill: var(--vellum); paint-order: stroke; stroke: rgb(20 26 58 / 0.95); stroke-width: 3.4; stroke-linejoin: round; }
+#map .you path { fill: #fff; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+#isle { display: grid; gap: 9px; align-content: center; justify-items: start; }
+#isle > h3 { font: 600 40px/0.95 var(--display); }
+#isle-about { text-wrap: pretty; }
+#isle-facts { padding: 0; list-style: none; font-size: 18px; font-weight: 600; line-height: 1.3; }
+#isle-bell { font-size: 18px; opacity: 0.85; }
+#isle-bell:empty, #isle-facts:empty { display: none; }
+
+#path-skills { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 280px); gap: 20px clamp(20px, 3vw, 44px); align-items: center; }
+#skill-level { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; font-weight: 600; }
+#skill-level .bar { height: 10px; }
+#skill-xp { background: var(--vellum) !important; }
+#schools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 2.4vw, 36px); align-items: start; }
+#schools section { display: grid; gap: 10px; }
+#schools h3, #path-wear h3 { font: 600 32px/1 var(--display); margin-bottom: 2px; }
+#schools .row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+#schools button, #path-wear button { display: grid; gap: 1px; align-content: start; padding: 9px 12px 11px; text-align: left; line-height: 1.15; background: rgb(22 26 51 / 0.6); border: 2px solid rgb(245 234 212 / 0.2); }
+#schools b, #path-wear b { font-weight: 600; font-size: 20px; }
+#schools small, #path-wear small { font-size: 16px; }
+#path .shut { color: rgb(245 234 212 / 0.66); }
+#schools .ready { border-color: var(--dawn); }
+#schools .ready small, #path-wear .mine small { color: var(--dawn); }
+#schools .known, #path-wear .known { color: var(--ink); background: #d9cba9; border-color: #d9cba9; }
+#schools button:hover, #path-wear .mine:hover { border-color: rgb(245 234 212 / 0.75); }
+#schools button.chosen { border-color: #fff; outline: 2px solid #fff; }
+#schools button:focus-visible, #path-wear button:focus-visible { outline: 3px solid var(--dawn); outline-offset: 3px; }
+
+#skill { display: grid; gap: 12px; align-content: center; }
+#skill-name { font: 600 40px/0.95 var(--display); }
+#skill-text { text-wrap: pretty; }
+#skill-note { font-weight: 600; }
+#skill-note:empty { display: none; }
+
+/* Trying things on: the monk stands in the half of the screen that's left clear. */
+#path[data-tab='wear'] { justify-content: start; grid-template-columns: minmax(0, 1fr); background: linear-gradient(90deg, rgb(20 26 58 / 0.95) min(38%, 480px), transparent min(76%, 960px)); }
+#path[data-tab='wear'] #path-standing { display: none; }
+#path[data-tab='wear'] #path-back { background: rgb(20 26 58 / 0.85); }
+#path-wear { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; grid-row: 3; width: min(620px, 52vw); margin-top: 10px; align-items: start; align-self: start; }
+#path-wear > div { display: grid; gap: 8px; }
+#path-wear button { line-height: 1.2; }
+#path-wear button span { font-size: 17px; }
+#path-wear button small { font-weight: 600; margin-top: 2px; }
+#path-wear .shut { cursor: default; border-style: dashed; }
 
 /* In-game display */
 #hud, #touch { position: fixed; inset: 0; pointer-events: none; visibility: hidden; }
@@ -103,11 +195,16 @@ fieldset { border: 0; padding: 0; }
   background: var(--vellum); transform: rotate(45deg); box-shadow: 0 0 0 1.5px rgb(22 26 51 / 0.75);
 }
 
-#vitals { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; width: 330px; margin-left: -165px; }
-#health { display: block; width: 100%; filter: drop-shadow(0 2px 6px rgb(10 12 30 / 0.6)); }
-#health .low { animation: pulse 0.7s infinite alternate; }
+#vitals { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; width: min(330px + var(--more, 0) * 24px, max(200px, 100vw - 440px)); transform: translateX(-50%); }
+/* A plain bar: what's left, and behind it, for a moment, what was. */
+.bar { position: relative; overflow: hidden; background: rgb(14 17 38 / 0.82); border: 2px solid var(--ink); }
+.bar i { position: absolute; inset: 0; transform-origin: left; }
+.bar .now { background: var(--health); }
+.bar .was { background: #ead9b8; }
+#health { height: 22px; }
+#health.low .now { animation: pulse 0.7s infinite alternate; }
 @keyframes pulse { to { opacity: 0.45; } }
-#focus { height: 8px; margin: 5px 1px 0; background: var(--lead); padding: 2px; }
+#focus { height: 9px; margin-top: 4px; background: var(--ink); padding: 2px; }
 #focus i { display: block; height: 100%; background: var(--vellum); transform-origin: left; }
 #focus.short i { background: var(--dawn); }
 
@@ -116,12 +213,132 @@ fieldset { border: 0; padding: 0; }
 #powers li.spent { opacity: 0.38; }
 kbd {
   display: inline-block; min-width: 1.7em; padding: 0 6px; margin-left: 8px; text-align: center; text-shadow: none;
-  font: 600 16px/1.45 var(--text); color: var(--lead); background: var(--vellum);
+  font: 600 16px/1.45 var(--text); color: var(--ink); background: var(--vellum);
 }
 
+#boss { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 50%; width: min(520px, 60vw); transform: translateX(-50%); text-align: center; }
+#boss-name { font: 600 30px/1 var(--display); }
+#boss-health { height: 18px; margin-top: 7px; overflow: visible; }
+#boss.fire .now { background: #f59a2e; }
+/* Where it's going to change its mind. */
+#boss-turns b { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; background: var(--vellum); }
+#boss-says { min-height: 1.2em; margin: 7px auto 0; font-size: 20px; line-height: 1.2; font-weight: 600; text-wrap: balance; opacity: 0; transition: opacity 0.5s; }
+#boss-says.on { opacity: 1; }
+#lesson {
+  position: absolute; top: max(16px, env(safe-area-inset-top)); left: 50%; width: min(600px, calc(100vw - 32px)); transform: translateX(-50%);
+  padding: 12px 24px 14px; background: rgb(20 26 58 / 0.78); text-shadow: none;
+}
+#lesson-title { font-size: 34px; }
+#lesson-goal { margin-top: 5px; text-wrap: pretty; }
+#lesson-goal kbd { margin: 0 2px; }
+#lesson-count { display: flex; gap: 6px; margin-top: 10px; }
+#lesson-count i { width: 26px; height: 10px; background: rgb(245 234 212 / 0.22); }
+#lesson-count i.on { background: #ffcf6e; }
+/* A panel says it all while it's open. */
+#hud:has(~ #pause:not([hidden])) #lesson { display: none; }
+.touch body:has(#pause:not([hidden])) #touch { visibility: hidden; }
+#lesson-hint { color: var(--dawn); font-weight: 600; margin-top: 4px; }
+#lesson-hint:empty { display: none; }
 #banner { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font: 600 clamp(40px, 6vw, 72px)/1 var(--display); opacity: 0; transition: opacity 0.25s; }
 #banner.on { opacity: 1; }
+#banner small { display: block; max-width: 32em; margin: 12px auto 0; padding: 0 20px; font: 600 22px/1.3 var(--text); text-wrap: balance; }
+#banner small:empty { display: none; }
+#banner small kbd { margin: 0 2px; }
+#hint { position: absolute; left: 22px; bottom: 18px; font-weight: 600; font-size: 18px; }
+#hint.rich { color: var(--dawn); }
+#hud:not(.solo) #hint, #hud.solo #ping { display: none; }
+/* Dark for a moment when you wake up somewhere else. */
+#eyes { position: fixed; inset: 0; pointer-events: none; background: var(--night); opacity: 0; transition: opacity 0.9s ease-in; }
+#eyes.shut { opacity: 1; transition: none; }
+#menu { z-index: 1; }
 #ping { position: absolute; left: 22px; bottom: 18px; font-size: 16px; opacity: 0.75; }
+
+/* The Undervale: a strip of horizon, what you promised, what you carry, and what you think about it. */
+#compass { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; width: min(460px, 46vw); transform: translateX(-50%); }
+#quest { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 22px; width: min(300px, 26vw); text-align: right; line-height: 1.2; }
+#quest-name { font-size: 27px; color: #ffd98c; }
+#quest-goal { margin-top: 5px; font-weight: 600; text-wrap: balance; }
+#quest-more { margin-top: 3px; font-size: 18px; opacity: 0.85; }
+[data-world='vale'] #feed { top: 132px; }
+[data-world='vale'] #boss { top: calc(max(14px, env(safe-area-inset-top)) + 50px); }
+[data-world='vale'] #clock { display: none; }
+#purse { position: absolute; left: 22px; bottom: 48px; padding: 0; list-style: none; font-weight: 600; font-size: 18px; line-height: 1.45; }
+#purse .none { opacity: 0.5; }
+#think {
+  position: absolute; left: 50%; bottom: calc(max(22px, env(safe-area-inset-bottom)) + 92px); width: min(720px, calc(100vw - 40px)); transform: translateX(-50%);
+  text-align: center; font-size: 24px; line-height: 1.25; text-wrap: balance; opacity: 0; transition: opacity 0.35s;
+}
+#think.on { opacity: 1; }
+#use {
+  position: fixed; left: 50%; top: 61%; transform: translateX(-50%); padding: 5px 16px 7px 8px; white-space: nowrap;
+  font-weight: 600; font-size: 21px; background: rgb(20 26 58 / 0.78); border: 0;
+}
+#use kbd { margin: 0 10px 0 0; }
+body:not([data-screen='game']) #use, body:has(#pause:not([hidden])) #use { display: none; }
+
+#talk {
+  position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); width: min(780px, calc(100vw - 32px)); max-height: 62dvh; overflow-y: auto; transform: translateX(-50%);
+  padding: 20px 28px 24px; background: linear-gradient(rgb(20 26 58 / 0.84), rgb(20 26 58 / 0.95)); border-top: 3px solid var(--ink); box-shadow: inset 0 1px rgb(245 234 212 / 0.4); z-index: 2;
+}
+#talk-name { font-size: 36px; color: #ffd98c; }
+#talk-line { margin-top: 8px; min-height: 2.6em; font-size: 23px; line-height: 1.3; text-wrap: pretty; }
+#talk-choices { display: grid; gap: 3px; margin: 12px -12px 0; padding: 0; list-style: none; }
+#talk-choices:empty { display: none; }
+#talk-choices button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 6px 12px 8px; text-align: left; font-weight: 600; font-size: 21px; line-height: 1.2; background: none; border: 0; }
+#talk-choices kbd { flex: none; margin: 0; opacity: 0.75; }
+#talk-choices span { flex: 1; }
+#talk-choices small { flex: none; max-width: 45%; font-size: 18px; text-align: right; opacity: 0.85; }
+#talk-choices button:disabled { opacity: 0.5; cursor: default; }
+#talk-choices li.on button:not(:disabled) { color: var(--ink); background: var(--vellum); }
+#talk-choices li.on kbd { color: var(--vellum); background: var(--ink); opacity: 1; }
+#talk-next { margin-top: 10px; padding: 0; color: var(--dawn); font-weight: 600; background: none; border: 0; }
+body:not([data-screen='game']) #talk { display: none; }
+/* While somebody is talking, that's all there is. */
+/* Advice in the middle of a boss fight goes under the fight, not over the boss's face. */
+html:not(.touch) #hud:has(#boss:not([hidden])) #banner.tip { top: auto; bottom: max(21%, 100px); }
+body:has(#talk:not([hidden])) :is(#compass, #quest, #purse, #powers, #vitals, #crosshair, #hint, #think, #use, #feed, #banner, #boss) { visibility: hidden; }
+
+#ending { position: fixed; inset: 0; z-index: 2; display: grid; gap: 22px; align-content: center; justify-items: start; padding: 24px max(var(--edge), 50vw - 380px); background: rgb(14 18 44 / 0.9); }
+#ending h2 { font-size: clamp(56px, 8vw, 96px); margin-left: -0.03em; }
+#ending-lines { display: grid; gap: 12px; font-size: 25px; line-height: 1.35; text-wrap: pretty; }
+#ending-lines p { opacity: 0; animation: told 1.2s forwards; animation-delay: calc(var(--n) * 1.5s + 0.6s); }
+@keyframes told { to { opacity: 1; } }
+#ending-on { padding: 9px 22px 11px; font-weight: 600; background: var(--vellum); color: var(--ink); border: 0; }
+
+#undervale { display: grid; grid-template-columns: min(56%, calc(100dvh - 190px)) minmax(0, 1fr); gap: 8px 34px; align-items: start; }
+#chart { display: block; width: 100%; aspect-ratio: 1; grid-row: 1; }
+#chart-line { grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; min-height: 44px; font-weight: 600; font-size: 18px; }
+#chart-go, #down { padding: 4px 14px 6px; font-weight: 600; font-size: 18px; background: none; border: 2px solid rgb(245 234 212 / 0.4); }
+#chart-go:hover, #down:hover { border-color: var(--vellum); }
+#chart-go:disabled { opacity: 0.5; cursor: default; }
+#down { justify-self: start; }
+#chart .unknown { fill: #232a4e; }
+#chart .road { fill: none; stroke: #ecdcb4; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+#chart .river { fill: none; stroke: #466880; stroke-width: 12; stroke-linecap: round; }
+#chart .ladder { fill: none; stroke: var(--vellum); stroke-width: 4; }
+#chart .hearth { cursor: pointer; outline: none; }
+#chart .hearth .reach { fill: transparent; }
+#chart .hearth .disc { fill: #2a1d2c; stroke: var(--ink); stroke-width: 3; }
+#chart .hearth .flame { fill: #ff9a3c; stroke: none; }
+#chart .hearth.chosen .disc, #chart .hearth:focus-visible .disc { stroke: #fff; stroke-width: 4; }
+#chart .chest { fill: #e8b84f; stroke: var(--ink); stroke-width: 3; }
+#chart .goal path { fill: #b99a5a; stroke: var(--ink); stroke-width: 4; }
+#chart .goal.on path { fill: #ffcf4a; }
+#chart .ask path { fill: #1a2046; stroke: #ffcf4a; stroke-width: 4; }
+#chart .you path { fill: #fff; stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; }
+#chart .goals, #chart .names, #chart .marks, #chart .you { pointer-events: none; }
+#chart .names text { font: 600 27px/1 var(--text); fill: var(--vellum); paint-order: stroke; stroke: rgb(20 26 58 / 0.92); stroke-width: 8; stroke-linejoin: round; }
+#chart .names .rumour { opacity: 0.75; }
+#chart .names circle { fill: #ffcf4a; stroke: var(--ink); stroke-width: 3; }
+#journal { grid-column: 2; grid-row: 1 / 3; display: grid; gap: 18px; max-height: calc(100dvh - 150px); padding: 0 8px 0 0; overflow-y: auto; list-style: none; font-size: 18px; line-height: 1.28; }
+#journal h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font: 600 27px/1 var(--display); }
+#journal h4 button { flex: none; padding: 0; font: 600 17px/1 var(--text); color: var(--dawn); background: none; border: 0; }
+#journal .on h4 { color: #ffd98c; }
+#journal p { margin-top: 5px; text-wrap: pretty; }
+#journal .goal { font-weight: 600; }
+#journal .over { opacity: 0.62; }
+#journal .kept { display: grid; gap: 6px; padding-top: 14px; border-top: 2px solid rgb(245 234 212 / 0.25); }
+#journal .kept b { font-weight: 600; color: #ffd98c; }
 
 /* Panels over the game */
 #board, #pause {
@@ -129,7 +346,7 @@ kbd {
   width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto;
   padding: 26px 32px 30px;
   background: rgb(20 26 58 / 0.93);
-  border: 3px solid var(--lead);
+  border: 3px solid var(--ink);
   outline: 1px solid rgb(245 234 212 / 0.35);
   outline-offset: -8px;
 }
@@ -147,11 +364,14 @@ kbd {
 #controls dt kbd { margin-left: 4px; }
 .slider { display: flex; align-items: center; gap: 14px; }
 .slider input { flex: 1; accent-color: var(--vellum); }
+.slider select { flex: 1; padding: 6px 10px; font: inherit; color: var(--vellum); background: var(--ink); border: 2px solid rgb(245 234 212 / 0.45); }
 
 /* Touch controls */
 .touch [data-screen='game'] #touch { visibility: visible; }
 .touch #crosshair { opacity: 0.8; }
-.touch #powers, .touch #ping, .touch .slider { display: none; }
+/* The right side belongs to the thumb. */
+.touch .solo #feed { left: max(14px, env(safe-area-inset-left)); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 58px); text-align: left; }
+.touch #powers, .touch #ping, .touch #hint, .touch .slider:not(.choice) { display: none; }
 #stick { position: absolute; width: 120px; height: 120px; margin: -60px; border: 2px solid rgb(245 234 212 / 0.45); border-radius: 50%; opacity: 0; }
 #stick.on { opacity: 1; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgb(245 234 212 / 0.55); }
@@ -159,20 +379,86 @@ kbd {
   position: absolute; pointer-events: auto; padding: 0; border-radius: 50%;
   font-weight: 600; font-size: 17px; background: rgb(22 26 51 / 0.6); border: 2px solid rgb(245 234 212 / 0.5); touch-action: none;
 }
-#touch button.on { background: var(--vellum); color: var(--lead); }
+#touch button.on { background: var(--vellum); color: var(--ink); }
 #touch button.spent { opacity: 0.4; }
 #touch #menu-button { left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); padding: 5px 14px 7px; border-radius: 0; touch-action: manipulation; }
+#touch #map-button { left: calc(max(12px, env(safe-area-inset-left)) + 74px); top: max(12px, env(safe-area-inset-top)); padding: 5px 14px 7px; border-radius: 0; touch-action: manipulation; }
+body:not(:has(#hud.solo)) #map-button { display: none; }
+/* Things to call on in the vale, in a column under the quest. */
+#deeds { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 176px); display: none; gap: 8px; }
+[data-world='vale'] #deeds { display: grid; }
+#touch #deeds button { position: static; width: 58px; height: 58px; font-size: 16px; }
+body:has(#talk:not([hidden])) #touch { visibility: hidden !important; }
 
+@media (max-width: 980px) {
+  #path-map { align-self: start; }
+  #path-skills { grid-template-columns: minmax(0, 1fr); }
+  /* What a skill does stays in sight while you look through the rest. */
+  #skill { position: sticky; bottom: -18px; gap: 6px; margin: 0 calc(var(--edge) * -1); padding: 12px var(--edge) 18px; background: rgb(20 26 58 / 0.97); border-top: 2px solid rgb(245 234 212 / 0.3); }
+  #skill-name { font-size: 32px; }
+}
 @media (max-width: 760px) {
   body { font-size: 18px; }
+  #compass { width: calc(100vw - 32px); }
+  #talk { padding: 14px 18px 18px; bottom: 0; width: 100vw; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  #talk-line { font-size: 20px; }
+  #talk-choices button { font-size: 19px; }
+  #think { font-size: 20px; }
+  #ending-lines { font-size: 21px; }
+  #undervale { grid-template-columns: minmax(0, 1fr); }
+  #chart, #chart-line, #journal { grid-column: 1; grid-row: auto; }
+  #journal { max-height: none; }
+  .touch #lesson { padding: 8px 14px 10px; }
   #menu { justify-content: flex-end; padding-bottom: 28px; background: linear-gradient(0deg, rgb(20 26 58 / 0.94) 45%, rgb(20 26 58 / 0.3) 75%, transparent); }
   .pitch { font-size: 19px; }
-  .touch #vitals { width: 240px; margin-left: -120px; bottom: auto; top: 86px; }
+  .touch #vitals { width: calc(240px + var(--more, 0) * 8px); bottom: auto; top: 86px; }
   #feed { top: 150px; right: 14px; font-size: 16px; }
   #board, #pause { padding: 20px 20px 24px; }
+  #banner small { font-size: 18px; }
 }
+@media (max-width: 760px) and (min-height: 521px) {
+  #path-where { display: none; }
+  #path { row-gap: 8px; }
+  #tabs { gap: 16px; }
+  #tabs button { font-size: 23px; }
+  #the-isles { grid-template-columns: minmax(0, 1fr); }
+  #map { height: auto; max-height: 56dvh; }
+  #skill-level { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  #schools { gap: 12px; }
+  #schools h3 { font-size: 26px; }
+  #schools .row { grid-auto-flow: row; gap: 7px; }
+  #schools section { gap: 7px; align-content: start; }
+  #schools button { padding: 6px 9px 8px; }
+  #schools b { font-size: 18px; }
+  #schools small { font-size: 15px; }
+  /* Held upright, the monk stands in the top half and the rack is underneath. */
+  #path[data-tab='wear'] { overflow: hidden; background: linear-gradient(0deg, rgb(20 26 58 / 0.96) 50%, transparent 60%); }
+  #path[data-tab='wear'] header { margin: -18px calc(var(--edge) * -1) 0; padding: 18px var(--edge) 8px; background: rgb(20 26 58 / 0.8); }
+  #path-wear { width: auto; align-self: end; height: 48dvh; margin: 0; padding-bottom: 12px; overflow-y: auto; gap: 14px; }
+}
+@media (max-width: 760px) and (min-height: 521px) {
+  /* Alone, your health shares the top row with the menu button, and the goal goes underneath. */
+  .touch .solo #vitals { left: auto; right: 14px; top: max(16px, env(safe-area-inset-top)); width: calc(100vw - 200px); transform: none; }
+  .touch .solo #clock, .touch #lesson, .touch #boss { top: calc(max(12px, env(safe-area-inset-top)) + 62px); }
+  #boss { width: calc(100vw - 28px); }
+  .touch #compass { top: calc(max(12px, env(safe-area-inset-top)) + 54px); }
+  /* The buttons for the hart, listening and drinking stand down the right side. */
+  .touch [data-world='vale'] #boss { top: calc(max(12px, env(safe-area-inset-top)) + 178px); left: 14px; width: calc(100vw - 104px); transform: none; }
+  .touch #quest { left: max(14px, env(safe-area-inset-left)); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 100px); width: min(270px, 66vw); text-align: left; }
+  .touch #quest-name { font-size: 23px; }
+  .touch [data-world='vale'] #feed { top: calc(max(12px, env(safe-area-inset-top)) + 330px); }
+  .touch #purse { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 100px); left: auto; right: 14px; text-align: right; font-size: 16px; line-height: 1.3; }
+  .touch #think { bottom: 330px; }
+  .touch [data-world='vale'] #banner { padding: 0 78px; }
+  /* On a short screen there isn't room for both at once. */
+  .touch:has(#boss-says.on) #think { opacity: 0; }
+}
+.touch :is(#purse, #use) kbd { display: none; }
+.touch #use { padding-left: 16px; top: 54%; font-size: 19px; }
 @media (max-height: 520px) {
   body { font-size: 17px; }
+  /* Clear of whatever is being said in the middle. */
+  .touch [data-world='vale'] #feed { max-width: calc(50vw - 226px); font-size: 15px; line-height: 1.2; }
   h1 { font-size: 72px; }
   h2 { font-size: 38px; }
   #menu { gap: 8px; justify-content: flex-start; }
@@ -183,12 +469,50 @@ kbd {
   #name { grid-area: 2 / 1; width: 220px; }
   fieldset { grid-area: 1 / 2 / 3 / 3; }
   .actions, #notice { grid-column: 1 / -1; }
-  #colors svg { width: 30px; height: 48px; }
+  #colors i { width: 30px; height: 30px; }
   .actions button { font-size: 18px; padding: 6px 14px 8px; }
   #pause { gap: 10px; }
-  #controls { font-size: 16px; gap: 2px 12px; }
-  .touch #vitals { width: 240px; margin-left: -120px; bottom: 10px; top: auto; }
+  .touch #lesson { left: calc(max(12px, env(safe-area-inset-left)) + 176px); right: 112px; width: auto; transform: none; padding: 6px 16px 8px; }
+  #boss { width: 48vw; }
+  #boss-name { font-size: 24px; }
+  #boss-says { font-size: 16px; }
+  #path { padding-top: 10px; gap: 6px; }
+  #tabs button { font-size: 28px; }
+  #the-isles { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; }
+  #map { height: calc(100dvh - 100px); min-height: 0; }
+  #path-skills { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 10px 20px; }
+  #schools section, #schools .row { gap: 6px; }
+  #schools h3 { font-size: 24px; }
+  #schools button { padding: 4px 9px 6px; }
+  #schools b { font-size: 17px; }
+  #schools small { font-size: 14px; }
+  #skill { position: static; margin: 0; padding: 0; background: none; border: 0; }
+  #skill-name { font-size: 30px; }
+  #path-wear { gap: 12px; }
+  #path-wear button span, #path-wear button small { font-size: 15px; }
+  #lesson-title { font-size: 24px; }
+  #lesson-count { margin-top: 5px; }
+  #controls { font-size: 16px; gap: 3px 12px; grid-template-columns: auto 1fr auto 1fr; }
+  .touch #vitals { width: calc(240px + var(--more, 0) * 8px); bottom: 10px; top: auto; }
   #time { font-size: 32px; }
+  .touch #compass { width: 34vw; }
+  .touch #quest { left: max(12px, env(safe-area-inset-left)); right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 46px); width: 30vw; text-align: left; }
+  #quest-name { font-size: 21px; }
+  #quest-more { font-size: 16px; }
+  .touch #deeds { top: max(12px, env(safe-area-inset-top)); grid-auto-flow: column; }
+  .touch #purse { left: 50%; bottom: 62px; display: flex; gap: 14px; transform: translateX(-50%); font-size: 15px; white-space: nowrap; }
+  .touch [data-world='vale'] #feed { top: calc(max(12px, env(safe-area-inset-top)) + 150px); }
+  .touch #think { bottom: 86px; width: 46vw; font-size: 18px; }
+  #talk { bottom: 0; padding: 10px 22px 14px; max-height: 78dvh; }
+  #talk-name { font-size: 26px; }
+  #talk-line { font-size: 19px; min-height: 0; margin-top: 4px; }
+  #talk-choices { margin-top: 6px; }
+  #talk-choices button { font-size: 18px; padding: 4px 12px 5px; }
+  #ending { gap: 12px; }
+  #undervale { grid-template-columns: 46% minmax(0, 1fr); }
+  #chart .names text { font-size: 31px; }
+  #journal { max-height: none; }
+  #ending-lines { font-size: 19px; gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { transition-duration: 0.01ms !important; animation: none !important; }

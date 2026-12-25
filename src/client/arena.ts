@@ -1,23 +1,20 @@
 import * as THREE from 'three';
 import { ARENA_RADIUS as R, PILLARS, PILLAR_COUNT, PLINTHS } from '../shared/config';
-import { PALETTE } from './palette';
+import { seeded } from '../solo/isles';
+import { Cascades, airy } from './atmosphere';
+import { fuse } from './masonry';
+import { Stuff, dress } from './surface';
 
 const STONE = 0x8d8aa3;
 const DARK_STONE = 0x4f4e6b;
-const ROSE_RADIUS = R * 0.46;
+const HEARTH = R * 0.46;
 
-/** Small repeatable random source, so the abbey looks the same for everyone. */
-function seeded(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return s / 2147483647;
-  };
-}
-
-export function buildArena(scene: THREE.Scene) {
-  const stone = new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.95, flatShading: true });
-  const dark = new THREE.MeshStandardMaterial({ color: DARK_STONE, roughness: 1, flatShading: true });
+export function buildArena(outside: THREE.Scene) {
+  // Somewhere else entirely, none of this is there: not even its light.
+  const scene = new THREE.Group();
+  outside.add(scene);
+  const stone = dress(new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.95, flatShading: true }), { all: Stuff.stone, moss: 0.2 });
+  const dark = dress(new THREE.MeshStandardMaterial({ color: DARK_STONE, roughness: 1, flatShading: true }), { all: Stuff.rock, moss: 0.2 });
 
   const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 80), floorMaterial());
   floor.rotation.x = -Math.PI / 2;
@@ -31,43 +28,73 @@ export function buildArena(scene: THREE.Scene) {
   under.position.y = -0.9;
   scene.add(rim, under);
 
-  addColonnade(scene, stone, dark);
+  const abbey = new THREE.Group();
+  scene.add(abbey);
+  addColonnade(abbey, stone, dark);
   for (const p of PLINTHS) {
     const base = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r + 0.12, p.top, 8), stone);
     base.position.set(p.x, p.top / 2, p.z);
     const lip = new THREE.Mesh(new THREE.CylinderGeometry(p.r + 0.08, p.r + 0.08, 0.14, 8), dark);
     lip.position.set(p.x, p.top - 0.07, p.z);
     base.castShadow = base.receiveShadow = lip.receiveShadow = true;
-    scene.add(base, lip);
+    abbey.add(base, lip);
   }
+  fuse(abbey);
 
-  addSky(scene);
+  const sky = addSky(scene);
   const clouds = addClouds(scene);
-  addDistantAbbeys(scene);
+  const distant = addDistantAbbeys(scene);
 
-  scene.fog = new THREE.Fog(0xb08aa6, 60, 330);
+  const fog = new THREE.Fog(0xb08aa6, 60, 330);
+  outside.fog = fog;
   scene.add(new THREE.HemisphereLight(0x8095f0, 0xb87468, 1.25));
-  const sun = new THREE.DirectionalLight(0xffb48a, 2.2);
-  sun.position.set(-26, 17, -20);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const cam = sun.shadow.camera;
-  cam.left = cam.bottom = -R - 3;
-  cam.right = cam.top = R + 3;
-  cam.near = 5;
-  cam.far = 70;
-  sun.shadow.bias = -0.0006;
-  sun.shadow.normalBias = 0.03;
-  scene.add(sun);
-  // Light welling up through the glass, so fighters over the window are lit from below.
-  const well = new THREE.PointLight(0x9db0ff, 14, 11, 1.6);
+  const sun = new Cascades(scene, [{ half: R + 3, size: 2048, every: 1, deep: 160, layers: [] }, { half: 96, size: 2048, every: 4, deep: 420, layers: [] }]);
+  // What's left of the heat in the middle of the floor.
+  const well = new THREE.PointLight(0xff9a52, 9, 10, 1.6);
   well.position.y = 0.7;
   scene.add(well);
 
-  return { sun, update: (t: number) => { clouds.uniforms.time.value = t; } };
-}
+  let wide = false;
+  /** Out on the isles the shadows, the sky and the sea of cloud travel with you, and the horizon is farther off. */
+  const roam = (on: boolean) => {
+    wide = on;
+    sun.reach(0, on ? 26 : R + 3);
+    fog.near = on ? 70 : 60;
+    fog.far = on ? 420 : 330;
+    distant.scale.setScalar(on ? 2.5 : 1);
+  };
+  roam(false);
 
-/** Paints the flagstones and the rose window. One canvas is the colour, the other is what glows. */
+  const show = (on: boolean) => {
+    scene.visible = on;
+    if (on) outside.fog = fog;
+  };
+
+  const update = (t: number, eye: THREE.Vector3, focus: THREE.Vector3) => {
+    clouds.material.uniforms.time.value = t;
+    clouds.sea.position.set(eye.x, clouds.sea.position.y, eye.z);
+    sky.position.set(eye.x, 0, eye.z);
+    sun.update(wide ? focus : MIDDLE, SUN, WARM, 2.2);
+    Object.assign(airy, { haze: 1.15 / fog.far, fall: 0.006, mist: 0, night: 0, wet: 0, time: t, cloud: 0 });
+    airy.sun.copy(SUN);
+    airy.glow.copy(WARM);
+    airy.low.copy(LOW);
+    airy.mid.copy(MID);
+    airy.top.copy(TOP);
+    airy.soil.copy(CLOUD);
+  };
+  const quality = (shadows: boolean, rich: boolean) => sun.use(rich ? 2 : 1, shadows);
+  quality(true, false);
+  return { sun, update, roam, show, quality };
+}
+const SUN = new THREE.Vector3(-26, 17, -20).normalize();
+const MIDDLE = new THREE.Vector3();
+const WARM = new THREE.Color(0xffb48a);
+/** The same three colours the sky is painted with below. */
+const ink = (r: number, g: number, b: number) => new THREE.Color(r ** 2.2, g ** 2.2, b ** 2.2);
+const [LOW, MID, TOP, CLOUD] = [ink(0.98, 0.66, 0.5), ink(0.55, 0.45, 0.68), ink(0.075, 0.115, 0.3), ink(0.52, 0.42, 0.56)];
+
+/** Paints the flagstones, and the sun of pale stone and bronze that the Beacon stood on. One canvas is the colour, the other is what glows. */
 function floorMaterial() {
   const size = 2048;
   const make = () => {
@@ -95,7 +122,7 @@ function floorMaterial() {
   };
 
   // Flagstones laid in rings.
-  for (let r = ROSE_RADIUS + 0.35, ring = 0; r < R; r += 1.3, ring++) {
+  for (let r = HEARTH + 0.35, ring = 0; r < R; r += 1.3, ring++) {
     const n = Math.round((r * Math.PI * 2) / 2.1);
     for (let i = 0; i < n; i++) {
       const a = ((i + (ring % 2) / 2) / n) * Math.PI * 2;
@@ -107,53 +134,62 @@ function floorMaterial() {
     }
   }
 
-  const pane = (path: (g: CanvasRenderingContext2D) => void, hex: string, bright: number) => {
-    for (const [g, dim] of [[color.g, 0.55], [glow.g, bright]] as const) {
-      path(g);
-      const c = new THREE.Color(hex).multiplyScalar(dim * (0.82 + rnd() * 0.36));
-      g.fillStyle = `#${c.getHexString()}`;
-      g.fill();
-      g.strokeStyle = g === color.g ? '#191b2e' : '#000';
-      g.lineWidth = 0.11;
-      g.stroke();
-    }
+  /** A piece of stone or bronze let into the floor. */
+  const inlay = (hex: string, path: (g: CanvasRenderingContext2D) => void) => {
+    path(color.g);
+    color.g.fillStyle = `#${new THREE.Color(hex).multiplyScalar(0.86 + rnd() * 0.26).getHexString()}`;
+    color.g.fill();
   };
-  const glass = (i: number) => PALETTE[i % PALETTE.length].glass;
+  const at = (r: number, t: number): [number, number] => [Math.cos(t) * r, Math.sin(t) * r];
+  const [basalt, pale, bronze, clay] = ['#44425a', '#c3b7a6', '#a87a45', '#7d4538'];
 
-  color.g.fillStyle = '#191b2e';
-  color.g.beginPath();
-  color.g.arc(0, 0, ROSE_RADIUS + 0.35, 0, Math.PI * 2);
-  color.g.fill();
-
-  const petals = 12;
-  const step = (Math.PI * 2) / petals;
-  for (let i = 0; i < petals; i++) {
+  const rays = 16;
+  const step = (Math.PI * 2) / rays;
+  for (let i = 0; i < rays; i++) {
     const a = i * step;
-    // Border of small panes, then lancet petals pointing inwards, then an inner wheel.
-    for (let j = 0; j < 3; j++) {
-      const b = a + (j * step) / 3;
-      pane((g) => wedge(g, ROSE_RADIUS * 0.88, ROSE_RADIUS, b + 0.01, b + step / 3 - 0.01), glass(j === 1 ? 3 : i + j), 0.7);
-    }
-    for (const side of [0, 1]) {
-      const m = a + step / 2;
-      pane((g) => {
-        const edge = side ? a + step - 0.03 : a + 0.03;
-        const at = (r: number, t: number): [number, number] => [Math.cos(t) * r, Math.sin(t) * r];
+    for (let j = 0; j < 2; j++) inlay(j ? clay : pale, (g) => wedge(g, HEARTH * 0.92, HEARTH + 0.22, a + (j * step) / 2 + 0.008, a + ((j + 1) * step) / 2 - 0.008));
+    inlay(basalt, (g) => wedge(g, HEARTH * 0.27, HEARTH * 0.9, a + 0.012, a + step - 0.012));
+    // Rays, long and short, each with a ridge down the middle.
+    const far = HEARTH * (i % 2 ? 0.66 : 0.87);
+    for (const side of [-1, 1]) {
+      inlay(i % 2 ? (side < 0 ? '#8e6538' : bronze) : side < 0 ? '#a79c8e' : pale, (g) => {
         g.beginPath();
-        g.moveTo(...at(ROSE_RADIUS * 0.4, m));
-        g.quadraticCurveTo(...at(ROSE_RADIUS * 0.56, edge), ...at(ROSE_RADIUS * 0.76, edge));
-        g.quadraticCurveTo(...at(ROSE_RADIUS * 0.86, edge), ...at(ROSE_RADIUS * 0.86, m));
+        g.moveTo(...at(HEARTH * 0.27, a));
+        g.lineTo(...at(HEARTH * 0.3, a + side * step * 0.42));
+        g.lineTo(...at(far, a));
         g.closePath();
-      }, i % 2 ? glass(0) : glass(1), side ? 0.85 : 0.65);
+      });
     }
-    pane((g) => {
-      g.beginPath();
-      g.arc(Math.cos(a) * ROSE_RADIUS * 0.6, Math.sin(a) * ROSE_RADIUS * 0.6, 0.33, 0, Math.PI * 2);
-      g.closePath();
-    }, glass(3), 1);
-    pane((g) => wedge(g, ROSE_RADIUS * 0.2, ROSE_RADIUS * 0.37, a + 0.03, a + step - 0.03), glass(i % 3 === 0 ? 4 : i % 3 === 1 ? 2 : 0), 0.7);
   }
-  pane((g) => { g.beginPath(); g.arc(0, 0, ROSE_RADIUS * 0.17, 0, Math.PI * 2); g.closePath(); }, glass(3), 1);
+  inlay(bronze, (g) => wedge(g, HEARTH * 0.215, HEARTH * 0.26, 0, Math.PI * 2));
+
+  // Soot, thickest where the fire was and blown to one side.
+  const soot = color.g.createRadialGradient(0.5, 0.3, 0, 0, 0, HEARTH * 1.05);
+  soot.addColorStop(0, 'rgba(14,12,18,0.92)');
+  soot.addColorStop(0.24, 'rgba(18,15,22,0.72)');
+  soot.addColorStop(1, 'rgba(24,20,30,0)');
+  color.g.fillStyle = soot;
+  color.g.fillRect(-R, -R, R * 2, R * 2);
+
+  // Three hundred years later there's still some heat in the cracks.
+  for (const [g, hex] of [[color.g, '#0d0b10'], [glow.g, '#ff6a1c']] as const) {
+    const crack = seeded(19);
+    g.lineJoin = 'round';
+    for (let i = 0; i < 9; i++) {
+      let a = (i / 9) * Math.PI * 2 + crack() * 0.4;
+      const reach = HEARTH * (0.3 + crack() * 0.3);
+      for (let r = 0.1; r < reach; r += 0.34) {
+        const next = a + (crack() - 0.5) * 0.4;
+        g.beginPath();
+        g.moveTo(...at(r, a));
+        g.lineTo(...at(r + 0.34, next));
+        g.lineWidth = 0.13 * (1 - r / reach) + 0.025;
+        g.strokeStyle = g === glow.g ? `#${new THREE.Color(hex).multiplyScalar(1 - r / reach).getHexString()}` : hex;
+        g.stroke();
+        a = next;
+      }
+    }
+  }
 
   const texture = (c: HTMLCanvasElement) => {
     const t = new THREE.CanvasTexture(c);
@@ -161,13 +197,13 @@ function floorMaterial() {
     t.anisotropy = 8;
     return t;
   };
-  return new THREE.MeshStandardMaterial({
+  return dress(new THREE.MeshStandardMaterial({
     map: texture(color.c),
     emissiveMap: texture(glow.c),
     emissive: 0xffffff,
-    emissiveIntensity: 0.6,
+    emissiveIntensity: 1.2,
     roughness: 0.72,
-  });
+  }), { all: Stuff.stone, moss: 0 });
 }
 
 function rockGeometry() {
@@ -191,7 +227,7 @@ function rockGeometry() {
   return g;
 }
 
-function addColonnade(scene: THREE.Scene, stone: THREE.Material, dark: THREE.Material) {
+function addColonnade(scene: THREE.Group, stone: THREE.Material, dark: THREE.Material) {
   const height = 6.2;
   // Each pillar is a bundle of shafts, the way gothic piers are built.
   const shaft = new THREE.CylinderGeometry(0.27, 0.27, height, 7);
@@ -227,7 +263,7 @@ function addColonnade(scene: THREE.Scene, stone: THREE.Material, dark: THREE.Mat
     arch.castShadow = true;
     scene.add(arch);
     if (!broken) {
-      const finial = mesh(new THREE.ConeGeometry(0.22, 1.5, 6), dark, (a.x + b.x) / 2, height + 0.3 + span * 0.62 + 1.1, (a.z + b.z) / 2);
+      const finial = mesh(new THREE.ConeGeometry(0.22, 1.5, 6), dark, (a.x + b.x) / 2, height + 0.3 + span * 0.62 + 0.78, (a.z + b.z) / 2);
       finial.receiveShadow = false;
     }
   }
@@ -275,7 +311,9 @@ const SKY_GLSL = /* glsl */ `
     return mix(c, top, smoothstep(0.12, 0.62, h));
   }`;
 
-function addSky(scene: THREE.Scene) {
+function addSky(scene: THREE.Group) {
+  const all = new THREE.Group();
+  scene.add(all);
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(420, 32, 20),
     new THREE.ShaderMaterial({
@@ -293,7 +331,7 @@ function addSky(scene: THREE.Scene) {
         }`,
     }),
   );
-  scene.add(sky);
+  all.add(sky);
 
   const rnd = seeded(99);
   const pts: number[] = [];
@@ -308,7 +346,7 @@ function addSky(scene: THREE.Scene) {
     new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)),
     new THREE.PointsMaterial({ color: 0xfff2dc, size: 1.7, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8 }),
   );
-  scene.add(stars);
+  all.add(stars);
 
   // A ringed planet hanging over the far side.
   const planet = new THREE.Group();
@@ -344,10 +382,11 @@ function addSky(scene: THREE.Scene) {
   planet.add(body, ring);
   planet.rotation.z = 0.35;
   planet.position.set(150, 120, -290);
-  scene.add(planet);
+  all.add(planet);
+  return all;
 }
 
-function addClouds(scene: THREE.Scene) {
+function addClouds(scene: THREE.Group) {
   const material = new THREE.ShaderMaterial({
     transparent: true,
     uniforms: { time: { value: 0 } },
@@ -364,7 +403,7 @@ function addClouds(scene: THREE.Scene) {
         vec3 shade = ink(0.26, 0.27, 0.52);
         vec3 bright = ink(0.93, 0.68, 0.64);
         vec3 c = mix(shade, bright, smoothstep(-0.10, 0.16, n - lit) * 0.6 + smoothstep(0.35, 0.8, n) * 0.4);
-        float far = smoothstep(70.0, 330.0, length(w.xz));
+        float far = smoothstep(70.0, 330.0, length(w.xz - cameraPosition.xz));
         gl_FragColor = vec4(mix(c, skyColor(0.0), far), 1.0);
         ${FINISH_GLSL}
       }`,
@@ -373,11 +412,13 @@ function addClouds(scene: THREE.Scene) {
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = -17;
   scene.add(sea);
-  return material;
+  return { sea, material };
 }
 
 /** Silhouettes of other abbeys poking out of the cloud, for a sense of scale. */
-function addDistantAbbeys(scene: THREE.Scene) {
+function addDistantAbbeys(scene: THREE.Group) {
+  const all = new THREE.Group();
+  scene.add(all);
   const rnd = seeded(23);
   const m = new THREE.MeshStandardMaterial({ color: 0x5b5683, roughness: 1, flatShading: true });
   const lit = new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false });
@@ -407,6 +448,8 @@ function addDistantAbbeys(scene: THREE.Scene) {
       back.rotation.y = Math.PI;
       g.add(tower, spire, window_, back);
     }
-    scene.add(g);
+    all.add(g);
   }
+  fuse(all);
+  return all;
 }
