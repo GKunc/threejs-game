@@ -19,7 +19,7 @@ export const Bone = {
   UpperR: 4, ForeR: 5, HandR: 6, UpperL: 7, ForeL: 8, HandL: 9,
   ThighR: 10, ShinR: 11, FootR: 12, ThighL: 13, ShinL: 14, FootL: 15, Hem: 16,
   /** The chin, and what's tied up at the back. */
-  Jaw: 17, Tail: 18,
+  Jaw: 17, Tail: 18, ToesR: 19, ToesL: 20,
 } as const;
 
 /** Where each bone sits in the pose the meshes are modelled in. */
@@ -29,7 +29,7 @@ export const JOINTS: Array<readonly [number, number, number]> = [
   [-0.185, ARM_Y, 0.01], [-0.455, ARM_Y, 0.01], [-0.7, ARM_Y, 0.01],
   [0.095, 0.92, 0], [0.1, 0.5, 0], [0.1, 0.09, 0.02],
   [-0.095, 0.92, 0], [-0.1, 0.5, 0], [-0.1, 0.09, 0.02], [0, 0.98, 0],
-  [0, 1.652 - DROP, 0], [0, 1.66 - DROP, 0.112],
+  [0, 1.652 - DROP, 0], [0, 1.66 - DROP, 0.112], [0.102, 0.02, -0.08], [-0.102, 0.02, -0.08],
 ];
 export const LENGTHS = { upperArm: 0.27, foreArm: 0.245, thigh: 0.42, shin: 0.411 };
 /** Middle of a closed fist, measured from the right wrist. The left is its mirror image. */
@@ -635,7 +635,7 @@ const cowlPiece = piece('cowl', (k) => {
 
 const trouserPiece = piece('trousers', (k) => polygonise(both(blend(0.02,
   limb([0.09, 0.93, 0.004], [0.1, 0.52, -0.002], 0.082, 0.062),
-  limb([0.1, 0.52, -0.002], [0.1, 0.33, 0.012], 0.062, 0.056),
+  limb([0.1, 0.52, -0.002], [0.1, 0.33, 0.014], 0.062, 0.044),
 )), [-0.2, 0.26, -0.11], [0.2, 0.8, 0.11], 0.017 * k, {
   weights: (x, y) => {
     const s = x > 0 ? 0 : 3;
@@ -653,11 +653,12 @@ const bootPiece = piece('boots', (k) => {
   ));
   const cuff = both((x, y, z) => Math.hypot(Math.hypot(x - 0.1, z - 0.014) - 0.062, (y - 0.375) * 0.6) - 0.011);
   return polygonise((x, y, z) => smax(smin(shape(x, y, z), cuff(x, y, z), 0.01), Math.max(0.004 - y, y - 0.41), 0.01),
-    [-0.18, -0.01, -0.18], [0.18, 0.43, 0.12], 0.0135 * k, {
+    [-0.18, -0.035, -0.18], [0.18, 0.43, 0.12], 0.0135 * k, {
       weights: (x, y, z) => {
         const s = x > 0 ? 0 : 3;
         const foot = step(0.15, 0.075, y + Math.max(0, z) * 0.3);
-        return [[Bone.ShinR + s, 1 - foot], [Bone.FootR + s, foot]];
+        const toes = foot * step(-0.055, -0.105, z);
+        return [[Bone.ShinR + s, 1 - foot], [Bone.FootR + s, foot - toes], [x > 0 ? Bone.ToesR : Bone.ToesL, toes]];
       },
       tint: (_x, y) => { const t = y < 0.018 ? 0.55 : 1; return [t, t, t]; },
     });
@@ -787,8 +788,29 @@ function overLegs(m: THREE.MeshStandardMaterial, legs: THREE.Vector3[], gap: num
           vec3 away = p - axis;
           float d = max(length(away), 0.001);
           return p + away / d * max(0.0, r - d);
+        }
+        // How far out the cloth has to go to lie over a leg that has come up under it, and past it on either side.
+        float drape(vec3 p, vec3 way, vec3 a, vec3 b, float r, float from, float upTo) {
+          vec3 u = b - a, w = p - a;
+          float uu = dot(u, u), un = dot(u, way), wn = dot(w, way);
+          float s = clamp((dot(u, w) - un * wn) / max(uu - un * un, 0.0004), 0.0, 1.0);
+          float t = s * un - wn;
+          float d = length(w + way * t - u * s);
+          return clamp(t + sqrt(max(r * r - d * d, 0.0)), 0.0, 0.42) * smoothstep(r + 0.085, r * 0.75, d) * smoothstep(from, from + 0.4, s) * (1.0 - smoothstep(upTo * 0.4, upTo, s));
         }`)
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+        {
+          vec3 way = normalize((skinMatrix * vec4(position.x, 0.0, position.z, 0.0)).xyz + vec3(0.0, 0.0001, 0.0));
+          float out_ = 0.0;
+          for (int i = 0; i < 6; i += 3) {
+            out_ = max(out_, drape(transformed, way, legs[i], legs[i + 1], ${(0.092 + gap).toFixed(3)}, 0.12, 9.0));
+            out_ = max(out_, drape(transformed, way, legs[i + 1], legs[i + 2], ${(0.082 + gap).toFixed(3)}, -1.0, 0.8));
+          }
+          transformed += way * out_;
+          // It folds under the belt, and never over it.
+          float over = transformed.y - max(legs[0].y, legs[3].y) - ${(0.035 + gap).toFixed(3)};
+          transformed.y -= over > 0.0 ? over * over / (over + 0.05) * step(0.02, 1.0 - position.y) : 0.0;
+        }
         for (int i = 0; i < 6; i += 3) {
           transformed = clear(transformed, legs[i], legs[i + 1], ${(0.092 + gap).toFixed(3)});
           transformed = clear(transformed, legs[i + 1], legs[i + 2], ${(0.074 + gap).toFixed(3)});
