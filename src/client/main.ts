@@ -24,7 +24,7 @@ import { detail } from './sdf';
 import { Session } from './session';
 import { Stage, isLevel, rich } from './stage';
 import { store } from './store';
-import { LocalRoom, findQuickRoom, joinRoom } from './transport';
+import { LocalRoom, ONLINE, findQuickRoom, joinRoom } from './transport';
 import type { BeastKind } from '../vale/beasts';
 import { Chart } from './vale/chart';
 import { Creature } from './vale/creature';
@@ -61,7 +61,7 @@ const lastTip = new THREE.Vector3();
 // ---------- Menu ----------
 
 const invited = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? '';
-let inviteCode = ROOM_CODE.test(invited) ? invited : '';
+let inviteCode = ONLINE && ROOM_CODE.test(invited) ? invited : '';
 const nameBox = $<HTMLInputElement>('name');
 nameBox.value = store.get('name') ?? '';
 let color = Number(store.get('color') ?? 0) % C.BLADE_COLORS.length || 0;
@@ -82,6 +82,7 @@ function showInvite() {
   $('quick').textContent = inviteCode ? 'Play solo instead' : 'Play online';
 }
 showInvite();
+$('quick').hidden = $('friends').hidden = !ONLINE;
 
 const player = () => {
   const name = nameBox.value.trim();
