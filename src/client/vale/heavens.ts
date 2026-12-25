@@ -18,15 +18,19 @@ export class Heavens {
   readonly root = new THREE.Group();
   private readonly far = new THREE.Group();
   private readonly rain: THREE.LineSegments;
-  private readonly clouds = new Clouds();
+  private readonly clouds: Clouds;
   /** Whether the sky has the plain clouds painted on it. */
   private readonly painted = { value: 1 };
 
-  constructor() {
+  /** Without the ship there's only sky, and a few clouds in it. */
+  constructor(ship = true) {
+    this.clouds = new Clouds(ship ? undefined : 0.33);
     this.root.add(this.far);
     this.dome();
-    this.planet();
-    this.ship();
+    if (ship) {
+      this.planet();
+      this.ship();
+    }
     this.rain = this.streaks();
     this.root.add(this.rain);
     this.far.add(this.clouds.mesh);

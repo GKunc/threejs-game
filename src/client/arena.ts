@@ -43,27 +43,16 @@ export function buildArena(outside: THREE.Scene) {
 
   const sky = addSky(scene);
   const clouds = addClouds(scene);
-  const distant = addDistantAbbeys(scene);
+  addDistantAbbeys(scene).scale.setScalar(2.5);
 
-  const fog = new THREE.Fog(0xb08aa6, 60, 330);
+  const fog = new THREE.Fog(0xb08aa6, 70, 420);
   outside.fog = fog;
   scene.add(new THREE.HemisphereLight(0x8095f0, 0xb87468, 1.25));
-  const sun = new Cascades(scene, [{ half: R + 3, size: 2048, every: 1, deep: 160, layers: [] }, { half: 96, size: 2048, every: 4, deep: 420, layers: [] }]);
+  const sun = new Cascades(scene, [{ half: 26, size: 2048, every: 1, deep: 160, layers: [] }, { half: 96, size: 2048, every: 4, deep: 420, layers: [] }]);
   // What's left of the heat in the middle of the floor.
   const well = new THREE.PointLight(0xff9a52, 9, 10, 1.6);
   well.position.y = 0.7;
   scene.add(well);
-
-  let wide = false;
-  /** Out on the isles the shadows, the sky and the sea of cloud travel with you, and the horizon is farther off. */
-  const roam = (on: boolean) => {
-    wide = on;
-    sun.reach(0, on ? 26 : R + 3);
-    fog.near = on ? 70 : 60;
-    fog.far = on ? 420 : 330;
-    distant.scale.setScalar(on ? 2.5 : 1);
-  };
-  roam(false);
 
   const show = (on: boolean) => {
     scene.visible = on;
@@ -72,9 +61,10 @@ export function buildArena(outside: THREE.Scene) {
 
   const update = (t: number, eye: THREE.Vector3, focus: THREE.Vector3) => {
     clouds.material.uniforms.time.value = t;
+    // The sky and the sea of cloud travel with you.
     clouds.sea.position.set(eye.x, clouds.sea.position.y, eye.z);
     sky.position.set(eye.x, 0, eye.z);
-    sun.update(wide ? focus : MIDDLE, SUN, WARM, 2.2);
+    sun.update(focus, SUN, WARM, 2.2);
     Object.assign(airy, { haze: 1.15 / fog.far, fall: 0.006, mist: 0, night: 0, wet: 0, time: t, cloud: 0 });
     airy.sun.copy(SUN);
     airy.glow.copy(WARM);
@@ -85,10 +75,9 @@ export function buildArena(outside: THREE.Scene) {
   };
   const quality = (shadows: boolean, rich: boolean) => sun.use(rich ? 2 : 1, shadows);
   quality(true, false);
-  return { sun, update, roam, show, quality };
+  return { sun, update, show, quality };
 }
 const SUN = new THREE.Vector3(-26, 17, -20).normalize();
-const MIDDLE = new THREE.Vector3();
 const WARM = new THREE.Color(0xffb48a);
 /** The same three colours the sky is painted with below. */
 const ink = (r: number, g: number, b: number) => new THREE.Color(r ** 2.2, g ** 2.2, b ** 2.2);

@@ -81,7 +81,8 @@
   </section>
 
   <div id="hud" aria-hidden="true">
-    <div id="clock"><span id="time">5:00</span><span id="leader"></span></div>
+    <div id="clock"><ol id="tally"></ol><span id="time">5:00</span><span id="leader"></span></div>
+    <div id="radar" hidden><canvas></canvas><span id="nearest"></span></div>
     <div id="boss" hidden><span id="boss-name"></span><div id="boss-health" class="bar"><i class="was"></i><i class="now"></i><span id="boss-turns"></span></div><p id="boss-says" role="status"></p></div>
     <div id="lesson" hidden>
       <h2 id="lesson-title"></h2>
@@ -94,10 +95,12 @@
     <ol id="feed"></ol>
     <div id="crosshair"></div>
     <div id="vitals">
+      <b id="hp"></b><span id="who"></span>
       <div id="health" class="bar" role="img" aria-label="Health"><i class="was"></i><i class="now"></i></div>
       <div id="focus"><i></i></div>
     </div>
     <ul id="powers"></ul>
+    <div id="weapon" hidden><i></i><b id="charge"></b></div>
     <p id="banner"></p>
     <ul id="purse" hidden><li id="coin"></li><li id="sprigs"></li><li><span id="draughts"></span><kbd>H</kbd></li></ul>
     <p id="think"></p>

@@ -3,14 +3,14 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { airy } from './atmosphere';
 
 /*
- * What things are made of, close up. Seventeen square pictures of stone, wood, cloth and so on, worked out
+ * What things are made of, close up. Nineteen square pictures of stone, wood, cloth and so on, worked out
  * by the graphics card when the game starts, so there's nothing to download. Each holds which way the
  * surface leans (red and green), how light it is (blue) and how high it stands (alpha).
  */
 
 export const Stuff = {
   stone: 0, rock: 1, wood: 2, plaster: 3, metal: 4, cloth: 5, leather: 6, slate: 7,
-  bark: 8, turf: 9, dirt: 10, gravel: 11, litter: 12, mud: 13, snow: 14, skin: 15, strands: 16,
+  bark: 8, turf: 9, dirt: 10, gravel: 11, litter: 12, mud: 13, snow: 14, skin: 15, strands: 16, ashlar: 17, tiles: 18,
   /** Nothing in particular: smooth, and left alone. */
   plain: -1,
 } as const;
@@ -22,8 +22,10 @@ const FEEL: Array<[size: number, lean: number, tone: number, rough: number, spre
   [1.1, 0.5, 0.6, 0.42, 0.55], [0.5, 0.7, 0.4, 0.95, 0.06], [0.4, 0.6, 0.5, 0.55, 0.3], [1.0, 0.85, 0.7, 0.7, 0.3],
   [1.2, 1.3, 1.0, 0.95, 0.1], [1.9, 1.0, 1.0, 0.95, 0.08], [2.2, 1.0, 0.85, 0.95, 0.1], [1.8, 1.1, 0.95, 0.82, 0.25],
   [1.6, 0.9, 1.0, 0.86, 0.2], [2.6, 0.7, 0.6, 0.6, 0.5], [3.2, 0.45, 0.2, 0.62, 0.3], [0.09, 0.4, 0.25, 0.5, 0.2],
-  [0.03, 0.5, 0.5, 0.6, 0.1],
+  [0.03, 0.5, 0.5, 0.6, 0.1], [3.6, 0.95, 0.85, 0.9, 0.15], [2.0, 1.25, 0.9, 0.82, 0.2],
 ];
+/** These have an up and a down: courses lie flat, and tiles run down the roof. */
+export const upright = (stuff: StuffId) => stuff === Stuff.ashlar || stuff === Stuff.tiles;
 
 const NOISE = /* glsl */ `
   float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -166,6 +168,18 @@ const PICTURES: string[] = [
      if (h > top) { top = h; tone = 0.22 + 0.62 * h1(vec2(k, 5.0) + seed) + (vn(uv * vec2(4.0, 6.0), vec2(4.0, 6.0)) - 0.5) * 0.2; }
    }
    return vec2(top, tone);`,
+  // ashlar: squared blocks in courses, some of them long, with the mortar gone from between them
+  `vec2 q = uv + (vec2(fb(uv, vec2(9.0), 4), fb(uv + 0.5, vec2(9.0), 4)) - 0.5) * 0.006; float row = floor(q.y * 7.0), x = q.x * 3.0 + mod(row, 2.0) * 0.5 + (h1(vec2(mod(row, 7.0), 3.0) + seed) - 0.5) * 0.4;
+   vec2 id = vec2(mod(floor(x), 3.0), mod(row, 7.0)) + seed, f = vec2(fract(x), fract(q.y * 7.0)); float split_ = 0.36 + h1(id + 5.0) * 0.28, halved = step(0.62, h1(id + 9.0));
+   float side = min(f.x, 1.0 - f.x); if (halved > 0.5) { side = min(side, abs(f.x - split_)); id += step(split_, f.x) * 31.0; }
+   float in_ = min(side * 1.2, min(f.y, 1.0 - f.y) * 0.514), joint = smoothstep(0.006, 0.034, in_), g = fb(uv, vec2(5.0), 6), fine = fb(uv + 0.2, vec2(52.0), 3);
+   vec4 p = cells(uv, vec2(26.0), 1.0); float pit = smoothstep(0.36 * p.w, 0.0, p.x) * step(0.66, p.z), own = h1(id + 17.0), chip = smoothstep(0.62, 0.72, fb(uv + 0.6, vec2(11.0), 4)) * smoothstep(0.12, 0.0, in_);
+   return vec2(joint * (0.42 + own * 0.12) + g * 0.3 + fine * 0.12 - pit * 0.14 - chip * 0.24 + 0.04, 0.08 + joint * 0.2 + own * 0.26 + g * 0.4 - pit * 0.16 + (fine - 0.5) * 0.26 - chip * 0.08);`,
+  // tiles: fired clay, one row lying over the next, each hollow roofed by the one beside it. They run down along v
+  `float down = uv.y * 5.0, row = floor(down), y = fract(down), x = uv.x * 9.0 + (h1(vec2(mod(row, 5.0), 7.0) + seed) - 0.5) * 0.12, c = fract(x) * 2.0 - 1.0; vec2 id = vec2(mod(floor(x), 9.0), mod(row, 5.0)) + seed;
+   float cover = sqrt(max(0.0, 1.0 - c * c / 0.42)), pan = smoothstep(0.6, 1.0, abs(c)), over = step(0.001, cover), own = h1(id + over * 40.0), g = fb(uv, vec2(4.0), 5), fine = fb(uv, vec2(40.0), 3);
+   float lip = smoothstep(1.0, 0.95, y), high = over > 0.5 ? 0.3 + cover * 0.46 : 0.12 * (1.0 - pan), lichen = smoothstep(0.6, 0.72, fb(uv + 0.3, vec2(9.0), 4));
+   return vec2((high + y * 0.16 + (own - 0.5) * 0.06) * (0.55 + lip * 0.45) + fine * 0.06, 0.12 + over * (0.2 + cover * 0.12) + own * 0.3 + (g - 0.5) * 0.3 + (fine - 0.5) * 0.16 - (1.0 - lip) * 0.16 + lichen * 0.12);`,
 ];
 
 const skins: THREE.IUniform<THREE.Texture | null> = { value: null };
@@ -293,13 +307,13 @@ export function dress<M extends THREE.MeshStandardMaterial | THREE.MeshLambertMa
         diffuseColor.rgb *= mix(1.0, 0.3 + sk.b * 1.4, feel.y * ${much.toFixed(2)}) * (kind >= 0 ? 0.72 + skBroad * 0.6 : 1.0);
         // Hollows stay dark, whatever the light.
         diffuseColor.rgb *= mix(1.0, 0.55 + 0.45 * smoothstep(0.1, 0.55, sk.a), feel.x * 0.8 * ${much.toFixed(2)});
-        if (kind == 0 || kind == 1 || kind == 2 || kind == 7) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.45 + 0.02, skWorn * 0.55 * smoothstep(0.35, 0.7, skBroad + sk.b * 0.3));
-        if (kind == 3 || kind == 0) {
+        if (kind == 0 || kind == 1 || kind == 2 || kind == 7 || kind == 17) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.45 + 0.02, skWorn * 0.55 * smoothstep(0.35, 0.7, skBroad + sk.b * 0.3));
+        if (kind == 3 || kind == 0 || kind == 17) {
           // Where the rain has run down.
           float run = texture(skins, vec3((vSpot.x + vSpot.z) * 0.31, vSpot.y * 0.028, 10.0)).b;
           diffuseColor.rgb *= 1.0 - smoothstep(0.42, 0.7, run) * 0.3 * (1.0 - abs(skFace.y));
         }
-        float skMoss = ${moss.toFixed(2)} * float(kind == 0 || kind == 1 || kind == 7) * smoothstep(0.3, 0.85, skFace.y) * smoothstep(0.42, 0.62, skBroad * 0.8 + sk.a * 0.25);
+        float skMoss = ${moss.toFixed(2)} * float(kind == 0 || kind == 1 || kind == 7 || kind == 17) * smoothstep(0.3, 0.85, skFace.y) * smoothstep(0.42, 0.62, skBroad * 0.8 + sk.a * 0.25);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.105, 0.028) * (0.5 + sk.b), skMoss);
         float skWet = airy.wet * (0.35 + 0.65 * max(skFace.y, 0.0)) * float(kind >= 0)${size > 2 ? ' * 0.3' : ''};
         diffuseColor.rgb *= 1.0 - skWet * 0.4;`)

@@ -23,7 +23,7 @@ interface Bench { worker: Worker; queue: string[]; doing?: string; awake: boolea
 const benches: Array<Bench | undefined> = [];
 const several = (navigator.hardwareConcurrency ?? 1) > 2;
 const benchFor = (name: string) => (several && !LAND.has(name) ? 1 : 0);
-const LAND = new Set(['land', 'works', 'ground', 'crags', 'isles']);
+const LAND = new Set(['land', 'works', 'ground', 'crags', 'isles', 'town']);
 export const VALLEY = ['land', 'works', 'ground', 'trees', ...TAME];
 /** Only for the better pictures. */
 export const LUSH = ['rich trees', 'crags'];

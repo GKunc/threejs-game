@@ -729,7 +729,8 @@ export class Fighter {
     this.taggedHp = hp;
     const g = this.tagCanvas.getContext('2d')!;
     g.clearRect(0, 0, 512, 128);
-    g.font = '600 50px Grenze, Georgia, serif';
+    // The same letters as on the rest of the screen.
+    g.font = `600 50px ${getComputedStyle(document.body).getPropertyValue('--text') || 'serif'}`;
     g.textAlign = 'center';
     g.lineJoin = 'round';
     g.lineWidth = 9;

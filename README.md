@@ -1,6 +1,6 @@
 # Star Monks
 
-A laser-sword game in the browser: an open valley to ride across, with people who need things and choices that stay made; floating isles above it to learn your moves on; and online duels for up to eight. Built with Three.js and hosted on Cloudflare's free plan.
+A laser-sword game in the browser: an open valley to ride across, with people who need things and choices that stay made; floating isles above it to learn your moves on; and duels for up to eight in a sunlit harbour town, online or against bots. Built with Three.js and hosted on Cloudflare's free plan.
 
 ![The Star Monks menu: a monk with a blue blade beside a brass hart with lanterns in its antlers, looking over a village at dusk, with mountains and a ringed planet beyond](docs/screenshot.jpg)
 
@@ -143,6 +143,16 @@ Every blow is announced before it lands. If you lose or run away, the boss gets 
 - **The Quenched** gather where embers came down. They wear shuttered lanterns for helmets and carry cinder-orange blades. They leave you alone until you come close.
 - **Gongs** start the four trials, the last of them a duel with Master Corvin, who teaches his Whirl to whoever beats him.
 
+## The old town
+
+![Two monks with lit blades on a marble floor, with a ruined amphitheatre hung with banners, ivy and a waterfall curving round them](docs/town.jpg)
+
+**Play online**, **Play with friends** and **Practise against bots** all take you to the old town: a round marble floor on a bastion in the harbour, with half an amphitheatre on one side, terracotta roofs climbing the hill on the other, and the open sea behind. There's no railing. Whoever goes over the edge lands in the harbour, and it counts.
+
+- **Top left** is a radar that turns with you, with the distance to whoever is nearest under it.
+- **Along the top** is everybody in the match with their wins, on either side of the clock. Hold Tab for the full standings.
+- **Bottom left** is your health, and **bottom right** are your moves and how much focus is left to pay for them.
+
 ## Skills, blades and robes
 
 ![Two lists of skills side by side, The Blade and The Open Hand, with some learned and some ready to learn](docs/map.jpg)
@@ -163,12 +173,13 @@ Skills, blades and robes only work in single player, so online duels stay even. 
 - `src/shared`: the rules of the game. `config.ts` holds every balance number. The browser and the server run this same code.
 - `src/solo`: single player. `isles.ts` lays out the world and everyone in it, `journey.ts` runs it, `teachers.ts` holds the lessons, `trials.ts` the fights at the gongs, `progress.ts` the skills and levels, and `outfit.ts` the blades and robes. It's a script on top of a normal room that runs inside the browser.
 - `src/vale`: the Undervale. `land.ts` shapes the ground, `places.ts` lays out everything on it, `tale.ts` holds every quest and conversation, `beasts.ts` how the animals fight, `lairs.ts` who waits where, `roads.ts` the meetings on the road, `jobs.ts` the two timed jobs, `hunts.ts` what there is after the stories, and `saga.ts` runs it all. `src/client/vale` draws it.
+- `src/client/town`: the old town. `build.ts` puts up everything in it and `view.ts` lights it and moves the water, the boats and the gulls. The floor, pillars and plinths have to match `ARENA` in `src/shared`, and `test/town.test.ts` checks that they do. The rest is only there to be looked at.
 - `src/server`: the Cloudflare Worker. Each room is a Durable Object that has the final say on every hit; a lobby object handles quick play.
 - `src/client`: graphics, sound, controls, and the prediction that makes your own fighter respond instantly.
 
 Your fighter moves immediately in your browser and is corrected by the server if they disagree. Other players are drawn about 130 ms in the past so they move smoothly, and the server allows for that when it judges whether your swing hit.
 
-There are no texture or sound files, and one set of models: the heads. Everything else is generated in code, so the download is about 750 KB.
+There are no texture or sound files, and one set of models: the heads. Everything else is generated in code, so the download is about 900 KB.
 
 Generating it takes a second or two of solid work, so other threads do it. `workshop.ts` hands out the orders, `workshop.worker.ts` makes the shapes, `crate.ts` packs them for the way back, and `shelf.ts` is where they end up. Code that needs a shape asks for it with `once(name, make)`: if it's on the shelf already, that's the one, and if it isn't, it's made there and then. So the game still works, only with a longer wait, in a browser that won't start another thread. To have something new made ahead of time, make it with `once` and add it to `RECIPES`.
 
