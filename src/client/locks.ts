@@ -38,13 +38,15 @@ export interface Growth {
   steps?: number;
   /** Starts a hair at a time, for where there's skin to be seen between them. */
   soft?: boolean;
+  /** Not a lock but one hair, drawn out to a point. */
+  single?: boolean;
   weights: (x: number, y: number, z: number) => Weights;
   seed: number;
   /** How many places to try for each, where good ones are hard to come by. */
   tries?: number;
 }
 
-/** Ribbons, \`steps\` long each. Works a few at a time. */
+/** Ribbons, `steps` long each. Works a few at a time. */
 export function* grow(all: Growth[]): Job {
   const pos: number[] = [], nor: number[] = [], flow: number[] = [], lock: number[] = [], si: number[] = [], sw: number[] = [], tris: number[] = [];
   for (const g of all) {
@@ -61,8 +63,8 @@ export function* grow(all: Growth[]): Job {
       const wide = g.wide[0] + (g.wide[1] - g.wide[0]) * rnd();
       const which = rnd(), deep = rnd();
       // One in a few has its own ideas.
-      const stray = rnd() < 0.07 ? 1.6 + rnd() * 1.6 : 0.6 + rnd() * 0.6;
-      const sway = (rnd() - 0.5) * 0.35;
+      const stray = rnd() < 0.07 ? (g.single ? 1.6 + rnd() * 1.6 : 1.3 + rnd() * 0.5) : 0.6 + rnd() * 0.6;
+      const sway = (rnd() - 0.5) * (g.single ? 0.75 : 0.35);
       let t: V3 | undefined;
       const path: Array<{ p: V3; n: V3; t: V3 }> = [];
       for (let j = 0; j <= steps; j++) {
@@ -92,14 +94,14 @@ export function* grow(all: Growth[]): Job {
       path.forEach(({ p, n, t: way }, j) => {
         const v = j / (path.length - 1);
         const s: V3 = [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]];
-        const half = wide * 0.5 * (1 - v * v * 0.45);
+        const half = wide * 0.5 * (1 - v * v * (g.single ? 0.82 : 0.78));
         for (const k of [-1, 1]) {
           pos.push(p[0] + s[0] * half * k, p[1] + s[1] * half * k, p[2] + s[2] * half * k);
-          const r = [n[0] + s[0] * k * 0.5, n[1] + s[1] * k * 0.5, n[2] + s[2] * k * 0.5];
+          const over = g.single ? 0 : k * 0.5, r = [n[0] + s[0] * over, n[1] + s[1] * over, n[2] + s[2] * over];
           const q = Math.hypot(...r);
           nor.push(r[0] / q, r[1] / q, r[2] / q);
           flow.push(...way);
-          lock.push((k + 1) / 2, v, which, deep * 0.49 + (g.soft ? 0.5 : 0));
+          lock.push((k + 1) / 2, v, which, deep * 0.49 + (g.single ? 1 : g.soft ? 0.5 : 0));
           pushWeights(g.weights(...p), si, sw);
         }
         if (j) { const q = start + j * 2 - 2; tris.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
@@ -122,8 +124,8 @@ function ribbon(pos: number[], nor: number[], flow: number[], lock: number[], si
   return g;
 }
 
-/** Tells a solid mesh of hair which way it's combed. \`edge\` is how far each place is from where the hair stops. */
-export function combed(g: THREE.BufferGeometry, comb: Combed, across: (x: number, y: number, z: number) => number, edge: Shape) {
+/** Tells a solid mesh of hair which way it's combed. `edge` is how far each place is from where the hair stops, and `bare` the same where there are no locks to cover what's cut away. */
+export function combed(g: THREE.BufferGeometry, comb: Combed, across: (x: number, y: number, z: number) => number, edge: Shape, bare = edge) {
   const p = g.attributes.position, n = g.attributes.normal;
   const flow = new Float32Array(p.count * 3), lock = new Float32Array(p.count * 4);
   for (let i = 0; i < p.count; i++) {
@@ -133,7 +135,8 @@ export function combed(g: THREE.BufferGeometry, comb: Combed, across: (x: number
     const w = [c[0] - n.getX(i) * into, c[1] - n.getY(i) * into, c[2] - n.getZ(i) * into];
     const l = Math.hypot(...w) || 1;
     flow.set([w[0] / l, w[1] / l, w[2] / l], i * 3);
-    lock.set([across(x, y, z), y * 0.8 + z * 0.6, 0, Math.max(0, Math.min(1, edge(x, y, z) / 0.02))], i * 4);
+    const far = (f: Shape) => Math.max(0, Math.min(1, f(x, y, z) / 0.02));
+    lock.set([across(x, y, z), y * 0.8 + z * 0.6, far(bare), far(edge)], i * 4);
   }
   g.setAttribute('flow', new THREE.BufferAttribute(flow, 3));
   g.setAttribute('lock', new THREE.BufferAttribute(lock, 4));

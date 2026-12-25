@@ -210,7 +210,7 @@ const SKIN_COLOR = /* glsl */ `
     float side = smoothstep(-0.07, 0.0, q.z);
     float high = mix(1.622 + smoothstep(0.02, 0.05, q.x) * 0.006, 1.66, side);
     float chin = marks_.z * smoothstep(0.006, -0.007, q.y - high) * smoothstep(1.535, 1.56, q.y) * smoothstep(0.012, -0.012, q.z) * smoothstep(0.0, 2.5, lip) * mix(1.0, 0.45, smoothstep(0.006, 0.0, abs(q.y - 1.6225)) * smoothstep(0.006, 0.001, q.x));
-    float crown = marks_.x * smoothstep(-0.003, 0.012, overLine(q) + (dapple(vUsual.xz * 160.0 + vUsual.y * 90.0) - 0.5) * 0.005) * (1.0 - vMarks.w);
+    float crown = marks_.x * smoothstep(-0.003, 0.009, overLine(q) + (dapple(vUsual.xz * 160.0 + vUsual.y * 90.0) - 0.5) * 0.005) * (1.0 - vMarks.w);
     vec3 w = pow(abs(normalize(vFacing)), vec3(4.0)); w /= w.x + w.y + w.z;
     float dots = 0.0;
     vec2 at[3] = vec2[3](vRest.zy, vRest.xz, vRest.xy);
@@ -443,33 +443,70 @@ const SHINES = /* glsl */ `
   reflectedLight.directSpecular += C * soft * inside * (pow(sa, 130.0) * 0.026 * smoothstep(-1.0, 0.0, a) + tone * pow(sb, 22.0) * 0.06 * (0.5 + jit));
   reflectedLight.directDiffuse += C * tone * 0.055 * pow(saturate(dot(-L, V)), 5.0) * saturate(1.0 - abs(d));`;
 
+/**
+ * One hair is thinner than a dot from more than an arm's length away. Drawn as it is it would break up and flicker, so
+ * with distance there are fewer of them, and each is as wide as a dot. `faint` lets them be see-through as well.
+ */
+const finer = (faint: boolean) => /* glsl */ `
+      if (lock.w > 0.99) {
+        float half_ = ${faint ? '0.00014' : '0.00024'} * (1.0 - lock.y * lock.y * 0.82), dot_ = max(-(modelViewMatrix * vec4(0.0, 1.62, 0.0, 1.0)).z, 0.05) / (projectionMatrix[1][1] * 900.0);
+        // The same for the whole head. Told apart point by point, one could lose only its end, and be drawn out to nowhere.
+        float part_ = min(1.0, ${faint ? '0.00012' : '0.0002'} / dot_), kept_ = min(1.0, ${faint ? 'sqrt(part_) * 1.15' : 'part_ * 1.7'});
+        transformed += normalize(cross(normal, flow)) * (lock.x * 2.0 - 1.0) * max(dot_ * ${faint ? '0.95' : '0.8'} - half_, 0.0);
+        ${faint ? 'vThin = clamp(part_ / kept_ * 1.4, 0.0, 1.0) * mix(0.5, 1.0, smoothstep(0.0, 0.3, lock.y));' : ''}
+        if (lock.z > kept_) transformed = vec3(0.0);
+      }`;
+
 /** For what grows: `cards` for locks with strands drawn on them, and without for what they lie on. */
 export function hairy(m: Material, cards: boolean): Material {
-  if (cards) { m.side = THREE.DoubleSide; m.alphaTest = 0.4; m.alphaToCoverage = true; }
+  // Each dot is covered as far as there's hair over it. A cut at some point between would leave steps.
+  m.alphaToCoverage = true;
+  if (cards) m.side = THREE.DoubleSide;
+  m.onBeforeCompile = (s) => {
+    if (cards) {
+      // Lit the same from both sides.
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal *= faceDirection;');
+      if (!airy.rich) s.vertexShader = `attribute vec3 flow; attribute vec4 lock;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>\n${finer(false)}`);
+      return;
+    }
+    if (airy.rich) return;
+    // The plain look has no strands drawn on it, but each still ends in its own place.
+    s.vertexShader = `attribute vec4 lock; varying vec2 vEnd;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEnd = lock.xz;');
+    s.fragmentShader = `varying vec2 vEnd;\n${s.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+      float one_ = vEnd.x * 2200.0, own_ = fract(sin(floor(one_) * 12.9898) * 43758.5453);
+      if (vEnd.y < 0.06 + 0.5 * mix(own_, 0.4, smoothstep(0.35, 0.9, fwidth(one_)))) discard;`);
+  };
   return paint(m, `hair${cards}`, {
-    vertexHead: 'attribute vec3 flow; attribute vec4 lock; varying vec3 vFlow; varying vec4 vLock;',
-    vertex: 'vFlow = vTurn * flow; vLock = lock;',
-    head: 'varying vec3 vFlow; varying vec4 vLock; vec3 strand = vec3(0.0, 1.0, 0.0); float jit = 0.5, inside = 1.0;',
+    vertexHead: 'attribute vec3 flow; attribute vec4 lock; varying vec3 vFlow; varying vec4 vLock; varying float vThin;',
+    vertex: cards ? /* glsl */ `
+      vFlow = vTurn * flow; vLock = lock; vThin = 1.0;
+      ${finer(true)}
+      ` : 'vFlow = vTurn * flow; vLock = lock; vThin = 1.0;',
+    head: 'varying float vThin; varying vec3 vFlow; varying vec4 vLock; float grain(float of) { return fract(52.9829189 * fract(dot(gl_FragCoord.xy + floor(of * 97.0) * vec2(5.588238, 3.17), vec2(0.06711056, 0.00583715)))) - 0.5; } vec3 strand = vec3(0.0, 1.0, 0.0); float jit = 0.5, inside = 1.0;',
     color: cards ? /* glsl */ `
-      float soft_ = step(0.5, vLock.w), deep_ = fract(vLock.w * 2.0);
+      float soft_ = step(0.5, vLock.w), deep_ = fract(vLock.w * 2.0), single_ = step(0.99, vLock.w);
       vec4 st = texture(skins, vec3(vLock.z * 7.31 + vLock.x * 0.86, vLock.y * 0.5 + vLock.z * 3.7, ${Stuff.strands}.0));
       float side_ = 1.0 - abs(vLock.x * 2.0 - 1.0), v = vLock.y;
       float full_ = smoothstep(0.08, 0.4, st.a) * smoothstep(0.0, 0.22, side_ + st.a * 0.1);
       // Every hair starts and ends where it likes.
-      full_ *= smoothstep(1.0, 0.55, v + (1.0 - st.b) * 0.45) * smoothstep(0.0, 0.05 + soft_ * 0.16, v - soft_ * fract(st.b * 7.0) * 0.26);
-      diffuseColor.a = clamp(full_ * 1.25, 0.0, 1.0);
+      full_ *= smoothstep(1.0, 0.55, v + (1.0 - st.b) * 0.45) * smoothstep(0.0, 0.16, v - fract(st.b * 7.0) * (0.14 + soft_ * 0.12));
+      full_ = mix(clamp((full_ - 0.12) * 1.5, 0.0, 1.0), vThin, single_);
+      // Each lets through different dots, so that where many lie over one another nothing shows between them.
+      diffuseColor.a = clamp(full_ + grain(vLock.z) * mix(0.3, 0.8, single_) * step(full_, 0.98), 0.0, 1.0);
       if (diffuseColor.a < 0.05) discard;
-      jit = st.b;
+      jit = mix(st.b, fract(vLock.z * 17.3), single_);
       inside = mix(0.35 + soft_ * 0.4, 1.0, smoothstep(0.0, 0.3, v));
-      diffuseColor.rgb = diffuse * (0.55 + st.b * 0.65) * (0.82 + fract(vLock.z * 91.7) * 0.36) * mix(0.6 + soft_ * 0.35, 1.12, smoothstep(0.0, 0.45, v)) * mix(0.75, 1.0, deep_);` : /* glsl */ `
+      diffuseColor.rgb = diffuse * (0.55 + jit * 0.65) * (0.82 + fract(vLock.z * 91.7) * 0.36) * mix(0.6 + soft_ * 0.35 + single_ * 0.15, 1.12, smoothstep(0.0, 0.45, v)) * mix(0.75, 1.0, deep_);` : /* glsl */ `
       vec4 st = texture(skins, vec3(vLock.x * 40.0, vLock.y * 5.0, ${Stuff.strands}.0));
       vec4 fine = texture(skins, vec3(vLock.x * 97.0 + 0.3, vLock.y * 9.0, ${Stuff.strands}.0));
       // At the edge it goes thin, a hair at a time.
-      if (vLock.w < 0.1 + 0.85 * (1.0 - fine.a) * (0.35 + 0.65 * fine.b)) discard;
+      float ends_ = 0.12 + 0.78 * (1.0 - fine.a) * (0.35 + 0.65 * fine.b), here_ = smoothstep(ends_ - 0.05, ends_ + 0.07, vLock.w);
+      if (here_ < 0.04) discard;
+      diffuseColor.a = clamp(here_ + grain(0.0) * 0.24 * step(here_, 0.98), 0.0, 1.0);
       jit = mix(st.b, fine.b, 0.5);
-      inside = 0.55 * clamp(vColor.r, 0.3, 1.0);
-      diffuseColor.rgb = diffuse * vColor.r * (0.36 + st.a * 0.4 + jit * 0.34);`,
-    normal: `${cards ? 'normal *= faceDirection;' : ''} strand = normalize(vFlow - normal * dot(vFlow, normal) * 0.5 + 1e-5); normal = normalize(normal + cross(strand, normal) * (jit - 0.5) * ${cards ? '0.5' : '0.9'});`,
+      inside = 0.38 * clamp(vColor.r, 0.3, 1.0);
+      diffuseColor.rgb = diffuse * mix(vColor.r, 0.86, 0.6) * (0.36 + st.a * 0.4 + jit * 0.34);`,
+    normal: `strand = normalize(vFlow - normal * dot(vFlow, normal) * 0.5 + 1e-5); normal = normalize(normal + cross(strand, normal) * (jit - 0.5) * ${cards ? '0.5' : '0.9'});`,
     rough: 'roughnessFactor = mix(0.72, 0.45, airy.wet);',
     light: SHINES,
   });
