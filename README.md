@@ -67,6 +67,17 @@ In the Undervale:
 
 Phones and tablets get on-screen controls.
 
+## Picture quality
+
+Press Escape and look for **Picture**. Automatic picks a setting from your graphics card, and turns it down if the game runs below about 40 frames a second. Pick one yourself and it stays there.
+
+| | |
+|---|---|
+| Ultra | Everything below, with sunlight bounced off the ground, finer reflections, and a soft background while somebody talks to you. For a strong graphics card |
+| High | Wide shadows, haze, sunbeams, clouds with an inside, reflections in the water; stone, wood, bark and cloth you can see the grain of; skin, eyelashes and separate locks of hair |
+| Medium | A simpler look, with shadows and glow |
+| Low | The same without the glow, for phones and older laptops |
+
 ## The Undervale
 
 ![Riding a brass hart towards a half-timbered village, with forest and mountains behind it](docs/vale.jpg)
@@ -80,8 +91,11 @@ Phones and tablets get on-screen controls.
 - **The roads** have people on them. You may meet robbers, a patrol of the Quenched, a pedlar, somebody who needs help, or Rowan Pike, who only wants a fight and a handshake.
 - **Listening** shows you where embers have been: hold V and the trail lights up.
 - **The hart** comes when you call and carries you much faster than you can run.
+- **People** look at you when you come close, and tell you what they want to your face.
 - **Hearths** are where you rest until the hour you want, brew draughts from emberwort, and wake after a defeat. You can travel between the ones you've found.
 - **Day, night and weather** pass while you play. People go home at night, and other things come out.
+
+![Edda Voss, the smith, talking to you in the village, with a few things to say back](docs/talk.jpg)
 
 ![A painted map of the vale, dark where you haven't been, beside a journal of what you're doing](docs/undervale.jpg)
 
@@ -109,7 +123,7 @@ Every blow is announced before it lands. If you lose or run away, the boss gets 
 
 ## The isles
 
-![A skyport beside a windmill: a small red ship with painted fins on its landing pad, a radio mast, and other isles and a ringed planet beyond](docs/isles.jpg)
+![A skyport on a grassy isle at dusk: a small red ship with painted fins on its landing pad, a radio mast, and other isles floating beyond](docs/isles.jpg)
 
 **Explore the isles** wakes you in the abbey, in the middle of nine floating isles and a few hidden ones: a skyport beside an old windmill, a desert with something very large asleep in it, a choir under snow, a jungle of glowing mushrooms, a furnace where somebody is trying to light the Beacon again, and the wreck of a ship that came to help. The Beacon's embers came down all over them. You start with a sword and a jump, and three ways out. Everything else you learn from the people who stayed behind:
 
@@ -145,7 +159,7 @@ Skills, blades and robes only work in single player, so online duels stay even. 
 
 Your fighter moves immediately in your browser and is corrected by the server if they disagree. Other players are drawn about 130 ms in the past so they move smoothly, and the server allows for that when it judges whether your swing hit.
 
-There are no model, texture or sound files. Everything is generated in code, so the download is about 520 KB.
+There are no model, texture or sound files. Everything is generated in code, so the download is about 575 KB.
 
 That includes the people. `human.ts` sculpts them out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. To add a face, add a line to `LOOKS` in `human.ts`. Blades are drawn in `swords.ts`, and cloaks, capes and quilting in `garb.ts`.
 
@@ -157,3 +171,5 @@ Add `?quality=low`, `medium` or `high` to the address to override the automatic 
 npm test
 npm run typecheck
 ```
+
+The look of High and Ultra is spread over a few files. `lens.ts` is what the picture goes through after it's drawn: dark corners, bounced light, sunbeams, water and focus. `atmosphere.ts` is the air, the light and the shade of the clouds. `surface.ts` paints stone, wood, bark, turf and the rest, and puts them on whatever is made of them. `flesh.ts` does skin, eyes, hair and cloth, and `locks.ts` grows the hair. `vale/woods.ts` grows the trees.
