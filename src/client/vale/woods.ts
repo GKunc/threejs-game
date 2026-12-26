@@ -7,7 +7,7 @@ import { once } from '../shelf';
 import { type Level, rich } from '../stage';
 import { Stuff, dress } from '../surface';
 import { air } from './air';
-import { type Form, type Parts, SWAY, canvas, richTrees } from './trees';
+import { type Form, type Parts, SWAY, TURNING, TURNS, canvas, richTrees } from './trees';
 
 const KINDS: TreeKind[] = ['pine', 'broad', 'birch', 'dead'];
 /** How far away a tree turns into a picture of itself. */
@@ -32,6 +32,13 @@ export const woodShapes = () => once('trees', () => ({ trees: { pine: pine(), br
 
 interface Chunk { x: number; z: number; low: number; high: number; trees: Tree[] }
 
+/** One kind of tree to plant somewhere else, plainly or well, with what its shadow is made with. */
+export function sapling(kind: TreeKind, lush: boolean): { parts: Parts; shade?: THREE.Material } {
+  if (lush) { const { light, shade } = richTrees()[kind]; return { parts: light, shade }; }
+  const [leaves, bark] = woodShapes().trees[kind];
+  return { parts: [[leaves, kind === 'pine' ? leafMaterial(needlePicture(), 0.4) : leafMaterial(leafPicture(), 0.42, TURNS[kind])], [bark, barkMaterial()]] };
+}
+
 /** Everything that grows, apart from the grass. */
 export class Woods {
   readonly root = new THREE.Group();
@@ -52,14 +59,15 @@ export class Woods {
 
   constructor(private readonly land: Vale, private readonly bake: Bake) {
     const needles = leafMaterial(needlePicture(), 0.4);
-    const leaves = leafMaterial(leafPicture(), 0.42);
+    const leaves = leafPicture();
+    const foliage = each((kind) => (kind === 'pine' ? needles : leafMaterial(leaves, 0.42, TURNS[kind])));
     const bark = barkMaterial();
     const { trees } = woodShapes();
-    const forms = each((kind): Parts => [[trees[kind][0], kind === 'pine' ? needles : leaves], [trees[kind][1], bark]]);
+    const forms = each((kind): Parts => [[trees[kind][0], foliage[kind]], [trees[kind][1], bark]]);
     const many = (kind: TreeKind) => land.trees.reduce((n, t) => n + (t.kind === kind ? 1 : 0), 0);
     this.plain = this.stand((kind) => forms[kind], (_, m) => m === bark);
     this.far = {} as typeof this.far;
-    this.pictures.push(each((kind) => picture(portrait(BOX[kind], forms[kind], bake))));
+    this.pictures.push(each((kind) => picture(TURNS[kind], portrait(BOX[kind], forms[kind], bake))));
     for (const kind of KINDS) {
       const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), this.pictures[0][kind], many(kind));
       mesh.frustumCulled = false;
@@ -103,7 +111,7 @@ export class Woods {
       const forms: Record<TreeKind, Form> = richTrees();
       this.full = this.stand((k) => forms[k].full, () => true, (k) => forms[k].shade);
       this.light = this.stand((k) => forms[k].light, () => true, (k) => forms[k].shade);
-      this.pictures.push(each((k) => picture(portrait(RICH_BOX[k], forms[k].full, this.bake, 2), portrait(RICH_BOX[k], forms[k].full, this.bake, 1, true))));
+      this.pictures.push(each((k) => picture(TURNS[k], portrait(RICH_BOX[k], forms[k].full, this.bake, 2), portrait(RICH_BOX[k], forms[k].full, this.bake, 1, true))));
     }
     for (const [set, on] of [[this.plain, !lush], [this.full, lush], [this.light, lush]] as const) if (set && !on) for (const kind of KINDS) for (const m of set[kind]) m.visible = false;
     for (const kind of KINDS) {
@@ -288,38 +296,40 @@ function barkMaterial() {
   return dress(m, { moss: 0 });
 }
 
-function leafMaterial(map: THREE.Texture, cut: number) {
+function leafMaterial(map: THREE.Texture, cut: number, turns = 0) {
   const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, alphaTest: cut, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { time: air.time, wind: air.wind, sunAt: air.sun, glow: air.glow, night: air.night, wet: air.wet, feet: air.feet });
-    s.vertexShader = `uniform float time, wind; varying vec3 seenAs; varying float shade;\n${s.vertexShader}`
+    s.vertexShader = `uniform float time, wind; varying vec3 seenAs; varying float shade; flat varying vec3 vTurn;\n${TURNING}\n${s.vertexShader}`
       .replace('#include <begin_vertex>', `${SWAY}
         #ifdef USE_INSTANCING
           shade = 0.86 + fract(sin(dot(instanceMatrix[3].xz, vec2(12.9, 78.2))) * 437.5) * 0.28;
+          vTurn = turning(instanceMatrix[3].xz, ${turns.toFixed(2)});
           seenAs = (instanceMatrix * vec4(transformed, 1.0)).xyz;
         #else
-          shade = 1.0; seenAs = transformed;
+          shade = 1.0; seenAs = transformed; vTurn = vec3(1.0);
         #endif`);
-    s.fragmentShader = `uniform vec3 sunAt, glow, feet; uniform float night, wet; varying vec3 seenAs; varying float shade;\n${s.fragmentShader}`
+    s.fragmentShader = `uniform vec3 sunAt, glow, feet; uniform float night, wet; varying vec3 seenAs; varying float shade; flat varying vec3 vTurn;\n${s.fragmentShader}`
       .replace('#include <clipping_planes_fragment>', THIN)
       // Both sides of a leaf are lit as if they were the outside of the crown.
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb *= vec3(shade * 1.04, shade, shade * 0.92) * (1.0 - wet * 0.25);`)
+        diffuseColor.rgb *= vTurn * vec3(shade * 1.04, shade, shade * 0.92) * (1.0 - wet * 0.25);`)
       .replace('#include <opaque_fragment>', `
         float through = pow(max(dot(normalize(seenAs - cameraPosition), sunAt), 0.0), 5.0);
         outgoingLight += diffuseColor.rgb * glow * through * 0.75 * (1.0 - night * 0.9) * (1.0 - wet);
         #include <opaque_fragment>`);
   };
+  m.customProgramCacheKey = () => `leaves ${turns}`;
   return m;
 }
 
 /** A flat picture of a tree that turns to face you, shaded as if it were round, or if there's a picture of its `shape`, as it really is. */
-function picture(map: THREE.Texture, shape?: THREE.Texture) {
+function picture(turns: number, map: THREE.Texture, shape?: THREE.Texture) {
   const m = new THREE.MeshLambertMaterial({ map, alphaTest: 0.32 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { sunAt: air.sun, glow: air.glow, night: air.night, wet: air.wet, shape: { value: shape } });
-    s.vertexShader = `uniform vec3 sunAt; varying vec3 seenAs; varying float shade; varying vec2 on;\n${s.vertexShader}`
+    s.vertexShader = `uniform vec3 sunAt; varying vec3 seenAs; varying float shade; varying vec2 on; flat varying vec3 vTurn;\n${TURNING}\n${s.vertexShader}`
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', `
         vec3 rootAt = instanceMatrix[3].xyz;
@@ -330,11 +340,12 @@ function picture(map: THREE.Texture, shape?: THREE.Texture) {
         // Undone again by the instance's own placing, a line or two further on.
         vec3 transformed = (inverse(instanceMatrix) * vec4(stands, 1.0)).xyz;
         seenAs = stands; on = uv;
-        shade = 0.86 + fract(sin(dot(rootAt.xz, vec2(12.9, 78.2))) * 437.5) * 0.28;`)
+        shade = 0.86 + fract(sin(dot(rootAt.xz, vec2(12.9, 78.2))) * 437.5) * 0.28;
+        vTurn = turning(rootAt.xz, ${turns.toFixed(2)});`)
       // Shaded by hills and by other trees, but not by itself.
       .replace('#include <shadowmap_vertex>', '#ifdef USE_SHADOWMAP\n worldPosition.xyz += sunAt * 7.0;\n#endif\n#include <shadowmap_vertex>')
       .replace('void main() {', `const vec2 SIZE = vec2(${(map.userData.half as number).toFixed(2)}, ${(map.userData.high as number).toFixed(2)});\nvoid main() {`);
-    s.fragmentShader = `uniform vec3 sunAt, glow; uniform float night, wet; uniform sampler2D shape; varying vec3 seenAs; varying float shade; varying vec2 on;\n${s.fragmentShader}`
+    s.fragmentShader = `uniform vec3 sunAt, glow; uniform float night, wet; uniform sampler2D shape; varying vec3 seenAs; varying float shade; varying vec2 on; flat varying vec3 vTurn;\n${s.fragmentShader}`
       .replace('#include <normal_fragment_begin>', `
         vec2 off = on * 2.0 - 1.0;
         vec3 normal = normalize(${shape ? 'texture2D(shape, on).xyz / max(texture2D(shape, on).a, 0.05) * 2.0 - 1.0' : 'vec3(off.x * 1.1, off.y * 0.8 + 0.35, 0.75)'});
@@ -342,13 +353,17 @@ function picture(map: THREE.Texture, shape?: THREE.Texture) {
         vec3 nonPerturbedNormal = normal;`)
       // Where there's no tree the picture is black, and that mustn't creep into the edges of what is.
       .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb /= max(diffuseColor.a, 0.05);')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= vec3(shade * 1.04, shade, shade * 0.92) * (1.0 - wet * 0.25);')
+      // The leaves are the only strong colour in it, which is how they're told from the bark.
+      .replace('#include <color_fragment>', `
+        float strong = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+        float leafy = smoothstep(0.62, 0.86, (strong - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(strong, 0.001));
+        diffuseColor.rgb *= mix(vec3(1.0), vTurn, leafy) * vec3(shade * 1.04, shade, shade * 0.92) * (1.0 - wet * 0.25);`)
       .replace('#include <opaque_fragment>', `
         float through = pow(max(dot(normalize(seenAs - cameraPosition), sunAt), 0.0), 5.0);
         outgoingLight += diffuseColor.rgb * glow * ${shape ? '(through + 0.12)' : 'through'} * 0.75 * (1.0 - night * 0.9) * (1.0 - wet);
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `picture ${!!shape} ${map.userData.half} ${map.userData.high}`;
+  m.customProgramCacheKey = () => `picture ${turns} ${!!shape} ${map.userData.half} ${map.userData.high}`;
   return m;
 }
 
@@ -478,7 +493,7 @@ function pine(): [THREE.BufferGeometry, THREE.BufferGeometry] {
   const w = new Masonry(5);
   branch(w, [[0, -0.4, 0], [0.05, 3.5, 0], [0, 8, 0.05], [0.04, 11.8, 0]], 0.3, 0.04, 0x55402f, 6);
   const f = new Foliage();
-  const [low, high] = [new THREE.Color(0x35604a), new THREE.Color(0x74995a)];
+  const [low, high] = [new THREE.Color(0x2a4c3e), new THREE.Color(0x5a7d4c)];
   // The lowest boughs are above your head, or there'd be no walking in a wood.
   const tiers = 12;
   for (let i = 0; i < tiers; i++) {
@@ -537,7 +552,7 @@ function broad(): [THREE.BufferGeometry, THREE.BufferGeometry] {
     branch(w, [[Math.cos(a) * 0.3, 0.5, Math.sin(a) * 0.3], [Math.cos(a) * 0.95, -0.2, Math.sin(a) * 0.95]], 0.17, 0.05, 0x5c4635, 4);
   }
   const f = new Foliage();
-  crown(f, rnd, [[0, 7, 0, 2.5], [2.3, 5.8, 0.7, 1.8], [-2.3, 6, 0.8, 1.9], [0.3, 6, -2.2, 1.8], [0.6, 5.7, 2.3, 1.7], [-0.6, 8.5, -0.3, 1.5]], 13, 0.66, [0x5f7f34, 0x769141, 0x8a9a45, 0x55752f], new THREE.Vector3(0, 6.2, 0));
+  crown(f, rnd, [[0, 7, 0, 2.5], [2.3, 5.8, 0.7, 1.8], [-2.3, 6, 0.8, 1.9], [0.3, 6, -2.2, 1.8], [0.6, 5.7, 2.3, 1.7], [-0.6, 8.5, -0.3, 1.5]], 13, 0.66, [0xf0ac2a, 0xfcc443, 0xe59722, 0xf4b836], new THREE.Vector3(0, 6.2, 0));
   return [f.build(), wood(w)];
 }
 
@@ -556,7 +571,7 @@ function birch(): [THREE.BufferGeometry, THREE.BufferGeometry] {
     branch(w, [[0.03, y, 0.05], [Math.cos(a) * 1.3, y + 0.9, Math.sin(a) * 1.3]], 0.06, 0.02, 0xb9b0a8, 4);
   }
   const f = new Foliage();
-  crown(f, rnd, [[0, 8.6, 0, 1.4], [0.8, 7.2, 0.4, 1.4], [-0.9, 6.9, -0.3, 1.4], [0.2, 6, -0.9, 1.3], [-0.2, 5.4, 1, 1.25], [0.9, 5, -0.4, 1]], 12, 0.5, [0xd9a63c, 0xe3b84c, 0xc7a13e, 0xb0a045], new THREE.Vector3(0, 6.6, 0));
+  crown(f, rnd, [[0, 8.6, 0, 1.4], [0.8, 7.2, 0.4, 1.4], [-0.9, 6.9, -0.3, 1.4], [0.2, 6, -0.9, 1.3], [-0.2, 5.4, 1, 1.25], [0.9, 5, -0.4, 1]], 12, 0.5, [0xf6bb30, 0xffce4c, 0xe8a428, 0xd9b83e], new THREE.Vector3(0, 6.6, 0));
   return [f.build(), wood(w)];
 }
 

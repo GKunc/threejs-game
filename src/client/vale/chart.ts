@@ -6,10 +6,9 @@ import { CHEST_FLAG, KEEPSAKES, type Keepsake } from '../../vale/state';
 import { QUESTS, QUEST_IDS } from '../../vale/tale';
 import { hasDone } from '../../solo/progress';
 import { $ } from '../hud';
+import { RIM, printed } from './plan';
 
 type P = [number, number];
-/** The mountains fill the corners; the map stops where you can't go. */
-const RIM = 452;
 
 /** One patch of the map: everything nearer to its own point than to anybody else's. */
 function cut(i: number): P[] {
@@ -36,38 +35,6 @@ function cut(i: number): P[] {
     shape = next;
   }
   return shape;
-}
-
-/** Points across the picture of the ground. */
-const FINE = 300;
-/** The vale from above, lit from the north-west: grass, wood, wheat, marsh, rock, snow and water. */
-function survey(land: Vale) {
-  const c = document.createElement('canvas');
-  c.width = c.height = FINE;
-  const g = c.getContext('2d')!;
-  const img = g.createImageData(FINE, FINE);
-  const step = (RIM * 2) / FINE;
-  const heights = new Float32Array((FINE + 1) ** 2);
-  for (let j = 0; j <= FINE; j++) for (let i = 0; i <= FINE; i++) heights[j * (FINE + 1) + i] = land.heightAt(i * step - RIM, j * step - RIM);
-  for (let j = 0; j < FINE; j++) for (let i = 0; i < FINE; i++) {
-    const [x, z] = [(i + 0.5) * step - RIM, (j + 0.5) * step - RIM];
-    const y = heights[j * (FINE + 1) + i];
-    let ground = [124, 138, 84];
-    const over = (rgb: number[], k: number) => { const a = Math.max(0, Math.min(1, k)); ground = ground.map((v, n) => v + (rgb[n] - v) * a); };
-    over([62, 88, 60], land.coverAt(x, z, 1) * 0.85);
-    over([192, 162, 88], land.coverAt(x, z, 2) * 0.9);
-    over([92, 112, 88], land.coverAt(x, z, 3) * 0.6);
-    over([126, 118, 112], (y - 24) / 26);
-    over([226, 226, 230], (y - 74) / 30);
-    const slope = (heights[j * (FINE + 1) + i + 1] - y) * 0.7 + (heights[(j + 1) * (FINE + 1) + i] - y) * 0.7;
-    const lit = Math.max(0.55, Math.min(1.35, 1 + slope * 0.16));
-    if (y < 0) ground = [70, 104, 128];
-    const at = (j * FINE + i) * 4;
-    for (let n = 0; n < 3; n++) img.data[at + n] = ground[n] * (y < 0 ? 1 : lit);
-    img.data[at + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  return c.toDataURL('image/jpeg', 0.9);
 }
 
 const points = (s: P[]) => s.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join(' ');
@@ -114,12 +81,12 @@ export class Chart {
     const land = this.land();
     const { save } = saga;
     this.patches ??= PATCHES.map((_, i) => { const shape = cut(i); return shape.length < 3 ? '' : points(shape); });
-    this.picture ||= survey(land);
+    this.picture ||= printed(land).toDataURL('image/jpeg', 0.92);
     const seen = save.seen.map((i) => (this.patches![i] ? `<polygon points="${this.patches![i]}"/>` : '')).join('');
     const known = PLACES.filter((p) => hasDone(saga.progress, `vale:${p.id}`));
     const rumours = PLACES.filter((p) => !known.includes(p) && saga.has(`rumour:${p.id}`));
     // Names keep out of each other's way by hand: there are only thirteen.
-    const under = new Set(['ladder', 'sedge', 'glassfall', 'wreck', 'mere', 'lambdown', 'hollowoak', 'sallowford']);
+    const under = new Set(['ladder', 'sedge', 'glassfall', 'wreck', 'mere', 'lambdown', 'sallowford']);
     const label = (p: { id: string; x: number; z: number }, text: string, cls = '') => {
       const anchor = p.x > 300 ? 'end' : p.x < -300 ? 'start' : 'middle';
       return `<text class="${cls}" x="${anchor === 'end' ? p.x + 60 : anchor === 'start' ? p.x - 60 : p.x}" y="${p.z + (under.has(p.id) ? 40 : -24)}" text-anchor="${anchor}">${text}</text>`;
@@ -145,6 +112,7 @@ export class Chart {
       </defs>
       <g clip-path="url(#edge)"><rect class="unknown" x="${-RIM}" y="${-RIM}" width="${RIM * 2}" height="${RIM * 2}"/>
       <g mask="url(#been)"><image href="${this.picture}" x="${-RIM}" y="${-RIM}" width="${RIM * 2}" height="${RIM * 2}"/><path class="river" d="${path(RIVER)}"/>${ROADS.map((r) => `<path class="road" d="${path(r)}"/>`).join('')}</g></g>
+      <rect class="frame" x="${-RIM - 4}" y="${-RIM - 4}" width="${RIM * 2 + 8}" height="${RIM * 2 + 8}" rx="29"/><rect class="frame fine" x="${-RIM + 11}" y="${-RIM + 11}" width="${RIM * 2 - 22}" height="${RIM * 2 - 22}" rx="17"/>
       <g class="marks">${save.seen.length ? `<path class="ladder" transform="translate(${LADDER.x} ${LADDER.z})" d="M-7 15V-22M7 15V-22M-7 -13H7M-7 -3H7M-7 7H7"/>` : ''}${chests.join('')}</g>
       ${HEARTHS.filter((h) => save.hearths.includes(h.id)).map(hearth).join('')}
       <g class="goals">${asks.join('')}${goals.join('')}</g>

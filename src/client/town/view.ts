@@ -7,12 +7,16 @@ import { Stuff, dress } from '../surface';
 import { SKY, air, shine, skyUniforms } from '../vale/air';
 import { rippling } from '../vale/ground';
 import { Heavens } from '../vale/heavens';
-import { type Fall, SEA, streetsOf } from './build';
+import { Leaffall } from '../vale/leaffall';
+import { sapling } from '../vale/woods';
+import { at } from '../masonry';
+import { PLINTHS, PILLARS } from '../../shared/config';
+import { type Fall, type Rooted, SEA, streetsOf } from './build';
 
-/** Early afternoon, for as long as anybody's fighting. */
-const HOUR = 13.7;
-/** Out over the water, so that it glitters, and low enough for the arches to lie across the floor. */
-const SUN = new THREE.Vector3(0.6, 0.74, 0.46).normalize();
+/** The last of an autumn afternoon, for as long as anybody's fighting. */
+const HOUR = 17.7;
+/** Out over the water, so that it glitters, and low enough for the arches to lie right across the floor. */
+const SUN = new THREE.Vector3(0.64, 0.47, 0.5).normalize();
 const MIDDLE = new THREE.Vector3();
 const WATER = 960;
 const FINISH = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
@@ -37,9 +41,14 @@ export class TownView {
   private readonly pond: THREE.Mesh;
   private readonly boats: THREE.Object3D[] = [];
   private readonly time = { value: 0 };
+  private readonly leaves = new Leaffall({ floor: R, count: 520 });
+  /** The trees, drawn plainly and drawn well. The second lot isn't planted until somebody will see it. */
+  private readonly groves: Array<THREE.Group | undefined> = [];
+  private readonly trees: Rooted[];
 
   constructor(level: Level, slowly = false) {
-    const { near, bowl, blocks, land, boats, falls } = streetsOf();
+    const { near, bowl, blocks, land, boats, falls, lights, lanterns, trees } = streetsOf();
+    this.trees = trees;
     const stone = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { moss: 0.12 });
     for (const g of [near, ...bowl, ...blocks]) {
       const m = new THREE.Mesh(g, stone);
@@ -48,7 +57,7 @@ export class TownView {
     }
     const earth = new THREE.Mesh(land, dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { all: Stuff.dirt, moss: 0, size: 3 }));
     earth.receiveShadow = true;
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 0.2, 96).rotateX(-Math.PI / 2), dress(new THREE.MeshStandardMaterial({ map: paving(), roughness: 0.8 }), { all: Stuff.stone, moss: 0, much: 0.75 }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 0.2, 96).rotateX(-Math.PI / 2), dress(new THREE.MeshStandardMaterial({ map: paving(), roughness: 0.62 }), { all: Stuff.stone, moss: 0, much: 0.75 }));
     floor.receiveShadow = true;
     // What the water stands on, close in.
     const bed = new THREE.Mesh(new THREE.CircleGeometry(60, 64).rotateX(-Math.PI / 2), dress(new THREE.MeshStandardMaterial({ color: 0x8f8a70, roughness: 1 }), { all: Stuff.gravel, moss: 0, size: 2 }));
@@ -64,6 +73,14 @@ export class TownView {
       this.root.add(m);
     }
     for (const f of falls) this.root.add(...this.pour(f));
+    // More than white, so that it spills a little.
+    const lit = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.9, 1.9, 1.9) });
+    this.root.add(new THREE.Mesh(lights, lit), this.leaves.mesh, this.litter());
+    for (const l of lanterns) {
+      const lamp = new THREE.PointLight(0x46dccb, 4.2, 9, 1.7);
+      lamp.position.set(l.x * 0.97, l.y - 0.4, l.z * 0.97);
+      this.root.add(lamp);
+    }
     this.pond = this.water();
     this.root.add(this.pond, this.gulls());
     this.quality(level, slowly);
@@ -78,12 +95,18 @@ export class TownView {
     this.sun.reach(0, rich(level) ? R + 4 : 34);
     // The rich picture draws water through the lens.
     this.pond.visible = !rich(level);
+    this.leaves.thin(level === 'low' ? 0.35 : 1);
+    const k = rich(level) ? 1 : 0;
+    this.root.add((this.groves[k] ??= this.grove(!!k)));
+    this.groves.forEach((g, i) => { if (g) g.visible = i === k; });
   }
 
   update(t: number, camera: THREE.Camera) {
     this.time.value = air.time.value = t % 3600;
     air.eye.value.copy(camera.position);
     air.listen.value = air.gloom.value = 0;
+    // Nobody stands behind a tree here, so none of them has to make way.
+    air.feet.value.set(camera.position.x, camera.position.y - 4, camera.position.z);
     const power = shine(HOUR, 0, { hemi: this.hemi, fog: this.fog });
     air.sun.value.copy(SUN);
     airy.sun.copy(SUN);
@@ -96,6 +119,46 @@ export class TownView {
       b.rotation.z = Math.sin(t * 0.7 + i) * 0.035;
       b.rotation.x = Math.sin(t * 0.55 + i * 1.7) * 0.02;
     });
+  }
+
+  private grove(lush: boolean) {
+    const group = new THREE.Group();
+    const { parts, shade } = sapling('broad', lush);
+    parts.forEach(([g, material], i) => {
+      const mesh = new THREE.InstancedMesh(g, material, this.trees.length);
+      this.trees.forEach((t, k) => mesh.setMatrixAt(k, at(t.x, t.y - 0.2, t.z, t.turn, 0, t.size)));
+      if (shade && i === 0) mesh.customDepthMaterial = shade;
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      group.add(mesh);
+    });
+    return group;
+  }
+
+  /** What has blown in and stayed: a few leaves everywhere, and drifts of them against whatever stopped them. */
+  private litter() {
+    const rnd = seeded(230);
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1, -0.7, 0.34, 0.05, 0, 0.14, 1.1, 0, 0, -1, 0, 0.14, 1.1, 0.7, 0.34, 0.05], 3)).setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 18 }, (_, i) => +(i % 3 === 1)), 3));
+    const all = 1500;
+    const mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide }), all);
+    const tones = [0xf2b63a, 0xe08a22, 0xc2481c, 0xf7cd5a, 0x9c2f16, 0xb5701f].map((c) => new THREE.Color(c));
+    for (let i = 0; i < all; i++) {
+      let [x, z] = [0, 0];
+      if (i % 3) {
+        // Downwind of something, close in.
+        const o = [...PILLARS, ...PLINTHS][Math.floor(rnd() * 14)];
+        const [a, out] = [2.4 + (rnd() - 0.5) * 2.6, o.r + 0.06 + rnd() ** 2.2 * 1.5];
+        [x, z] = [o.x + Math.cos(a) * out, o.z + Math.sin(a) * out];
+      } else {
+        const [a, r] = [rnd() * 6.283, Math.sqrt(rnd()) * R];
+        [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
+      }
+      const size = Math.hypot(x, z) > R - 0.1 ? 0 : 0.034 + rnd() * 0.028;
+      mesh.setMatrixAt(i, at(x, 0.008, z, rnd() * 6.283, (rnd() - 0.5) * 0.5, size));
+      mesh.setColorAt(i, tones[Math.floor(rnd() * tones.length)]);
+    }
+    mesh.receiveShadow = true;
+    return mesh;
   }
 
   /** A sheet of water coming down, and what it does to the water underneath. */
@@ -228,7 +291,7 @@ export class TownView {
   }
 }
 
-/** Slabs of pale stone in rings, and in the middle a star cut out of marble in four colours. */
+/** Slabs of worn stone in rings, and in the middle a chart of the night sky in blue marble and brass. */
 function paving() {
   const size = 2048;
   const c = document.createElement('canvas');
@@ -238,9 +301,9 @@ function paving() {
   g.translate(size / 2, size / 2);
   g.scale(size / 2 / edge, size / 2 / edge);
   const rnd = seeded(41);
-  g.fillStyle = '#7d6a50';
+  g.fillStyle = '#5e5242';
   g.fillRect(-edge, -edge, edge * 2, edge * 2);
-  const [pale, gold, red, green, dark] = ['#c9b797', '#b08f5c', '#7d4a3c', '#58665a', '#554b42'];
+  const [pale, gold, blue, teal, dark] = ['#cdbf9f', '#c1933f', '#22355e', '#2f7078', '#141d38'];
   const fill = (hex: string, vary = 0.16) => {
     g.fillStyle = `#${new THREE.Color(hex).multiplyScalar(1 - vary / 2 + rnd() * vary).getHexString()}`;
     g.fill();
@@ -258,42 +321,70 @@ function paving() {
       fill(color(i), vary);
     }
   };
-  const slabs = ['#bba884', '#c4b290', '#b09c7a', '#c0ac89', '#a89473'];
+  const slabs = ['#a3957c', '#afa088', '#978a72', '#a89a80', '#8d806a'];
   const slab = () => slabs[Math.floor(rnd() * slabs.length)];
   for (const [i, r] of [6.6, 7.95, 9.3, 11.35, 12.7].entries()) ring(r, r + 1.35, Math.round((r * Math.PI * 2) / 2.2), slab, 0.045, (i % 2) / 2, 0.14);
   // One band to know the middle by, and one to know the edge by.
-  ring(10.65, 11.35, 72, (i) => (i % 2 ? red : pale));
+  ring(10.65, 11.35, 72, (i) => (i % 2 ? blue : pale));
   ring(14.05, 14.4, 120, () => dark);
-  ring(14.4, edge, 60, (i) => (i % 5 ? '#c6b593' : red));
+  ring(14.4, edge, 60, (i) => (i % 5 ? '#b8a988' : blue));
 
   ring(6.05, 6.6, 96, () => dark, 0.03);
-  ring(5.35, 6.05, 48, (i) => (i % 2 ? gold : green));
-  ring(0, 5.35, 16, () => pale, 0.02, 0.5);
-  const at = (r: number, a: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r];
+  ring(5.35, 6.05, 48, (i) => (i % 2 ? gold : teal));
+  const at_ = (r: number, a: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r];
+  // The night: darker towards the edge, and made of slabs like everything else.
+  ring(0, 5.35, 16, () => blue, 0.02, 0.5, 0.22);
+  ring(2.6, 5.35, 16, () => dark, 0.02, 0.5, 0.3);
+  const brass = (wide: number, draw: () => void) => { g.strokeStyle = gold; g.lineWidth = wide; g.beginPath(); draw(); g.stroke(); };
+  const star = (x: number, y: number, r: number, points = 4, color = '#e6cf94') => {
+    g.beginPath();
+    for (let i = 0; i < points * 2; i++) { const [a, d] = [(i / points) * Math.PI - Math.PI / 2, i % 2 ? r * 0.3 : r]; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * d, y + Math.sin(a) * d); }
+    g.closePath();
+    g.fillStyle = color;
+    g.fill();
+  };
+  // Which way everything goes round, let into the stone in brass.
+  for (const r of [1.72, 2.6, 3.45, 5.2]) brass(r === 5.2 ? 0.075 : 0.038, () => g.arc(0, 0, r, 0, 7));
+  for (const [x, z, r] of [[0.75, 0.3, 3.9], [-0.6, 0.65, 3.6]]) brass(0.026, () => g.arc(x, z, r, 0, 7));
+  for (let i = 0; i < 72; i++) brass(i % 6 ? 0.02 : 0.05, () => { g.moveTo(...at_(4.95, (i / 72) * 6.2832)); g.lineTo(...at_(5.2, (i / 72) * 6.2832)); });
+  // Nobody has seen these stars since the ship came down.
+  for (let i = 0; i < 9; i++) {
+    let [a, r] = [(i / 9) * 6.283 + rnd() * 0.3, 2.9 + rnd() * 1.2];
+    let from = at_(r, a);
+    for (let k = 0; k < 4; k++) {
+      star(...from, 0.09 + rnd() * 0.1);
+      a += 0.12 + rnd() * 0.16;
+      r = Math.min(4.75, Math.max(2.8, r + (rnd() - 0.5) * 1.5));
+      const to = at_(r, a);
+      if (k < 3) brass(0.018, () => { g.moveTo(...from); g.lineTo(...to); });
+      from = to;
+    }
+  }
+  for (let i = 0; i < 170; i++) { const r = Math.sqrt(rnd()) * 4.8; star(...at_(r, rnd() * 7), 0.025 + rnd() ** 3 * 0.07, 4, rnd() < 0.3 ? '#7fd0cd' : '#d9d3bd'); }
+  // The sun in the middle of it. Every ray is two pieces, one a little darker, so that it looks like a blade.
   const step = Math.PI / 8;
   for (const long of [false, true]) for (let i = 0; i < 16; i++) {
     if (long !== (i % 2 === 0)) continue;
     const a = i * step;
-    const far = i % 4 === 0 ? 5.2 : long ? 4.4 : 3.1;
-    // Every ray is two pieces, one a little darker, so that it looks like a blade.
+    const far = i % 4 === 0 ? 4.85 : long ? 3.35 : 2.35;
     for (const side of [-1, 1]) {
       g.beginPath();
       g.moveTo(0, 0);
-      g.lineTo(...at(long ? 1.75 : 2, a + side * step));
-      g.lineTo(...at(far, a));
+      g.lineTo(...at_(long ? 0.98 : 1.2, a + side * step));
+      g.lineTo(...at_(far, a));
       g.closePath();
-      fill(long ? (side < 0 ? red : '#93604e') : side < 0 ? green : '#717f70', 0.1);
+      fill(long ? (side < 0 ? '#d2a550' : '#94692a') : side < 0 ? '#37828a' : '#225a63', 0.1);
     }
   }
-  ring(1.02, 1.32, 24, (i) => (i % 2 ? gold : dark), 0.03);
-  ring(0, 1.02, 8, (i) => (i % 2 ? pale : gold), 0.025);
+  ring(0.82, 1.05, 24, (i) => (i % 2 ? gold : dark), 0.025);
+  ring(0, 0.82, 8, (i) => (i % 2 ? '#e2c98d' : gold), 0.02);
 
   // Where people walk, and where the rain stands.
   for (let i = 0; i < 150; i++) {
-    const [x, y] = at(Math.sqrt(rnd()) * R, rnd() * 7);
+    const [x, y] = at_(Math.sqrt(rnd()) * R, rnd() * 7);
     const r = 0.5 + rnd() * 2.4;
     const s = g.createRadialGradient(x, y, 0, x, y, r);
-    const tone = rnd() < 0.55 ? '70,52,34' : '240,226,196';
+    const tone = rnd() < 0.6 ? '52,40,30' : '240,226,196';
     s.addColorStop(0, `rgba(${tone},${0.06 + rnd() * 0.14})`);
     s.addColorStop(1, `rgba(${tone},0)`);
     g.fillStyle = s;

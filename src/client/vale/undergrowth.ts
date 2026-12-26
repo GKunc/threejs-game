@@ -11,7 +11,7 @@ import { type Placing, Sprigs, canvas, leafPictures, sprigs } from './trees';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 /** What grows where. `much` is how likely it is at a spot, `size` how big it gets there: both shader sums. */
-interface Kind { name: string; g: THREE.BufferGeometry; material: (p: Placing) => THREE.Material; count: number; side: number; much: string; size: string; sink?: number; float?: boolean; stiff?: boolean }
+interface Kind { name: string; g: THREE.BufferGeometry; material: (p: Placing) => THREE.Material; count: number; side: number; much: string; size: string; sink?: number; float?: boolean; stiff?: boolean; hugs?: boolean }
 
 /** Ferns, bushes, flowers, reeds and stones. Like the grass, they are always round you, and each has its own place in the world. */
 export class Undergrowth {
@@ -68,6 +68,7 @@ export class Undergrowth {
         float press = smoothstep(1.2, 0.2, length(off)) * step(abs(ground - feet.y), 1.2);
         transformed.xz += (blow + normalize(off + 0.001) * press * 0.9) * swing;
         transformed.y *= 1.0 - press * 0.4;`}
+        ${k.hugs ? 'transformed.y += (heightAt(at + transformed.xz) - ground) * step(0.001, size);' : ''}
         transformed += vec3(at.x, ${k.float ? '0.014 + luck * 0.012' : `ground - ${(k.sink ?? 0.03).toFixed(3)} * size`}, at.y);`,
     };
     const mesh = new THREE.Mesh(g, k.material(placing));
@@ -89,13 +90,13 @@ function placed<M extends THREE.MeshStandardMaterial>(m: M, p: Placing) {
 
 function kinds(): Kind[] {
   const maps = leafPictures();
-  const soft = (map: THREE.Texture, much = 1) => (p: Placing) => sprigs(map, much, p);
+  const soft = (map: THREE.Texture, much = 1, turns = 0) => (p: Placing) => sprigs(map, much, p, turns);
   const fern = fernPicture();
   const [parsley, cups, reeds] = [flowerPicture('parsley'), flowerPicture('cups'), reedPicture()];
   const meadow = '(1.0 - road) * (1.0 - c.b) * (1.0 - wood) * smoothstep(0.82, 0.93, level) * step(0.35, ground)';
   return [
     { name: 'fern', g: fernPlant(), material: soft(fern, 0.8), count: 3000, side: 84, much: `(1.0 - road) * smoothstep(0.7, 0.85, level) * step(0.2, ground) * (wood * smoothstep(0.34, 0.62, mottle) * 0.95 + marsh * 0.25)`, size: '0.55 + luck * 0.65' },
-    { name: 'bush', g: bush(), material: soft(maps.broad), count: 900, side: 116, much: `(1.0 - road) * (1.0 - c.b) * smoothstep(0.72, 0.86, level) * step(0.4, ground) * (smoothstep(0.05, 0.3, c.g) * (1.0 - smoothstep(0.5, 0.8, c.g)) * 0.5 + wood * 0.14 + smoothstep(0.66, 0.8, drift) * 0.2)`, size: '0.55 + luck * 0.75' },
+    { name: 'bush', g: bush(), material: soft(maps.broad, 1, 1), count: 900, side: 116, much: `(1.0 - road) * (1.0 - c.b) * smoothstep(0.72, 0.86, level) * step(0.4, ground) * (smoothstep(0.05, 0.3, c.g) * (1.0 - smoothstep(0.5, 0.8, c.g)) * 0.5 + wood * 0.14 + smoothstep(0.66, 0.8, drift) * 0.2)`, size: '0.55 + luck * 0.75' },
     { name: 'parsley', g: crossed(3, 0.34, 1), material: soft(parsley, 0.22), count: 2000, side: 72, much: `${meadow} * smoothstep(0.55, 0.72, drift) * 0.8`, size: '0.55 + luck * 0.45' },
     { name: 'buttercups', g: crossed(2, 0.42, 1), material: soft(cups, 0.22), count: 3000, side: 56, much: `${meadow} * smoothstep(0.56, 0.4, drift) * smoothstep(0.45, 0.6, mottle) * 0.85`, size: '0.3 + luck * 0.2' },
     { name: 'reeds', g: crossed(3, 0.42, 1), material: soft(reeds, 0.4), count: 3200, side: 96, much: `(1.0 - road) * smoothstep(0.55, 0.32, ground) * smoothstep(-0.75, -0.3, ground) * smoothstep(0.36, 0.58, mottle)`, size: '1.05 + luck * 0.75' },
@@ -106,6 +107,11 @@ function kinds(): Kind[] {
     {
       name: 'stones', g: cut(5, 1, 9, 0.04, 0.72), material: (p) => dress(placed(new THREE.MeshStandardMaterial({ color: 0x77736f, roughness: 1 }), p), { all: Stuff.rock, moss: 0.6 }), count: 3000, side: 62, stiff: true, sink: 0.22,
       much: '0.05 + smoothstep(0.05, 0.3, c.r) * (1.0 - smoothstep(0.45, 0.8, c.r)) * 0.4 + smoothstep(0.92, 0.8, level) * 0.5 + smoothstep(0.7, 0.2, abs(ground)) * 0.45 + wood * 0.1', size: '0.035 + pow(luck, 5.0) * 0.4 + luck * 0.06',
+    },
+    {
+      // What has come down already. It lies thickest under the trees it came from.
+      name: 'fallen leaves', g: fallen(), material: (p) => placed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), p), count: 4200, side: 52, stiff: true, hugs: true, sink: -0.015,
+      much: 'step(0.1, ground) * smoothstep(0.6, 0.75, level) * (0.1 + smoothstep(0.02, 0.32, c.g) * 0.85) * (1.0 - c.b)', size: '0.8 + luck * 0.5',
     },
     {
       name: 'sticks', g: stick(), material: (p) => dress(placed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), p), { moss: 0 }), count: 700, side: 70, stiff: true, sink: 0,
@@ -131,7 +137,7 @@ function crossed(n: number, half: number, high: number) {
 function fernPlant() {
   const rnd = seeded(14);
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], card: number[] = [];
-  const [young, old] = [new THREE.Color(0x7d9c44), new THREE.Color(0x4d6f2f)];
+  const [young, old] = [new THREE.Color(0xb98a34), new THREE.Color(0x5d6b2c)];
   for (let k = 0; k < 10; k++) {
     const a = k * 2.4 + rnd() * 0.4;
     const [far, high] = [0.62 + rnd() * 0.32, 0.42 + rnd() * 0.36];
@@ -164,7 +170,7 @@ function fernPlant() {
 function bush() {
   const rnd = seeded(23);
   const f = new Sprigs(rnd);
-  const tones = [0x4f6b2c, 0x657f36, 0x3f5c2c].map((c) => new THREE.Color(c));
+  const tones = [0xe8a52c, 0xf5bd3e, 0xcf8a24].map((c) => new THREE.Color(c));
   for (let i = 0; i < 46; i++) {
     const a = i * 2.4;
     const v = Math.sqrt((i + 0.5) / 46);
@@ -175,6 +181,28 @@ function bush() {
     f.add(root, way.clone().multiplyScalar(long), side, way.clone().add(V(0, 0.4, 0)).normalize(), tones[i % 3], 0.6 + rnd() * 0.45);
   }
   return f.build();
+}
+
+/** A dozen leaves on the ground, each one curled its own way. */
+function fallen() {
+  const rnd = seeded(52);
+  const pos: number[] = [], nor: number[] = [], col: number[] = [];
+  const tones = [0xf2b63a, 0xe08a22, 0xc2481c, 0xf7cd5a, 0x9c2f16, 0xb5701f].map((c) => new THREE.Color(c));
+  for (let i = 0; i < 13; i++) {
+    const [a, r, turn, size] = [rnd() * 6.28, Math.sqrt(rnd()) * 0.62, rnd() * 6.28, 0.045 + rnd() * 0.035];
+    const m = at(Math.cos(a) * r, 0, Math.sin(a) * r, turn, (rnd() - 0.5) * 0.7);
+    const [curl, tone] = [0.25 + rnd() * 0.5, tones[Math.floor(rnd() * tones.length)]];
+    const [stalk, tip, left, right] = [V(0, 0, -1), V(0, curl * 0.6, 1.1), V(-0.72, curl, 0.05), V(0.72, curl, 0.05)].map((p) => p.multiplyScalar(size).applyMatrix4(m));
+    for (const [p, q, s] of [[stalk, left, tip], [stalk, tip, right]]) for (const v of [p, q, s]) {
+      pos.push(v.x, v.y, v.z);
+      nor.push(0, 1, 0);
+      const l = p === stalk && v === left ? 0.86 : 1;
+      col.push(tone.r * l, tone.g * l, tone.b * l);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, list] of [['position', pos], ['normal', nor], ['color', col]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
+  return g;
 }
 
 function lily() {
@@ -388,12 +416,12 @@ function flowerPicture(kind: 'parsley' | 'cups') {
         for (let i = 0; i < 13; i++) {
           const a = -Math.PI + (i / 12) * Math.PI;
           const [hx, hy] = [x + Math.cos(a) * 38 * k, y + 8 + Math.sin(a) * 17 * k];
-          g.strokeStyle = 'rgb(110,135,72)';
+          g.strokeStyle = 'rgb(150,118,66)';
           g.lineWidth = 1.6;
           g.beginPath(); g.moveTo(x, y + 26 * k); g.lineTo(hx, hy); g.stroke();
           for (let j = 0; j < 10; j++) {
             const l = 212 + rnd() * 43;
-            g.fillStyle = `rgb(${l},${l},${l * 0.94})`;
+            g.fillStyle = `rgb(${l},${l * 0.88},${l * 0.66})`;
             g.beginPath(); g.arc(hx + (rnd() - 0.5) * 17 * k, hy + (rnd() - 0.5) * 9 * k, 2.4 + rnd() * 1.8, 0, 7); g.fill();
           }
         }

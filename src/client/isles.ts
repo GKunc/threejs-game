@@ -13,8 +13,8 @@ import { BRASS, HULL, IRON, Model, barge, canvas, hour, lit, lush, rod, skiff } 
 import { Stuff, dress } from './surface';
 import { SkyLife } from './sky-life';
 
-const STONE = 0x9a94a8;
-const DARK_STONE = 0x5b5674;
+const STONE = 0xaaa08e;
+const DARK_STONE = 0x565153;
 const WOOD = 0x7a5b4a;
 const DAWN = 0xf3a987;
 const GOLD = 0xe8b84f;
@@ -25,16 +25,16 @@ const GOLD = 0xe8b84f;
  */
 interface Look { low: number; high: number; leaf: number; leaf2: number; earth: number; wall: number; rock: number; grass: number }
 const LOOKS: Record<string, Look> = {
-  orchard: { low: 0x3f6a4a, high: 0x9aa84f, leaf: 0xf0a24a, leaf2: 0xd9743c, earth: 0x8c7468, wall: STONE, rock: 0x8d7a80, grass: 2.7 },
-  windmoor: { low: 0x35655a, high: 0x86a862, leaf: 0x2f7a5c, leaf2: 0x4d9a62, earth: 0x8a8590, wall: STONE, rock: 0x86808e, grass: 2.1 },
+  orchard: { low: 0x6a6434, high: 0xc8a44c, leaf: 0xf2ac3c, leaf2: 0xd4562c, earth: 0x8c7468, wall: STONE, rock: 0x8d7a80, grass: 2.7 },
+  windmoor: { low: 0x5c5f3a, high: 0xc2ac5c, leaf: 0x2c5e4a, leaf2: 0x41764f, earth: 0x8c8172, wall: STONE, rock: 0x86808e, grass: 2.1 },
   cloister: { low: 0xb67c50, high: 0xe3b67c, leaf: 0x8a9c6c, leaf2: 0x6b8a72, earth: 0xd2a070, wall: 0xc39c78, rock: 0xb0805c, grass: 0.4 },
   choir: { low: 0x8fa8cc, high: 0xd3dfec, leaf: 0x3f5f6b, leaf2: 0xeaf1f8, earth: 0xa9bad2, wall: 0x9fa9c4, rock: 0x7f8db0, grass: 0.22 },
-  belfry: { low: 0x5a6b92, high: 0xb4bcc4, leaf: 0x5f7596, leaf2: 0x8ea2b8, earth: 0x8a8598, wall: 0xa9a4ba, rock: 0x807f9c, grass: 1.5 },
+  belfry: { low: 0x57698a, high: 0xb8bfc2, leaf: 0x5a7592, leaf2: 0x8ea6b8, earth: 0x8a8790, wall: 0xb0aaa8, rock: 0x807f90, grass: 1.5 },
   keep: { low: 0x3a3340, high: 0x77604e, leaf: 0x2d2730, leaf2: 0x4a3a3c, earth: 0x54434a, wall: 0xa59a92, rock: 0x6a5a5e, grass: 0.7 },
   garden: { low: 0x1d4a60, high: 0x4a8f88, leaf: 0xc65ae0, leaf2: 0x45c8d8, earth: 0x4a5a78, wall: 0x7f86a8, rock: 0x4f6480, grass: 3 },
   ember: { low: 0x2c232f, high: 0x623b36, leaf: 0x33262e, leaf2: 0x55332f, earth: 0x74463c, wall: 0x6d5360, rock: 0x5c4248, grass: 0.35 },
-  hermit: { low: 0x4a6a4a, high: 0xa8a550, leaf: 0xe9b04a, leaf2: 0xd98a3c, earth: 0x8c7468, wall: STONE, rock: 0x8d7a80, grass: 2.9 },
-  perch: { low: 0x2f7155, high: 0x86bd62, leaf: 0x7fd08a, leaf2: 0xc9e08a, earth: 0x8c7468, wall: STONE, rock: 0x8d7a80, grass: 2.9 },
+  hermit: { low: 0x6d6636, high: 0xcaa64a, leaf: 0xe9b04a, leaf2: 0xd98a3c, earth: 0x8c7468, wall: STONE, rock: 0x8d7a80, grass: 2.9 },
+  perch: { low: 0x5f6a3a, high: 0xb9ad56, leaf: 0xd8452e, leaf2: 0xf09a3a, earth: 0x8c7468, wall: STONE, rock: 0x8d7a80, grass: 2.9 },
   shrine: { low: 0x4a4f86, high: 0x8f82b4, leaf: 0x4b4a7c, leaf2: 0x6f669c, earth: 0x8c7468, wall: STONE, rock: 0x7a7094, grass: 2.9 },
   lastlight: { low: 0x6b3f4d, high: 0xc67a55, leaf: 0xe2604a, leaf2: 0xf4a25a, earth: 0x8c7468, wall: STONE, rock: 0x8d6a68, grass: 2.9 },
 };
@@ -1007,7 +1007,7 @@ function underOf(i: Isle) {
   const face = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, k: number) => {
     for (const v of [a, b, c]) pos.push(v.x, v.y, v.z);
     const f = 0.86 + rnd() * 0.28;
-    c1.set(LOOKS[i.id]?.rock ?? 0x8d7a80).lerp(c2.set(0x4a4668), Math.min(1, k * 1.5)).multiplyScalar(f);
+    c1.set(LOOKS[i.id]?.rock ?? 0x8d7a80).lerp(c2.set(0x474250), Math.min(1, k * 1.5)).multiplyScalar(f);
     for (let v = 0; v < 3; v++) col.push(c1.r, c1.g, c1.b);
   };
   for (let n = 0; n < levels; n++) {

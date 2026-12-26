@@ -71,6 +71,14 @@ export class Heavens {
             vec3 cloud = mix(shade, lit, clamp((a - toward) * 3.2 + 0.42, 0.0, 1.0) * (1.0 - wet * 0.75));
             c = mix(c, cloud, thick * mix(0.62, 0.96, wet) * mix(1.0, 0.6, night));
           }
+          if (night > 0.02 && n.y > 0.03) {
+            // Green fire, a long way up: what the Beacon left behind it. You only see it when there's nothing brighter.
+            vec2 p = n.xz / (n.y + 0.3);
+            float bend = fbm(p * 0.8 + time * 0.004) * 2.6;
+            float veil = pow(0.5 + 0.5 * sin(p.x * 1.6 + p.y * 0.7 + bend * 2.4), 5.0) * (0.35 + 0.9 * fbm(p * vec2(5.0, 1.4) + bend + time * 0.012));
+            vec3 fire = mix(vec3(0.03, 0.42, 0.44), vec3(0.17, 0.10, 0.46), smoothstep(0.25, 0.8, n.y + bend * 0.08 - 0.1));
+            c += fire * veil * night * night * (1.0 - wet) * smoothstep(0.03, 0.3, n.y) * 0.85;
+          }
           gl_FragColor = vec4(c, 1.0);
           ${FINISH}
         }`,
@@ -82,13 +90,13 @@ export class Heavens {
     const rnd = seeded(321);
     const pts: number[] = [];
     const size: number[] = [];
-    while (size.length < 1500) {
+    while (size.length < 2200) {
       const y = rnd() ** 0.8;
       if (y < 0.06) continue;
       const a = rnd() * Math.PI * 2;
       const r = Math.sqrt(1 - y * y);
       pts.push(Math.cos(a) * r * 780, y * 780, Math.sin(a) * r * 780);
-      size.push(1 + rnd() ** 9 * 2.2);
+      size.push(1 + rnd() ** 7 * 2.6);
     }
     const stars = new THREE.Points(
       new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)).setAttribute('size', new THREE.Float32BufferAttribute(size, 1)),

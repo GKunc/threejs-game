@@ -19,7 +19,7 @@ const QUAY = -6.5;
 /** The amphitheatre: how far away it is, and where it starts and stops, in degrees. */
 const BOWL = { r: 44, from: 166, to: 328, bays: 28 };
 
-const TRAVERTINE = 0xd2bb96;
+const TRAVERTINE = 0xcdb894;
 const WORN = 0xb39c7c;
 const DARK = 0x8a7860;
 const BASTION = 0xa8947a;
@@ -27,7 +27,13 @@ const CLAY = [0xa9694c, 0x99593f, 0xb47a58, 0x8d5540, 0xad8060];
 const WALLS = [0xd9bd8e, 0xcea57c, 0xe2d2ae, 0xc4957a, 0xe8dfc8, 0xd3b48e, 0xbd8a6c, 0xdfc8a0, 0xd8b377, 0xe4d6b8];
 const SHUTTERS = [0x47695a, 0x3f5f78, 0x6b4a34, 0x55704a, 0x7a3b30];
 const HOLE = 0x1c1a26;
-const LEAF = [0x4b5a2c, 0x5a6a34, 0x42522c];
+const LEAF = [0x33452c, 0x3f5230, 0x2c3d28];
+/** What has got into the walls goes red before anything else does. */
+const CREEPER = [0xb03a22, 0xd9862a, 0x8a2c1c, 0xc9592a];
+/** Somebody's home. */
+const LIT = 0xffb45c;
+/** The glass in the lanterns between the arches. */
+const TEAL = 0x57e6d6;
 
 const rad = THREE.MathUtils.degToRad;
 const { smoothstep, lerp } = THREE.MathUtils;
@@ -85,11 +91,16 @@ function fluted(bottom: number, top: number, h: number, flutes: number, cut = 0.
 const face = (w: number, long: number) => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -w / 2, 0, long, w / 2, 0, long], 3));
 
 export interface Fall { x: number; y: number; z: number; turn: number; wide: number }
+export interface Rooted { x: number; y: number; z: number; turn: number; size: number }
 export interface Streets {
   /** What you fight on and among, then the amphitheatre, then the town a slice at a time. */
   near: THREE.BufferGeometry; bowl: THREE.BufferGeometry[]; blocks: THREE.BufferGeometry[];
   land: THREE.BufferGeometry; boats: Array<{ g: THREE.BufferGeometry; x: number; z: number; turn: number }>;
   falls: Fall[];
+  /** Windows with somebody behind them and lanterns with something in them: whatever shines by itself. */
+  lights: THREE.BufferGeometry;
+  lanterns: Array<{ x: number; y: number; z: number }>;
+  trees: Rooted[];
 }
 export const streetsOf = () => once('town', () => new Builders().streets);
 
@@ -100,6 +111,11 @@ class Builders {
   private readonly bowl = [62, 63, 64, 65].map((n) => new Masonry(n));
   private readonly blocks = Array.from({ length: 8 }, (_, n) => new Masonry(70 + n));
   private readonly falls: Fall[] = [];
+  private readonly lights = new Masonry(80);
+  private readonly lanterns: Streets['lanterns'] = [];
+  private readonly trees: Rooted[] = [];
+  /** Who's at home. Asked separately, so that it changes nothing else. */
+  private readonly home = seeded(1717);
   private readonly rnd = seeded(808);
 
   constructor() {
@@ -114,7 +130,7 @@ class Builders {
     this.greenery();
     this.streets = {
       near: this.near.build(), bowl: this.bowl.map((b) => b.build()), blocks: this.blocks.filter((b) => !b.empty).map((b) => b.build()),
-      land: land(), boats: this.fleet(), falls: this.falls,
+      land: land(), boats: this.fleet(), falls: this.falls, lights: this.lights.build(), lanterns: this.lanterns, trees: this.trees,
     };
   }
 
@@ -195,6 +211,7 @@ class Builders {
           put(arc(r, r + (key ? 0.7 : 0.52), (k / 13) * Math.PI + 0.006, ((k + 1) / 13) * Math.PI - 0.006, key ? 1.12 : 1, 1), k % 2 ? TRAVERTINE : 0xc6ae89);
         }
       });
+      this.lantern(m.clone().multiply(at(0, r - 0.06, 0)));
       if (kind === 'bare') continue;
       const top = r + 0.95;
       this.made(w, Stuff.ashlar, () => { put(opening(span + 0.04, top, r * 2 + 0.5, 0.01, 0.8, 16).translate(0, 0, 0.4), TRAVERTINE); });
@@ -205,6 +222,26 @@ class Builders {
         for (let x = -span / 2 + 0.6; x < span / 2 - 0.5; x += 0.95) if (this.rnd() < 0.42) put(new THREE.BoxGeometry(0.9, 0.3 + this.rnd() * 0.5, 0.7), WORN, at(x, top + 0.62, 0, (this.rnd() - 0.5) * 0.1), 0.05);
       });
     }
+  }
+
+  /** On a chain from the middle of an arch: an iron cage with a point at both ends, and green fire in it. */
+  private lantern(m: THREE.Matrix4) {
+    const w = this.near;
+    const iron = 0x2c2a3a;
+    const put = (g: THREE.BufferGeometry, k: THREE.Matrix4, to = w, color = iron) => to.add(g, color, m.clone().multiply(k), 0, 0.04);
+    const down = 1.7;
+    this.made(w, Stuff.metal, () => {
+      put(new THREE.CylinderGeometry(0.018, 0.018, down, 5), at(0, -down / 2, 0));
+      put(new THREE.TorusGeometry(0.07, 0.016, 5, 10), at(0, -down, 0));
+      put(new THREE.ConeGeometry(0.27, 0.24, 6), at(0, -down - 0.2, 0));
+      put(new THREE.CylinderGeometry(0.29, 0.25, 0.05, 6), at(0, -down - 0.34, 0));
+      put(new THREE.CylinderGeometry(0.2, 0.24, 0.06, 6), at(0, -down - 0.92, 0));
+      put(new THREE.ConeGeometry(0.14, 0.2, 6), at(0, -down - 1.03, 0, 0, Math.PI));
+      for (let i = 0; i < 6; i++) put(new THREE.CylinderGeometry(0.016, 0.016, 0.56, 4), at(Math.sin((i / 6) * 6.283) * 0.22, -down - 0.62, Math.cos((i / 6) * 6.283) * 0.22));
+    });
+    put(new THREE.CylinderGeometry(0.19, 0.17, 0.52, 6), at(0, -down - 0.62, 0), this.lights, TEAL);
+    const p = new THREE.Vector3(0, -down - 0.62, 0).applyMatrix4(m);
+    this.lanterns.push({ x: p.x, y: p.y, z: p.z });
   }
 
   /** Four pieces of a far bigger column. People stand on them. */
@@ -439,6 +476,7 @@ class Builders {
         continue;
       }
       put(undefined, new THREE.BoxGeometry(0.86, 1.35, 0.08), HOLE, at(px, py, deep / 2 + 0.005));
+      if (this.home() < (much ? 0.42 : 0.3)) this.window(m.clone().multiply(at(px, py, deep / 2 + 0.05)), 0.78, 1.26, much > 0);
       if (much < 1) continue;
       put(Stuff.stone, new THREE.BoxGeometry(1.15, 0.12, 0.26), TRAVERTINE, at(px, py - 0.74, deep / 2 + 0.06));
       const ajar = this.rnd() * 0.5;
@@ -448,12 +486,26 @@ class Builders {
       put(Stuff.ashlar, new THREE.BoxGeometry(wide + 0.14, 2.9, deep + 0.14), WORN, at(0, -0.65, 0));
       put(Stuff.stone, new THREE.BoxGeometry(wide + 0.24, 0.18, deep + 0.24), TRAVERTINE, at(0, h - 0.1, 0));
       // The sides have a few windows as well.
-      for (const s of [-1, 1]) for (let f = 1; f < floors; f++) put(undefined, new THREE.BoxGeometry(0.08, 1.2, 0.8), HOLE, at((s * wide) / 2, 1.95 + f * 2.9, (this.rnd() - 0.5) * deep * 0.5));
+      for (const s of [-1, 1]) for (let f = 1; f < floors; f++) {
+        const k = at((s * wide) / 2, 1.95 + f * 2.9, (this.rnd() - 0.5) * deep * 0.5);
+        put(undefined, new THREE.BoxGeometry(0.08, 1.2, 0.8), HOLE, k);
+        if (this.home() < 0.4) this.window(m.clone().multiply(k).multiply(at(s * 0.045, 0, 0, (s * Math.PI) / 2)), 0.72, 1.12, false);
+      }
     }
     if (this.rnd() < 0.7) {
       const [cx, cz] = [(this.rnd() - 0.5) * wide * 0.7, (this.rnd() < 0.5 ? -1 : 1) * deep * 0.22];
       put(Stuff.plaster, new THREE.BoxGeometry(0.7, 2.6, 0.7), wall, at(cx, h + 1.2, cz));
       put(Stuff.stone, new THREE.BoxGeometry(0.95, 0.14, 0.95), color, at(cx, h + 2.6, cz));
+    }
+  }
+
+  /** Lamplight behind leaded glass. Close to, you can count the panes. */
+  private window(m: THREE.Matrix4, wide: number, high: number, leaded: boolean) {
+    const [across, up] = leaded ? [2, 3] : [1, 1];
+    const gap = leaded ? 0.05 : 0;
+    const tone = new THREE.Color(LIT).multiplyScalar(0.75 + this.home() * 0.45).getHex();
+    for (let i = 0; i < across; i++) for (let j = 0; j < up; j++) {
+      this.lights.add(new THREE.PlaneGeometry(wide / across - gap, high / up - gap), tone, m.clone().multiply(at(((i + 0.5) / across - 0.5) * wide, ((j + 0.5) / up - 0.5) * high, 0)), 0, 0.12);
     }
   }
 
@@ -521,7 +573,7 @@ class Builders {
     this.made(w, Stuff.slate, () => { w.add(new THREE.ConeGeometry(2.7, 2.4, 16), 0x6d9080, at(bx, BED + 32.3, bz)); });
   }
 
-  /** Cypresses, umbrella pines, and whatever has taken root in the walls. */
+  /** Cypresses, whatever sheds its leaves this time of year, and what has taken root in the walls. */
   private greenery() {
     const cypress = (x: number, z: number, h: number) => {
       const w = this.blockAt(x, z);
@@ -529,21 +581,17 @@ class Builders {
       this.made(w, Stuff.turf, () => { w.add(new THREE.BufferGeometry().copy(g), this.pick(LEAF), at(x, heightAt(x, z) + 0.5, z, this.rnd() * 6), h * 0.017, 0.12); });
       this.made(w, Stuff.bark, () => { w.post(0.2, 0.16, 1.2, 6, x, heightAt(x, z) - 0.3, z, 0x5e4a3a); });
     };
-    const pine = (x: number, z: number, h: number) => {
-      const w = this.blockAt(x, z);
-      const y = heightAt(x, z);
-      this.made(w, Stuff.bark, () => {
-        w.add(rod([0, -0.5, 0], [0.5, h * 0.8, 0.2], 0.36, 0.2, 7), 0x6e5040, at(x, y, z));
-        for (let i = 0; i < 4; i++) w.add(rod([0.45, h * 0.66, 0.2], [Math.cos(i * 1.7) * h * 0.24, h * 0.88, Math.sin(i * 1.7) * h * 0.24], 0.14, 0.07, 5), 0x6e5040, at(x, y, z));
-      });
-      this.made(w, Stuff.turf, () => { for (let i = 0; i < 5; i++) w.add(new THREE.IcosahedronGeometry(h * 0.23, 2), this.pick(LEAF), at(x + (i ? Math.cos(i * 1.57) * h * 0.21 : 0), y + h * (0.91 + this.rnd() * 0.06), z + (i ? Math.sin(i * 1.57) * h * 0.21 : 0), i, 0, [1, 0.44, 1]), h * 0.028, 0.1); });
-    };
     for (let i = 0; i < 150; i++) {
       const [deg, r] = [this.rnd() * 262 + 166, 50 + this.rnd() ** 0.8 * 190];
       const [x, z] = spot(deg, r);
       if (heightAt(x, z) < QUAY - 0.4 || (r < 58 && deg < 342) || this.taken.some(([a, b, c]) => Math.hypot(a - x, b - z) < c)) continue;
       // In rows, the way people plant them.
-      if (i % 3) for (let k = 0; k < 3; k++) cypress(x + k * 2.6, z + k * 1.1, 7 + this.rnd() * 6); else pine(x, z, 9 + this.rnd() * 5);
+      if (i % 3) for (let k = 0; k < 3; k++) cypress(x + k * 2.6, z + k * 1.1, 7 + this.rnd() * 6); else this.trees.push({ x, y: heightAt(x, z), z, turn: this.rnd() * 6.28, size: 0.85 + this.rnd() * 0.5 });
+    }
+    // And a row of them on the quay, so that there's something to sit under.
+    for (let deg = 346; deg < 416; deg += 7.5) {
+      const [x, z] = spot(deg + this.home() * 3, 38.6);
+      if (heightAt(x, z) > QUAY - 0.6) this.trees.push({ x, y: heightAt(x, z), z, turn: this.home() * 6.28, size: 0.72 + this.home() * 0.26 });
     }
     const { r, from, to } = BOWL;
     for (let i = 0; i < 44; i++) {
@@ -562,7 +610,7 @@ class Builders {
   /** Ivy, hanging down a wall from a ledge in strands of different lengths. */
   private creeper(w: Masonry, m: THREE.Matrix4, wide: number, long: number) {
     const strands = Array.from({ length: Math.ceil(wide * 2.2) }, (_, i, all = Math.ceil(wide * 2.2)) => ({ x: ((i + this.rnd()) / all - 0.5) * wide, long: long * (0.3 + this.rnd() * 0.7) }));
-    for (const color of LEAF) {
+    for (const color of CREEPER) {
       const pos: number[] = [];
       for (const s of strands) for (let y = this.rnd() * 0.1; y < s.long; y += 0.1 + this.rnd() * 0.12) {
         const size = 0.15 + this.rnd() * 0.17 * (1.3 - y / s.long);
@@ -623,7 +671,7 @@ function land() {
   g.computeVertexNormals();
   const normal = g.attributes.normal;
   const color = new Float32Array(pos.length);
-  const [c, paved, dry, green, rock] = [new THREE.Color(), new THREE.Color(0xb3a084), new THREE.Color(0xa3935a), new THREE.Color(0x66733a), new THREE.Color(0xa08a70)];
+  const [c, paved, dry, green, rock] = [new THREE.Color(), new THREE.Color(0xb3a084), new THREE.Color(0xb48a48), new THREE.Color(0x7d6f34), new THREE.Color(0xa08a70)];
   for (let i = 0; i < pos.length / 3; i++) {
     const [x, y, z] = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
     const r = Math.hypot(x, z);

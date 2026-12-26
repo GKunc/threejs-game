@@ -25,12 +25,19 @@ interface Cut {
   hem: number; flare: number; folds: number;
   /** Reed-edged: strips of different lengths. */
   ragged?: boolean;
+  /** How far down it has been torn: below that, it's in strips that fly about on their own. */
+  torn?: number;
   main: number;
   /** Bands of another colour, from and to as a share of the way down. */
   bands?: Array<[from: number, to: number, color: number]>;
 }
 /** The colour of the robe under each, and the cut of what goes over it. Without a wool it's whatever they had on. */
-const GARBS: Record<string, { wool: number; cloak?: Cut; cape?: Cut }> = {
+const GARBS: Record<string, { wool?: number; cloak?: Cut; cape?: Cut }> = {
+  // White, because it's dyed after it's cut: every monk's is a different blue.
+  novice: {
+    cloak: { hem: 0.3, flare: 1.2, folds: 1.35, torn: 0.6, main: 0xffffff },
+    cape: { hem: 1.37, flare: 0.94, folds: 0.6, main: 0xe4e4e4, bands: [[0.9, 1, 0xffd58a]] },
+  },
   marsh: { wool: 0x7a7654, cloak: { hem: 0.5, flare: 1.05, folds: 1.3, ragged: true, main: 0x64784f } },
   ferry: {
     wool: 0x8f9298,
@@ -42,7 +49,7 @@ const GARBS: Record<string, { wool: number; cloak?: Cut; cape?: Cut }> = {
   pilgrim: { wool: 0xd9ceb8, cloak: { hem: 0.4, flare: 1.1, folds: 1.1, main: 0xe6dcc6 }, cape: { hem: 1.36, flare: 0.86, folds: 0.4, main: 0xd8ccb2 } },
   ember: { wool: 0x37323a, cloak: { hem: 0.44, flare: 1.15, folds: 1.25, main: 0x2e2931, bands: [[0.95, 1, 0x140f12]] }, cape: { hem: 1.38, flare: 0.92, folds: 0.6, main: 0x38323c } },
 };
-export const woolOf = (garb: string | undefined, wool: number) => (garb && GARBS[garb]?.wool) || wool;
+export const woolOf = (garb: string | undefined, wool: number) => GARBS[garb ?? '']?.wool ?? wool;
 export const isCloaked = (garb: string | undefined) => !!garb && !!GARBS[garb]?.cloak;
 
 const ease = (a: number, b: number, x: number) => {
@@ -72,6 +79,8 @@ const side = (v: number) => 0.42 * ease(0.02, 0.16, v) - 0.3 * ease(0.3, 1, v);
 const shadeOf = (fold: number, v: number) => 0.88 + fold * 0.24 - (v > 0.985 ? 0.1 : 0);
 const colorAt = (cut: Cut, v: number) => cut.bands?.find(([from, to]) => v >= from && v <= to)?.[2] ?? cut.main;
 
+/** A torn cloak: how many strips, and how many columns there are in each. */
+const [STRIPS, WIDE] = [11, 5];
 const cloakGeometry = (key: string, cut: Cut) => once(`cloak-${key}`, () => {
   const [across, rows] = [56, 22];
   const pos: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [], tris: number[] = [];
@@ -86,15 +95,25 @@ const cloakGeometry = (key: string, cut: Cut) => once(`cloak-${key}`, () => {
       const long = 0.9 + ((strip * 37) % 11) / 90;
       v = 0.82 + ((v - 0.82) / 0.18) * (long - 0.82) * ((u * 19) % 1 > 0.86 && j === rows ? 0.35 : 1);
     }
+    let across_ = u, own = 0;
+    if (cut.torn && v > cut.torn) {
+      const strip = Math.min(STRIPS - 1, Math.floor(i / WIDE)), last = strip === STRIPS - 1 ? across + 1 - STRIPS * WIDE : 0;
+      own = ((strip * 37 + 5) % 11) / 10;
+      const down = (v - cut.torn) / (1 - cut.torn), middle = (strip * WIDE + (WIDE - 1 + last) / 2) / across;
+      // Narrower towards the end, and no two of them as long.
+      across_ = middle + (u - middle) * (1 - down ** 1.6 * (0.1 + own * 0.4));
+      v = cut.torn + (v - cut.torn) * (0.62 + own * 0.38);
+    }
     const s = side(v);
-    const a = s + u * (Math.PI - s * 2);
-    const [x, y, z] = cloakAt(cut, a, v);
+    const a = s + across_ * (Math.PI - s * 2);
+    const [x, y, z] = cloakAt(cut, a, v, cut.torn && v > cut.torn ? (v - cut.torn) * (own - 0.4) * 0.09 : 0);
     pos.push(x, y, z);
     const fold = (Math.sin(a * 9 + 0.5) * 0.6 + Math.sin(a * 15 + 2.3) * 0.4) * ease(0.1, 0.9, v);
-    c.set(colorAt(cut, j / rows)).multiplyScalar(shadeOf(fold, v) * (cut.ragged ? 0.9 + ((Math.floor(u * 19) * 53) % 7) / 32 : 1));
+    c.set(colorAt(cut, j / rows)).multiplyScalar(shadeOf(fold, v) * (cut.ragged ? 0.9 + ((Math.floor(u * 19) * 53) % 7) / 32 : cut.torn ? 1 - own * 0.16 : 1));
     col.push(c.r, c.g, c.b);
     pushWeights(cloakWeights(x, v), si, sw);
-    if (j < rows && i < across) {
+    const slit = cut.torn && (j + 1) / rows > cut.torn && i % WIDE === WIDE - 1 && i < WIDE * (STRIPS - 1);
+    if (j < rows && i < across && !slit) {
       const p = j * (across + 1) + i;
       tris.push(p, p + across + 1, p + 1, p + 1, p + across + 1, p + across + 2);
     }
@@ -317,15 +336,17 @@ export function dress(garb: string | undefined, quilt: number, wool: number, fit
     if (quilt > 2) fit.wear(platesPiece(), fit.cloth(0xffffff, 0.4, { metalness: 0.8 }), true);
   }
   if (!g || !garb) return;
+  // Night and deep water, with a little of their own colour in it.
+  const dyed = garb === 'novice' ? new THREE.Color(0x15505f).lerp(fit.dye, 0.09) : 0xffffff;
   if (g.cloak) {
-    const m = fit.cloth(0xffffff, 0.95, both);
+    const m = fit.cloth(dyed, 0.95, both);
     fit.overLegs(m, 0.045);
     fit.wear(cloakGeometry(garb, g.cloak), m, true);
     if (garb === 'pilgrim') {
-      const dyed = fit.cloth(fit.dye, 0.85, { ...both, emissive: fit.dye, emissiveIntensity: 0.08 });
-      fit.overLegs(dyed, 0.052);
-      fit.wear(bandOn(garb, g.cloak, 0.86, 0.95), dyed);
-      fit.wear(flameOn(garb, g.cloak), dyed);
+      const bright = fit.cloth(fit.dye, 0.85, { ...both, emissive: fit.dye, emissiveIntensity: 0.08 });
+      fit.overLegs(bright, 0.052);
+      fit.wear(bandOn(garb, g.cloak, 0.86, 0.95), bright);
+      fit.wear(flameOn(garb, g.cloak), bright);
     }
     if (garb === 'ember') {
       const lit = fit.glow();
@@ -334,5 +355,5 @@ export function dress(garb: string | undefined, quilt: number, wool: number, fit
     }
   }
   if (garb === 'pedlar') fit.wear(packGeometry(), fit.cloth(0xffffff, 0.8, both), true);
-  if (g.cape) fit.wear(capeGeometry(garb, g.cape), fit.cloth(0xffffff, 0.95, both), true);
+  if (g.cape) fit.wear(capeGeometry(garb, g.cape), fit.cloth(dyed, 0.95, both), true);
 }

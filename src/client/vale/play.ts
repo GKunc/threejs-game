@@ -38,7 +38,7 @@ export class ValePlay {
   readonly save: ValeSave;
   saga?: Saga;
   private readonly speech: Speech;
-  private readonly overlay = new Overlay();
+  private readonly overlay = new Overlay(this.land);
   private panel: 'board' | Shop | '' = '';
   private listenTap = false;
   private lastSave = 0;
@@ -196,7 +196,7 @@ export class ValePlay {
     saga.busy = !!this.panel || !$('ending').hidden;
     a.controls.still = this.reading;
     saga.listening = !this.reading && (a.controls.isDown('KeyV') || this.listenTap);
-    this.overlay.update(saga, dt, a.controls.yaw, this.reading);
+    this.overlay.update(saga, dt, a.controls.yaw, this.reading, a.stage.camera);
     const hart = saga.has('hart');
     if (isTouch) $('deed-hart').hidden = !hart;
     this.lastSave += dt;

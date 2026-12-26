@@ -203,8 +203,8 @@ export class Stage {
     const open = where !== 'isles';
     this.arena.show(!open);
     if (outdoors) this.scene.fog = outdoors.fog;
-    this.bloom.strength = open ? 0.42 : 0.6;
-    this.bloom.threshold = open ? 0.9 : 0.82;
+    this.bloom.strength = open ? 0.5 : 0.66;
+    this.bloom.threshold = open ? 0.86 : 0.8;
     Object.assign(this.camera, open ? { near: 0.15, far: 1500 } : { near: 0.1, far: 900 });
     this.camera.updateProjectionMatrix();
     this.hold();
@@ -251,7 +251,7 @@ export class Stage {
       this.mirror.update(this.renderer);
       const o = this.outdoors;
       this.lens.render(this.scene, this.camera, o?.sun ?? this.arena.sun, {
-        dt, time: t, bright: this.bright * (o ? 0.92 : 1.05), water: o?.water ?? 0, level: o?.level ?? 0, ripples: o?.ripples ?? null, soft: this.soft, focus: Math.max(1, this.subject), bloom: o ? 0.055 + airy.night * 0.05 : 0.075,
+        dt, time: t, bright: this.bright * (o ? 0.92 : 1.05), water: o?.water ?? 0, level: o?.level ?? 0, ripples: o?.ripples ?? null, soft: this.soft, focus: Math.max(1, this.subject), bloom: o ? 0.085 + airy.night * 0.05 : 0.095,
       });
     } else this.composer.render(dt);
     this.adapt();

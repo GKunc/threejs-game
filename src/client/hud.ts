@@ -13,10 +13,10 @@ export const $ = <T extends Element = HTMLElement>(id: string) => document.getEl
 type Power = [name: string, key: string, cost: keyof typeof COST, bit: number];
 const POWERS: Power[] = [
   ['Push', 'Q', 'push', Key.Push], ['Pull', 'E', 'pull', Key.Pull],
-  ['Throw blade', 'F', 'throw', Key.Throw], ['Dash', 'Shift', 'dash', Key.Dash],
+  ['Throw', 'F', 'throw', Key.Throw], ['Dash', 'Shift', 'dash', Key.Dash],
 ];
 
-/** What each of them looks like on a small square. */
+/** What each of them looks like on a small medal. */
 const SIGNS: Record<string, string> = {
   push: 'M4 12h9M9 7l5 5-5 5M17 5v14M20.5 7.5v9',
   pull: 'M20 12h-9M15 7l-5 5 5 5M7 5v14M3.5 7.5v9',
@@ -71,6 +71,7 @@ const CONTROLS: Array<[keys: string[], what: string, move?: Move | 'match' | 'so
     [['F'], 'Throw your blade; it comes back', 'throw'], [['E'], 'Talk, take, open, sit down', 'vale'], [['X'], 'Call the hart, get on, get off', 'vale'],
     [['V'], 'Hold to hear where the embers have been', 'vale'], [['H'], 'Drink a draught', 'vale'], [['Tab'], 'Map, skills, blades and robes', 'solo'], [['Tab'], 'Standings', 'match'], [['Esc'], 'Release the mouse']];
 
+const put = (id: string, text: string) => { if ($(id).textContent !== text) $(id).textContent = text; };
 const keycap = (name: string) => {
   const kbd = document.createElement('kbd');
   kbd.textContent = name;
@@ -104,11 +105,13 @@ export class Hud {
   private readonly foe = { name: '', since: 0, says: 0 };
   private list: Power[] = [];
   private powers: HTMLElement[] = [];
+  private costs: HTMLElement[] = [];
   private lastGoal = '';
   private bannerTimer = 0;
   private waiting: Array<[string, number, string, boolean]> = [];
   private points = -1;
   private lastTime?: string;
+  private tint = '';
   private readonly radar = new Radar($('radar').querySelector('canvas')!);
   /** Everybody in the match, along the top, and what it says about them there. */
   private readonly faces = new Map<number, { li: HTMLElement; now: string }>();
@@ -147,11 +150,14 @@ export class Hud {
       return can(move);
     });
     this.list = [...extra, ...powers];
-    this.powers = this.list.map(([name, key, cost]) => {
+    this.costs = this.list.map(() => document.createElement('small'));
+    this.powers = this.list.map(([name, key, cost], i) => {
       const li = document.createElement('li');
       const said = document.createElement('span');
+      const how = document.createElement('div');
       said.textContent = name;
-      li.append(sign(SIGNS[cost]), said, keycap(key));
+      how.append(keycap(key), this.costs[i]);
+      li.append(sign(SIGNS[cost]), said, how);
       return li;
     });
     $('powers').replaceChildren(...this.powers);
@@ -198,11 +204,8 @@ export class Hud {
     });
     const me = players.find((p) => p.id === s.id);
     if (!me) return;
-    const put = (id: string, text: string) => { if ($(id).textContent !== text) $(id).textContent = text; };
     put('hp', String(Math.max(0, Math.ceil(me.hp))));
     put('who', s.roster.get(s.id)?.name ?? '');
-    put('charge', String(Math.floor(me.focus)));
-    $('hud').style.setProperty('--mine', PALETTE[s.roster.get(s.id)?.color ?? 0].tint);
     const near = this.radar.draw(me, players.filter((p) => p !== me && isAlive(p)).map((p) => ({ x: p.x, z: p.z, yaw: p.yaw, color: PALETTE[s.roster.get(p.id)?.color ?? 0].tint })), yaw);
     put('nearest', near < Infinity ? `${Math.round(near)} m` : '');
   }
@@ -219,9 +222,15 @@ export class Hud {
       this.health.show(me.hp / me.maxHp);
       $('health').classList.toggle('low', me.hp <= 30);
       ($('focus').firstElementChild as HTMLElement).style.transform = `scaleX(${me.focus / 100})`;
+      // The same again, as how full the lantern is. It burns in the colour of your blade.
+      $('oil').style.transform = `translateY(${(1 - me.focus / 100) * 60}px)`;
+      const tint = PALETTE[s.roster.get(s.id)?.color ?? 0].tint;
+      if (tint !== this.tint) $('hud').style.setProperty('--mine', this.tint = tint);
       $('focus').classList.toggle('short', me.focus < COST.dash);
       this.list.forEach(([, , cost, key], i) => {
-        const spent = me.focus < costOf(me, cost) || ((key & (Key.Throw | Key.SpecialA | Key.SpecialB)) !== 0 && cost !== 'heave' && !me.blade);
+        const price = costOf(me, cost);
+        if (this.costs[i].textContent !== String(price)) this.costs[i].textContent = String(price);
+        const spent = me.focus < price || ((key & (Key.Throw | Key.SpecialA | Key.SpecialB)) !== 0 && cost !== 'heave' && !me.blade);
         this.powers[i].classList.toggle('spent', spent);
         this.thumbs.get(key)?.classList.toggle('spent', spent);
       });

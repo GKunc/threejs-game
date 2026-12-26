@@ -30,6 +30,20 @@ export const SWAY = /* glsl */ `
   transformed.z += sin(gustT * 0.8 + 1.0) * up * up * 0.14 * wind;
   transformed += sin(time * vec3(3.1, 3.7, 2.6) + position.yzx * 3.0 + rootAt.x) * 0.028 * wind * uv.y;`;
 
+/** What the time of year has done to a tree: most are gold, some are amber or red, and here and there one hasn't noticed. */
+export const TURNING = /* glsl */ `
+  vec3 turning(vec2 at, float much) {
+    float h = fract(sin(dot(at, vec2(12.9, 78.2))) * 437.5), g = fract(h * 57.3);
+    // Some corners of a wood go red all at once.
+    float red = 0.27 + 0.2 * sin(at.x * 0.031 + 1.3) * sin(at.y * 0.037);
+    vec3 c = mix(vec3(0.98, 1.16, 0.95), vec3(1.0, 0.62, 0.62), g * g);
+    if (h < red) c = mix(vec3(0.80, 0.085, 0.42), vec3(1.05, 0.25, 0.40), g);
+    if (h > 0.94) c = vec3(0.40, 0.66, 1.0);
+    return mix(vec3(1.0), c, much);
+  }`;
+/** How much of that each kind does. A fir doesn't, and a birch is only ever gold. */
+export const TURNS: Record<TreeKind, number> = { pine: 0, broad: 1, birch: 0.22, dead: 0 };
+
 /** How close something is to the line from the camera to you, less what it may be: below nothing, it's in the way. */
 export const IN_THE_WAY = /* glsl */ `
     vec3 line = feet + vec3(0.0, 1.3, 0.0) - cameraPosition;
@@ -49,32 +63,33 @@ const keepLeaves = (much: number) => /* glsl */ `#include <map_fragment>
 export interface Placing { key: string; uniforms: Record<string, THREE.IUniform>; head: string; normal: string; at: string }
 
 /** Sprigs of real leaves: lit by the sun, shaded by each other, and glowing when the light comes from behind. */
-export function sprigs(map: THREE.Texture, much = 1, placing?: Placing) {
+export function sprigs(map: THREE.Texture, much = 1, placing?: Placing, turns = 0) {
   const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.62 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, placing?.uniforms, { time: air.time, wind: air.wind, sunAt: air.sun, glow: air.glow, night: air.night, wet: air.wet, feet: air.feet });
-    s.vertexShader = `attribute float card; uniform float time, wind; varying vec3 seenAs; varying float shade; flat varying float vCard;\n${s.vertexShader}`;
+    s.vertexShader = `attribute float card; uniform float time, wind; varying vec3 seenAs; varying float shade; flat varying float vCard; flat varying vec3 vTurn;\n${TURNING}\n${s.vertexShader}`;
     if (placing) s.vertexShader = `${placing.head}\n${s.vertexShader}`.replace('#include <beginnormal_vertex>', placing.normal).replace('#include <begin_vertex>', `${placing.at}
-      vCard = card; shade = 0.82 + fract(seat.z * 91.7) * 0.36; seenAs = transformed;`);
+      vCard = card; shade = 0.82 + fract(seat.z * 91.7) * 0.36; seenAs = transformed; vTurn = turning(floor(seat.zz * 977.0), ${turns.toFixed(2)});`);
     else s.vertexShader = s.vertexShader
       .replace('#include <begin_vertex>', `${SWAY}
         vCard = card;
         #ifdef USE_INSTANCING
           shade = 0.84 + fract(sin(dot(instanceMatrix[3].xz, vec2(12.9, 78.2))) * 437.5) * 0.32;
+          vTurn = turning(instanceMatrix[3].xz, ${turns.toFixed(2)});
           seenAs = (instanceMatrix * vec4(transformed, 1.0)).xyz;
         #else
-          shade = 1.0; seenAs = transformed;
+          shade = 1.0; seenAs = transformed; vTurn = vec3(1.0);
         #endif`);
-    s.fragmentShader = `uniform vec3 sunAt, glow, feet; uniform float night, wet; varying vec3 seenAs; varying float shade; flat varying float vCard;\n${s.fragmentShader}`
+    s.fragmentShader = `uniform vec3 sunAt, glow, feet; uniform float night, wet; varying vec3 seenAs; varying float shade; flat varying float vCard; flat varying vec3 vTurn;\n${s.fragmentShader}`
       // Whatever is between the camera and you goes a whole sprig at a time.
       .replace('#include <clipping_planes_fragment>', `{ ${IN_THE_WAY} if (gap < 0.2 + vCard * 1.5) discard; }`)
       .replace('#include <map_fragment>', keepLeaves(placing ? 0.14 : 0.3))
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb *= vec3(shade * 1.05, shade, shade * 0.9) * (1.0 - wet * 0.25);`)
+        diffuseColor.rgb *= vTurn * vec3(shade * 1.05, shade, shade * 0.9) * (1.0 - wet * 0.25);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.34, wet);')
       // What light there is under leaves has come through leaves.
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= vec3(1.16, 1.06, 0.66); reflectedLight.indirectSpecular *= 0.2;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse *= vec3(1.2, 1.02, 0.62); reflectedLight.indirectSpecular *= 0.2;')
       .replace('#include <opaque_fragment>', `
         vec3 looking = normalize(seenAs - cameraPosition);
         float through = pow(max(dot(looking, sunAt), 0.0), 3.0) * 0.8 + 0.16;
@@ -85,7 +100,7 @@ export function sprigs(map: THREE.Texture, much = 1, placing?: Placing) {
         #include <opaque_fragment>`);
   };
   m.defines = { ...m.defines, LEAVES: 1 };
-  const key = `sprigs ${much} ${placing?.key}`;
+  const key = `sprigs ${much} ${turns} ${placing?.key}`;
   m.customProgramCacheKey = () => key;
   return m;
 }
@@ -422,7 +437,7 @@ function fir(plain: boolean): [THREE.BufferGeometry, THREE.BufferGeometry] {
     limb(w, [V(0, y, 0), V(Math.cos(a * 2.3) * (0.5 + rnd() * 0.5), y - 0.08 - rnd() * 0.2, Math.sin(a * 2.3) * (0.5 + rnd() * 0.5))], 0.035, 0.012, 0x6a5a4c, 4);
   }
   const f = new Sprigs(rnd);
-  const [low, high, blue] = [new THREE.Color(0x3b4d2b), new THREE.Color(0x72843f), new THREE.Color(0x4a6340)];
+  const [low, high, blue] = [new THREE.Color(0x2c4030), new THREE.Color(0x5c7240), new THREE.Color(0x355446)];
   // The lowest boughs are above your head, or there'd be no walking in a wood.
   const tiers = plain ? 13 : 22;
   for (let i = 0; i < tiers; i++) {
@@ -497,11 +512,11 @@ function drowned(plain: boolean): [THREE.BufferGeometry, THREE.BufferGeometry] {
 const PLANS: Record<'broad' | 'birch', Plan> = {
   broad: {
     seed: 12, bark: 0x5e4a3a, trunk: [[0, -0.5, 0], [0.05, 0.6, 0.02], [0.13, 1.7, 0.05], [0.02, 3.2, 0.1], [0.12, 5.2, 0], [0, 7.2, 0.1]], thick: [0.5, 0.2], roots: 6,
-    limbs: 9, from: [2.5, 6.4], crown: { at: [0, 6.35, 0], r: [4.1, 3.35, 4.1] }, sprigs: 9, long: 0.92, hang: 0.1, colors: [0x56762c, 0x6c8a36, 0x80923d, 0x4b6a2a],
+    limbs: 9, from: [2.5, 6.4], crown: { at: [0, 6.35, 0], r: [4.1, 3.35, 4.1] }, sprigs: 9, long: 0.92, hang: 0.1, colors: [0xf2b02c, 0xffc845, 0xe89a22, 0xf7bb38],
   },
   birch: {
     seed: 21, bark: 0xd8d2c8, smooth: true, trunk: [[0, -0.4, 0], [0.1, 2.4, 0], [-0.05, 5, 0.1], [0.06, 7.6, 0.02], [0.1, 9.7, 0]], thick: [0.19, 0.045], roots: 0,
-    limbs: 11, from: [3.3, 9], crown: { at: [0, 6.6, 0], r: [1.95, 3.7, 1.95] }, sprigs: 7, long: 0.7, hang: 0.75, colors: [0xcf9a30, 0xdcae3e, 0xbf9434, 0xa6973c],
+    limbs: 11, from: [3.3, 9], crown: { at: [0, 6.6, 0], r: [1.95, 3.7, 1.95] }, sprigs: 7, long: 0.7, hang: 0.75, colors: [0xf6bb30, 0xffce4c, 0xe8a428, 0xd9b83e],
   },
 };
 
@@ -529,7 +544,7 @@ export function richTrees(): Record<TreeKind, Form> {
   const bark = trunks();
   const shapes = richShapes();
   const form = (kind: TreeKind, much = 1): Form => {
-    const leaves = sprigs(maps[kind], much);
+    const leaves = sprigs(maps[kind], much, undefined, TURNS[kind]);
     const parts = ([f, w]: Two): Parts => [[f, leaves], [w, bark]];
     return { full: parts(shapes[kind].full), light: parts(shapes[kind].light), shade: sprigShade(maps[kind]) };
   };
