@@ -45,6 +45,8 @@ const stage = new Stage($<HTMLCanvasElement>('view'), isTouch);
 const effects = new Effects(stage.scene);
 const guides = new Guides(stage.scene);
 const inTheValley = Promise.all([valley, rich(stage.level) && ordered(LUSH)]);
+// Nobody waits for the map, but it had better be there before somebody opens it.
+void inTheValley.then(() => ordered(['engraving']));
 prepareLooks();
 const sound = new Sound();
 const controls = new Controls($<HTMLCanvasElement>('view'), $('touch'), $('stick'));

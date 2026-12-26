@@ -247,19 +247,21 @@ export class Fighter {
     m.position.copy(joint(bone)).negate();
     m.castShadow = true;
     this.person.bones[bone].add(m);
+    return m;
   }
 
   /** A little of the sea light in a cage, on the belt. Yours is bright enough to see by. */
   private hang(bright: boolean) {
     const [x, y, z] = [-0.215, 0.83, -0.075];
     const brass = 0xc9a352;
-    this.fix(Bone.Hips, metal, (w) => {
+    const cage = this.fix(Bone.Hips, metal, (w) => {
       w.add(new THREE.ConeGeometry(0.043, 0.036, 6), brass, at(x, y + 0.062, z));
       w.add(new THREE.CylinderGeometry(0.041, 0.034, 0.014, 6), brass, at(x, y - 0.05, z));
       w.add(new THREE.TorusGeometry(0.014, 0.004, 4, 10), brass, at(x, y + 0.092, z));
       for (let n = 0; n < 6; n++) { const a = (n / 6) * Math.PI * 2; w.add(new THREE.CylinderGeometry(0.0032, 0.0032, 0.1, 4), brass, at(x + Math.cos(a) * 0.036, y, z + Math.sin(a) * 0.036)); }
     });
-    this.fix(Bone.Hips, seaLight, (w) => w.add(new THREE.SphereGeometry(0.03, 10, 8), 0x46dccb, at(x, y, z, 0, 0, [1, 1.35, 1])));
+    const flame = this.fix(Bone.Hips, seaLight, (w) => w.add(new THREE.SphereGeometry(0.03, 10, 8), 0x46dccb, at(x, y, z, 0, 0, [1, 1.35, 1])));
+    this.small.push(cage, flame);
     if (!bright) return;
     const l = new THREE.PointLight(0x46dccb, 1.5, 3.6, 1.8);
     l.position.set(x * 1.5, y, z - 0.12).sub(joint(Bone.Hips));
@@ -329,7 +331,10 @@ export class Fighter {
     this.far = distance > (this.far ? 17 : 20);
     this.close = distance < (this.close ? 9 : 7.5);
     this.person.seen(this.far, this.close);
+    for (const m of this.small) m.visible = !this.far;
   }
+  /** What nobody could make out from a distance. */
+  private readonly small: THREE.Object3D[] = [];
   private far = false;
   private close = false;
 
