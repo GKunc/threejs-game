@@ -5,6 +5,7 @@ import type { Dress } from '../shared/protocol';
 import { Masonry, at } from './masonry';
 import { CALM as CALM_MOOD, type Mood, burning, crust, hot, metal, spike } from './vale/ember';
 import { seeded } from '../solo/isles';
+import { Flip } from './flip';
 import { ANKLE, Gait, type Going, type Placed, TOO_FAST } from './gait';
 import { Bone, GRIP, JOINTS, LENGTHS, LOOKS, type Person, makePerson } from './human';
 import { PALETTE } from './palette';
@@ -32,6 +33,8 @@ const STUN = pose([0.52, 1.2, 0.08], [0.8, 0.4, 0.4], [-0.52, 1.26, 0.06], -0.38
 const EMPTY = pose([0.36, 1.28, -0.44], [0, 0.3, -1], [-0.32, 1.02, -0.12], 0.05, 0.1);
 // Arms out, face down, the robe filled with wind.
 const GLIDE_POSE = pose([0.66, 1.52, -0.02], [0.72, 0.06, -0.55], [-0.66, 1.52, -0.02], 0.5, 0);
+// Curled up in a somersault, with the blade out of the way of the knees and the other hand on one.
+const CURLED = pose([0.46, 1.12, -0.16], [0.86, 0.3, 0.4], [-0.2, 0.96, -0.42], 0.5, 0);
 const RIDING = pose([0.13, 1.12, -0.34], [-0.9, 0.3, -0.3], [-0.13, 1.12, -0.34], 0.06, 0);
 /** With nothing to do: arms down, one hand on the belt, or both in front. */
 const CALMS = [
@@ -105,6 +108,8 @@ export function pickLook(name: string, id: number, taken: Set<number>) {
 }
 
 const UP = V(0, 1, 0);
+/** What a somersault goes round: the middle of somebody curled up. */
+const MIDDLE = 1;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -143,6 +148,7 @@ export class Fighter {
   private readonly manner: { arms: number; stoop: number };
   private running = 0;
   private airborne = 0;
+  private readonly flip = new Flip();
   private hipYaw = 0;
   private crouch = 0;
   private crouchSpeed = 0;
@@ -310,6 +316,7 @@ export class Fighter {
     this.root.visible = alive;
     if (!alive) {
       this.trailPoints.length = 0;
+      this.flip.stop();
       this.drawTrail(dt);
       return;
     }
@@ -355,6 +362,10 @@ export class Fighter {
     this.gliding += ((isGliding(p) ? 1 : 0) - this.gliding) * ease(9);
     this.seated += ((this.seat ? 1 : 0) - this.seated) * ease(14);
     if (this.seat) { this.running = this.airborne = this.gliding = 0; }
+    const { flip } = this;
+    if (this.seat || this.down) flip.stop();
+    else flip.update(dt, p, side, forward, p.action !== Action.None || p.guardT > 0 || dash > 0 || isGliding(p));
+    this.roll();
     const run = this.running * (1 - this.airborne);
     const swung = Math.atan2(Math.sin(p.yaw - this.lastYaw), Math.cos(p.yaw - this.lastYaw));
     this.lastYaw = p.yaw;
@@ -426,7 +437,7 @@ export class Fighter {
     const chest = v3.copy(joint(Bone.Chest)).sub(joint(Bone.Spine)).applyQuaternion(spineQ).add(spine);
     const head = v4.copy(joint(Bone.Head)).sub(joint(Bone.Chest)).applyQuaternion(chestQ).add(chest);
     // Eyes stay on the opponent while the shoulders turn.
-    const gaze = q5.copy(chestQ).slerp(pitchQ(clamp(p.pitch, -0.6, 0.6) * 0.7), p.action === Action.Stun ? 0.2 : 0.78);
+    const gaze = q5.copy(chestQ).slerp(pitchQ(clamp(p.pitch, -0.6, 0.6) * 0.7), p.action === Action.Stun ? 0.2 : 0.78 * (1 - this.flip.tuck));
     this.look_(p, dt, t, head, idle);
     gaze.multiply(yawQ(this.glance.yaw)).multiply(pitchQ(this.glance.pitch));
 
@@ -489,6 +500,16 @@ export class Fighter {
     for (const e of eyes) e.rotation.set(clamp(clamp(p.pitch, -0.3, 0.3) * 0.4 + this.glance.eyeY, -0.4, 0.4), clamp(-n.twist * 0.2 + this.glance.eyeX, -0.5, 0.5), 0);
   }
 
+  /** Turns all of them round the middle, and the cloth between their arms with them. */
+  private roll() {
+    const { group } = this.person, { turn, axis } = this.flip;
+    group.quaternion.setFromAxisAngle(a1.set(axis.x, 0, axis.z), turn * Math.PI * 2);
+    group.position.set(0, -MIDDLE * group.scale.y, 0).applyQuaternion(group.quaternion);
+    group.position.y += MIDDLE * group.scale.y;
+    this.cloth.quaternion.copy(group.quaternion);
+    this.cloth.position.copy(group.position);
+  }
+
   /** What the feet need to know. */
   private goingBy(p: PlayerState, side: number, forward: number, speed: number, dash: number): Going {
     const wide = 0.115 + this.crouch * 0.28, { action } = p;
@@ -500,7 +521,8 @@ export class Fighter {
     if (!p.grounded) {
       // One knee up and the other leg trailing, and then both reaching for the ground.
       const fall = clamp((-p.vy - 1) / 8, 0, 1), g = this.gliding;
-      const air = (s: number, y: number, z: number, pitch: number): Placed => [lerp(s * 0.1, s * 0.11, g), lerp(y, 0.42, g), lerp(z, 0.62 + s * 0.05, g), lerp(pitch, -0.9, g)];
+      const { tuck } = this.flip;
+      const air = (s: number, y: number, z: number, pitch: number): Placed => [lerp(s * 0.1, s * 0.11, g), lerp(lerp(y, 0.42, g), 0.6, tuck), lerp(lerp(z, 0.62 + s * 0.05, g), -0.2 - s * 0.03, tuck), lerp(lerp(pitch, -0.9, g), -0.5, tuck)];
       loose = [air(1, lerp(0.44, 0.2, fall), lerp(-0.16, -0.2, fall), lerp(-0.35, -0.15, fall)), air(-1, lerp(0.24, 0.17, fall), lerp(0.32, 0.12, fall), lerp(-1.05, -0.6, fall))];
     } else if (dash || speed > TOO_FAST) {
       // Too fast for steps: a long, low stride, or dug in and sliding.
@@ -658,7 +680,7 @@ export class Fighter {
     }
     let limbs = bendLimb(top, ankle, LENGTHS.thigh, LENGTHS.shin, pole);
     // Nobody runs with their knees up to their belt.
-    const high = f.down || this.seat ? 0 : limbs.mid.y - top.y + 0.18;
+    const high = f.down || this.seat ? 0 : limbs.mid.y - top.y + 0.18 - this.flip.tuck * 0.5;
     if (high > 0) {
       ankle.y -= high * 1.1;
       limbs = bendLimb(top, ankle, LENGTHS.thigh, LENGTHS.shin, pole);
@@ -699,6 +721,7 @@ export class Fighter {
     if (p.action === Action.Stun) return { target: STUN, snap: false };
     if (p.guardT > 0) return { target: GUARD, snap: true };
     if (isGliding(p)) return { target: GLIDE_POSE, snap: false };
+    if (this.flip.tuck > 0.2) return { target: CURLED, snap: false };
     if (!this.armed) return { target: this.talking ? TELLING : mix(this.running < 0.2 ? CALMS[p.id % 3] : CALM, EMPTY_RUN, this.gait.run * this.gait.going), snap: false };
     if (!p.blade) return { target: EMPTY, snap: false };
     return { target: mix(REST, RUN, clamp(this.running * 1.3 - 0.2, 0, 1)), snap: false };
