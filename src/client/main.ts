@@ -676,7 +676,7 @@ function frame(now: number) {
   last = now;
   const t = now / 1000;
 
-  if (mode !== 'menu') session.update(dt, controls.read(), now);
+  if (mode !== 'menu') session.update(dt, () => controls.read(), now);
   // A match against the computer waits while the panel is open; an online one can't.
   if (local && !waiting && $('pause').hidden && document.body.dataset.screen === 'game') local.update(dt);
 

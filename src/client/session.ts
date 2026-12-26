@@ -123,11 +123,12 @@ export class Session {
     }
   }
 
-  /** Advances local time. Call once per rendered frame. */
-  update(dt: number, input: Input, now: number) {
+  /** Advances local time. Call once per rendered frame. `read` says what to do in each tick that has come due, and there may be none. */
+  update(dt: number, read: () => Input, now: number) {
     this.accumulator = Math.min(this.accumulator + dt, 0.25);
     while (this.accumulator >= C.DT) {
       this.accumulator -= C.DT;
+      const input = read();
       if (this.me) this.localTick(this.me, input, now);
     }
     const keep = Math.exp(-12 * dt);

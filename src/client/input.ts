@@ -1,4 +1,5 @@
 import { type Input, Key } from '../shared/player';
+import { Presses } from './presses';
 import { store } from './store';
 
 const CODES: Record<string, number> = {
@@ -39,9 +40,7 @@ export class Controls {
   still = false;
   readonly thumbs = new Map<number, HTMLButtonElement>();
   private readonly down = new Set<string>();
-  private held = 0;
-  /** Taps shorter than one tick would otherwise be missed. */
-  private tapped = 0;
+  private readonly keys = new Presses();
   private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
   private look = { id: -1, x: 0, y: 0 };
 
@@ -67,21 +66,21 @@ export class Controls {
       const k = CODES[e.code];
       if (!k || !this.captured) return;
       e.preventDefault();
-      if (!e.repeat) this.press(k);
+      if (!e.repeat) this.keys.down(k);
     });
     addEventListener('keyup', (e) => {
       if (e.code === 'Tab') this.scoreboard = false;
       this.down.delete(e.code);
       this.taken.delete(e.code);
       const k = CODES[e.code];
-      if (k) this.held &= ~k;
+      if (k) this.keys.up(k);
     });
     addEventListener('blur', () => this.release());
     canvas.addEventListener('mousedown', (e) => {
-      if (this.captured && !this.onClick() && BUTTONS[e.button]) this.press(BUTTONS[e.button]);
+      if (this.captured && !this.onClick() && BUTTONS[e.button]) this.keys.down(BUTTONS[e.button]);
     });
     addEventListener('wheel', (e) => { if (this.captured) this.onWheel(e.deltaY > 0); }, { passive: true });
-    addEventListener('mouseup', (e) => { this.held &= ~(BUTTONS[e.button] ?? 0); });
+    addEventListener('mouseup', (e) => { this.keys.up(BUTTONS[e.button] ?? 0); });
     addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousemove', (e) => {
       if (!this.captured || isTouch) return;
@@ -145,9 +144,9 @@ export class Controls {
     }
   }
 
+  /** What to do in the next tick. Ask once for each. */
   read(): Input {
-    let keys = this.held | this.tapped;
-    this.tapped = 0;
+    let keys = this.keys.take();
     const { dx, dy } = this.stick;
     if (Math.hypot(dx, dy) > 0.25) {
       const a = Math.atan2(dy, dx);
@@ -159,14 +158,8 @@ export class Controls {
     return { keys: this.captured && !this.still ? keys : 0, yaw: this.yaw, pitch: this.pitch };
   }
 
-  private press(k: number) {
-    this.held |= k;
-    this.tapped |= k;
-  }
-
   private release() {
-    this.held = 0;
-    this.tapped = 0;
+    this.keys.clear();
     this.down.clear();
     this.taken.clear();
     this.scoreboard = false;
@@ -228,13 +221,13 @@ export class Controls {
       b.style.cssText = `width:${size}px;height:${size}px;right:calc(${right}px + env(safe-area-inset-right));bottom:calc(${bottom}px + env(safe-area-inset-bottom))`;
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        this.press(key);
+        this.keys.down(key);
         b.classList.add('on');
         // Sliding a thumb off a button turns the camera, so you can aim while swinging.
         if (this.look.id < 0) this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
         const end = (u: PointerEvent) => {
           if (u.pointerId !== e.pointerId) return;
-          this.held &= ~key;
+          this.keys.up(key);
           b.classList.remove('on');
           removeEventListener('pointerup', end);
           removeEventListener('pointercancel', end);
