@@ -368,6 +368,8 @@ body:not([data-screen='game']) #use, body:has(#pause:not([hidden])) #use { displ
 body:not([data-screen='game']) #talk { display: none; }
 /* While somebody is talking, that's all there is. */
 /* Advice in the middle of a boss fight goes under the fight, not over the boss's face. */
+/* News keeps clear of the feathers on the boss's bar. */
+html:not(.touch) #hud:has(#boss:not([hidden])) #feed { max-width: max(130px, calc(50vw - min(280px, 24vw) - 112px)); }
 html:not(.touch) #hud:has(#boss:not([hidden])) #banner.tip { top: auto; bottom: max(21%, 100px); }
 body:has(#talk:not([hidden])) :is(#radar, #marker, #quest, #purse, #coin, #powers, #vitals, #crosshair, #hint, #think, #use, #feed, #banner, #boss) { visibility: hidden; }
 
