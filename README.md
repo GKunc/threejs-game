@@ -59,7 +59,7 @@ To make the allowance go further: empty rooms shut down, idle players are droppe
 | Pull | E, on the isles and in duels |
 | Throw blade | F or middle click |
 | Dash through attacks | Shift |
-| Jump, then leap | Space, then Space again in the air |
+| Jump, then leap with a somersault | Space, then Space again in the air |
 | Glide (single player) | Hold Space in the air, once you've learned it |
 | Special abilities (single player) | R, C and G, in the order you learned them |
 | Map, skills, blades and robes (single player) | Tab or M |
@@ -189,7 +189,7 @@ The heads are mixed from the base mesh and shapes of the [MakeHuman project](htt
 python3 tools/faces/build.py path/to/makehuman/makehuman/data
 ```
 
-`heads.ts` puts the heads together and lets their lids, lips and jaws move. `human.ts` sculpts the rest of the body, the hair and the beards out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. `gait.ts` decides where the feet go: one that's down stays where it is until it's lifted, and the hips, back and arms follow. To add a face, add a line to `PEOPLE` in `tools/faces/people.py`, run the command above, and add a line to `LOOKS` in `human.ts`. Blades are drawn in `swords.ts`, and cloaks, capes and quilting in `garb.ts`.
+`heads.ts` puts the heads together and lets their lids, lips and jaws move. `human.ts` sculpts the rest of the body, the hair and the beards out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. `gait.ts` decides where the feet go: one that's down stays where it is until it's lifted, and the hips, back and arms follow. `flip.ts` is the somersault in a leap, which goes whichever way they were going and is only for show: the rules of the game don't know about it. To add a face, add a line to `PEOPLE` in `tools/faces/people.py`, run the command above, and add a line to `LOOKS` in `human.ts`. Blades are drawn in `swords.ts`, and cloaks, capes and quilting in `garb.ts`.
 
 A graphics card needs a moment to learn how to draw anything new, and `rehearsal.ts` sees to it that nobody notices: whatever is new isn't drawn before the card is ready for it, and a new place or another picture quality appears all at once. A shader is written for a fixed number of lamps, so `stage.ts` keeps `LAMPS` of them and gives them the look of whichever ones matter most. Hang up as many as you like, but don't take any out of the scene to save on shaders.
 
