@@ -74,6 +74,8 @@ In the Undervale:
 | Drink a draught | H |
 | Gallop | Hold Shift while riding |
 
+In duels all of it works from the start. In the Undervale the leap and the dash do, and on the isles somebody has to teach you every move first.
+
 Phones and tablets get on-screen controls.
 
 ## Picture quality
