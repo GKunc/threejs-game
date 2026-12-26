@@ -262,6 +262,9 @@ fieldset { border: 0; padding: 0; }
 #boss { position: absolute; top: max(6px, env(safe-area-inset-top)); left: 50%; width: min(560px, 48vw); padding: 12px 0 18px; transform: translateX(-50%); text-align: center; }
 /* Everything of any weight is said on a stroke of ink. */
 #boss::before, #lesson::before, #banner::before { content: ''; position: absolute; inset: -10px -90px; background: var(--stroke) center / 100% 100% no-repeat; z-index: -1; }
+/* Once there's nothing more to read, less ink will do. */
+#boss::before { transition: bottom 0.5s; }
+#boss:not(:has(#boss-says.on))::before { bottom: 18px; }
 #boss-name { font: 500 23px/1.1 var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
 #boss-health { height: 11px; margin-top: 9px; overflow: visible; }
 #boss-health::before, #boss-health::after { content: ''; position: absolute; top: 50%; right: 100%; width: 74px; height: 43px; margin: -21.5px -3px 0; background: var(--laurel) center / contain no-repeat; }
@@ -370,7 +373,7 @@ body:not([data-screen='game']) #talk { display: none; }
 /* Advice in the middle of a boss fight goes under the fight, not over the boss's face. */
 /* News keeps clear of the feathers on the boss's bar. */
 html:not(.touch) #hud:has(#boss:not([hidden])) #feed { max-width: max(130px, calc(50vw - min(280px, 24vw) - 112px)); }
-html:not(.touch) #hud:has(#boss:not([hidden])) #banner.tip { top: auto; bottom: max(21%, 100px); }
+html:not(.touch) #hud:has(#boss:not([hidden])) #banner.tip { top: auto; bottom: max(25%, 156px); }
 body:has(#talk:not([hidden])) :is(#radar, #marker, #quest, #purse, #coin, #powers, #vitals, #crosshair, #hint, #think, #use, #feed, #banner, #boss) { visibility: hidden; }
 
 #ending { position: fixed; inset: 0; z-index: 2; display: grid; gap: 22px; align-content: center; justify-items: start; padding: 24px max(var(--edge), 50vw - 380px); background: var(--stars), var(--page); }

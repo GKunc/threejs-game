@@ -2,7 +2,7 @@
 
 A laser-sword game in the browser: an open valley to ride across, with people who need things and choices that stay made; floating isles above it to learn your moves on; and duels for up to eight in a harbour town on the last afternoon of autumn, online or against bots. Built with Three.js and hosted on Cloudflare's free plan.
 
-![The Star Monks menu: a monk with a blue blade beside a brass hart with lanterns in its antlers, looking over a village at dusk, with mountains and a ringed planet beyond](docs/screenshot.jpg)
+![The Star Monks menu: a monk in a torn blue cape beside a brass hart with lanterns in its antlers, looking over a village in autumn, with mountains and a ringed planet beyond](docs/screenshot.jpg)
 
 *Star Monks is a working title. The setting, names and art are original.*
 
@@ -89,7 +89,7 @@ Press Escape and look for **Picture**. Automatic picks a setting from your graph
 
 ## The Undervale
 
-![Riding a brass hart towards a half-timbered village, with forest and mountains behind it](docs/vale.jpg)
+![A monk in a meadow of gold grass above a half-timbered village, with red and yellow woods and mountains behind it, and a round map in a gold ring in the corner](docs/vale.jpg)
 
 **Go down to the Undervale** puts you in one unbroken valley under the isles: a village, a river and a mere, forest, marsh, high meadows and mountains all round. The Quenched, an order who put out their own lights, broke the great Beacon above the isles. Its embers came down here, and some of them landed in animals.
 
@@ -104,9 +104,9 @@ Press Escape and look for **Picture**. Automatic picks a setting from your graph
 - **Hearths** are where you rest until the hour you want, brew draughts from emberwort, and wake after a defeat. You can travel between the ones you've found.
 - **Day, night and weather** pass while you play. People go home at night, and other things come out.
 
-![Edda Voss, the smith, talking to you in the village, with a few things to say back](docs/talk.jpg)
+![Edda Voss, the smith, talking to you in the village under a string of lanterns, with a few things to say back](docs/talk.jpg)
 
-![A painted map of the vale, dark where you haven't been, beside a journal of what you're doing](docs/undervale.jpg)
+![A map of the vale engraved in gold on black, dark where you haven't been, beside a journal of what you're doing](docs/undervale.jpg)
 
 The ferry at the Ladder goes up to the isles and back. Skills you earn in one place work in the other.
 
@@ -118,7 +118,7 @@ The ferry at the Ladder goes up to the isles and back. Skills you earn in one pl
 
 ### The bosses
 
-![An iron-armoured giant with a shuttered lantern for a head sends a burning ring along the grass, among fallen pieces of the Beacon's cage](docs/boss.jpg)
+![A tall heron with a lantern waits in the shallows of a lake, her name and health on a stroke of ink above](docs/boss.jpg)
 
 | Boss | When | What to do |
 |---|---|---|
@@ -132,7 +132,7 @@ Every blow is announced before it lands. If you lose or run away, the boss gets 
 
 ## The isles
 
-![A skyport on a grassy isle at dusk: a small red ship with painted fins on its landing pad, a radio mast, and other isles floating beyond](docs/isles.jpg)
+![A bell under a small roof on a floating isle at dusk, among red and gold maples, with stars coming out](docs/isles.jpg)
 
 **Explore the isles** wakes you in the abbey, in the middle of nine floating isles and a few hidden ones: a skyport beside an old windmill, a desert with something very large asleep in it, a choir under snow, a jungle of glowing mushrooms, a furnace where somebody is trying to light the Beacon again, and the wreck of a ship that came to help. The Beacon's embers came down all over them. You start with a sword and a jump, and three ways out. Everything else you learn from the people who stayed behind:
 
@@ -145,7 +145,7 @@ Every blow is announced before it lands. If you lose or run away, the boss gets 
 
 ## The old town
 
-![Two monks with lit blades on a marble floor, with a ruined amphitheatre hung with banners, ivy and a waterfall curving round them](docs/town.jpg)
+![A monk with a lit blade on a stone floor with a navy and gold sun in it, under arches hung with teal lanterns, with a harbour town in autumn beyond](docs/town.jpg)
 
 **Play online**, **Play with friends** and **Practise against bots** all take you to the old town: a round marble floor on a bastion in the harbour, with half an amphitheatre on one side, terracotta roofs climbing the hill on the other, and the open sea behind. There's no railing. Whoever goes over the edge lands in the harbour, and it counts.
 
@@ -157,14 +157,14 @@ Every blow is announced before it lands. If you lose or run away, the boss gets 
 
 Wherever you play, your focus is in the lantern at the bottom left. It pays for pushes, throws and the rest, and burns in the colour of your blade.
 
-![Two lists of skills side by side, The Blade and The Open Hand, with some learned and some ready to learn](docs/map.jpg)
+![Two lists of skills side by side, The Blade and The Open Hand, on a starry blue page, with one learned and some ready to learn](docs/map.jpg)
 
 **Tab** opens the map, your skills, and what you carry and wear. Finding places, learning, winning fights and finishing jobs all earn experience. Every level is worth one point, and each point buys a skill. Points can be taken back and spent again at any time. There are two schools:
 
 - **The Blade** makes your cuts longer, quicker and harder, and ends in Flash, a dash that cuts everyone on the way.
 - **The Open Hand** does the same for push, pull and throw, and ends in Heave, which throws everyone around you into the air.
 
-![A monk in a white mantle and a quilted vest, holding a curved blue blade on a long staff, beside lists of blades and robes](docs/robes.jpg)
+![A monk with a blue blade and a glowing lantern on the belt, beside lists of blades and robes](docs/robes.jpg)
 
 **Blades and robes** can be bought, earned or found, and all of them show on your monk. The four blades trade speed, reach and strength against each other. Each of the five robes is good for one thing, such as more health or faster running. The list says where to look for the ones you don't have.
 

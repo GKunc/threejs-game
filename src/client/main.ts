@@ -176,8 +176,11 @@ const isles = () => (skies ??= new Isles());
 /** Builds the isles the first time they're needed. */
 function raise() {
   if (!world) {
-    world = { land: isles(), view: new IslesView(isles()) };
-    stage.scene.add(world.view.root);
+    const view = new IslesView(isles());
+    world = { land: isles(), view };
+    view.quality(rich(stage.level));
+    stage.onLevel.push((level) => view.quality(rich(level)));
+    stage.scene.add(view.root);
   }
   return world;
 }
@@ -265,7 +268,7 @@ addEventListener('pagehide', () => { if (mode === 'vale') vale?.keep(); });
 
 function startSolo() {
   sound.unlock();
-  if (!world) return void soon('The ferry is going up. This takes a few seconds the first time.', ordered(['isles'], true), () => { raise(); startSolo(); });
+  if (!world) return void soon('The ferry is going up. This takes a few seconds the first time.', ordered(['isles', rich(stage.level) ? 'rich trees' : 'trees'], true), () => { raise(); startSolo(); });
   const { land } = world;
   begin('solo');
   journey = new Journey(land, progress);
@@ -792,7 +795,7 @@ function frame(now: number) {
   }
 
   guides.update(saga?.status ?? journey?.status, view.players, stage.camera, t);
-  if (world?.view.root.visible) world.view.update(t, dt, stage.camera, { progress, rung: journey?.rung ?? nobodyRang }, stage.level === 'low');
+  if (world?.view.root.visible) world.view.update(t, dt, stage.camera, focus, { progress, rung: journey?.rung ?? nobodyRang }, stage.level === 'low');
   if (saga) vale!.view.update(t, dt, stage.camera, focus, saga, stage.level);
   if (town?.root.visible) town.update(t, stage.camera);
   effects.update(dt);

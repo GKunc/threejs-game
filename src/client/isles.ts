@@ -12,6 +12,8 @@ import { once } from './shelf';
 import { BRASS, HULL, IRON, Model, barge, canvas, hour, lit, lush, rod, skiff } from './ships';
 import { Stuff, dress } from './surface';
 import { SkyLife } from './sky-life';
+import { air } from './vale/air';
+import { sapling } from './vale/woods';
 
 const STONE = 0xaaa08e;
 const DARK_STONE = 0x565153;
@@ -38,6 +40,12 @@ const LOOKS: Record<string, Look> = {
   shrine: { low: 0x4a4f86, high: 0x8f82b4, leaf: 0x4b4a7c, leaf2: 0x6f669c, earth: 0x8c7468, wall: STONE, rock: 0x7a7094, grass: 2.9 },
   lastlight: { low: 0x6b3f4d, high: 0xc67a55, leaf: 0xe2604a, leaf2: 0xf4a25a, earth: 0x8c7468, wall: STONE, rock: 0x8d6a68, grass: 2.9 },
 };
+
+/** Which way the light comes from up there, and what colour it is. */
+const SUNWARD = new THREE.Vector3(-26, 17, -20).normalize();
+const GLOW = new THREE.Color(0xffbe7a);
+/** A maple from the vale is this much too tall for an isle, and this much too small to hang thirty lanterns in. */
+const [ORCHARD, OLD] = [0.56, 1.5];
 
 const pose = new THREE.Object3D();
 const c1 = new THREE.Color();
@@ -76,6 +84,8 @@ export class IslesView {
   private readonly blinkers: THREE.Sprite[] = [];
   private readonly dish = new THREE.Group();
   private readonly sky: SkyLife;
+  /** The maples, drawn plainly and drawn well. */
+  private readonly groves: Array<THREE.Group | undefined> = [];
 
   constructor(private readonly land: Isles) {
     const works = new Map<string, Masonry>();
@@ -114,6 +124,32 @@ export class IslesView {
     this.wakeHours();
     this.sky = new SkyLife(land, this.stone, this.glow);
     this.root.add(this.sky.root);
+  }
+
+  /** The maples need painting, so they're planted here and not in the workshop. */
+  quality(lush: boolean) {
+    const k = +lush;
+    this.root.add((this.groves[k] ??= this.grove(lush)));
+    this.groves.forEach((g, i) => { if (g) g.visible = i === k; });
+  }
+
+  private grove(lush: boolean) {
+    const group = new THREE.Group();
+    const { parts, shade } = sapling('broad', lush);
+    for (const i of ISLES) {
+      const spots = this.land.props.flatMap((p) => ((p.kind !== 'tree' && p.kind !== 'oldtree') || this.land.isleAt(p.x, p.z) !== i ? []
+        : p.kind === 'tree' && p.shape === 'blossom' ? [at(p.x, p.y - 0.15, p.z, p.turn, 0, p.size * ORCHARD)]
+          : p.kind === 'oldtree' ? [at(p.x, p.y - 0.4, p.z, 0.7, 0, OLD)] : []));
+      if (!spots.length) continue;
+      parts.forEach(([g, material], n) => {
+        const mesh = new THREE.InstancedMesh(g, material, spots.length);
+        spots.forEach((m, k) => mesh.setMatrixAt(k, m));
+        if (shade && n === 0) mesh.customDepthMaterial = shade;
+        mesh.castShadow = mesh.receiveShadow = true;
+        group.add(mesh);
+      });
+    }
+    return group;
   }
 
   private lookAt(x: number, z: number) { return LOOKS[this.land.isleAt(x, z, 4)?.id ?? 'orchard'] ?? LOOKS.orchard; }
@@ -213,7 +249,7 @@ export class IslesView {
     this.tufts.push({ mesh, isle: i });
 
     const trees = land.props.filter((p): p is Extract<Prop, { kind: 'tree' }> => p.kind === 'tree' && land.isleAt(p.x, p.z) === i);
-    if (trees.length === 0) return;
+    if (trees.length === 0 || trees[0].shape === 'blossom') return;
     // Two different trees, turned and sized at random, are enough for nobody to spot the repeats.
     for (const kind of [0, 1]) {
       const mine = trees.filter((_, n) => n % 2 === kind);
@@ -657,26 +693,22 @@ export class IslesView {
 
   private lanternTree(p: { x: number; y: number; z: number; h: number }, w: Masonry) {
     const rnd = seeded(400);
-    const look = LOOKS.orchard;
     w.post(1.55, 0.95, 5, 9, p.x, p.y - 0.5, p.z, 0x5b4340, 0.1);
     w.post(0.95, 0.6, 5, 8, p.x, p.y + 4.3, p.z, 0x5b4340, 0.09);
     for (let n = 0; n < 6; n++) {
       const a = (n / 6) * Math.PI * 2;
       w.add(new THREE.ConeGeometry(0.55, 2.4, 5), 0x5b4340, at(p.x + Math.cos(a) * 1.5, p.y + 0.2, p.z + Math.sin(a) * 1.5, -a, 0, 1, 1.05));
     }
-    const crown: Array<[number, number, number, number]> = [[0, 12.2, 0, 3.6]];
     for (let n = 0; n < 9; n++) {
       const a = (n / 9) * Math.PI * 2 + rnd() * 0.4;
       const d = 3.6 + rnd() * 2.2;
       const y = 8 + rnd() * 3;
-      crown.push([Math.cos(a) * d, y, Math.sin(a) * d, 2.1 + rnd() * 1.1]);
       const from = new THREE.Vector3(p.x, p.y + 5.5 + rnd() * 2, p.z);
       const to = new THREE.Vector3(p.x + Math.cos(a) * d, p.y + y - 0.6, p.z + Math.sin(a) * d);
       const dir = to.clone().sub(from);
       const m = new THREE.Matrix4().compose(from.clone().lerp(to, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize()), new THREE.Vector3(1, 1, 1));
       w.add(new THREE.CylinderGeometry(0.16, 0.42, dir.length(), 6), 0x5b4340, m);
     }
-    for (const [x, y, z, r] of crown) w.add(new THREE.IcosahedronGeometry(r, 1), rnd() < 0.5 ? look.leaf : look.leaf2, at(p.x + x, p.y + y, p.z + z, rnd() * 6, rnd() * 6, [1, 0.72, 1]), r * 0.12, 0.13);
     // The lanterns, which is what you see from the abbey.
     const lanterns = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.2, 0.46, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc56b).multiplyScalar(1.6) }), 30);
     for (let n = 0; n < 30; n++) {
@@ -919,8 +951,14 @@ export class IslesView {
   }
   strike(id: string) { const g = this.gongs.get(id); if (g) g.swing = 1; }
 
-  update(t: number, dt: number, camera: THREE.Camera, { progress, rung }: Standing, plain: boolean) {
+  update(t: number, dt: number, camera: THREE.Camera, focus: THREE.Vector3, { progress, rung }: Standing, plain: boolean) {
     this.time.value = t;
+    air.time.value = t % 3600;
+    air.sun.value.copy(SUNWARD);
+    air.glow.value.copy(GLOW);
+    air.feet.value.copy(focus);
+    air.wind.value = 1;
+    air.night.value = air.wet.value = 0;
     const eye = camera.position;
     for (const { mesh, isle } of this.tufts) mesh.visible = !plain && Math.hypot(eye.x - isle.x, eye.z - isle.z) < isle.r + 60;
     this.sails.rotation.z = t * 0.35;
@@ -1120,14 +1158,7 @@ function tree(shape: TreeShape, leaf: number, leaf2: number, seed: number) {
     }
     return w.build();
   }
-  w.post(0.27, 0.17, 2.3, 7, 0, 0, 0, 0x5b4340, 0.04);
-  for (const [a, tilt] of [[0.4, 0.75], [2.6, 0.6], [4.4, 0.85]]) {
-    w.add(new THREE.CylinderGeometry(0.07, 0.13, 1.7, 5).translate(0, 0.8, 0), 0x5b4340, at(0, 1.9, 0, a, tilt));
-    const d = Math.sin(tilt) * 1.5;
-    w.add(new THREE.IcosahedronGeometry(0.95 + rnd() * 0.3, 1), rnd() < 0.5 ? leaf : leaf2, at(Math.sin(a) * d, 1.9 + Math.cos(tilt) * 1.7, Math.cos(a) * d, rnd() * 6, 0, [1, 0.78, 1]), 0.13, 0.12);
-  }
-  w.add(new THREE.IcosahedronGeometry(1.25, 1), leaf, at(0, 3.7, 0, 1, 0, [1, 0.8, 1]), 0.16, 0.12);
-  return w.build();
+  throw new Error(`Nobody has drawn a ${shape} tree`);
 }
 
 function buildSails(root: THREE.Group, stone: THREE.Material) {
