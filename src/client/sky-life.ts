@@ -59,7 +59,7 @@ export class SkyLife {
     const g = new Model(5);
     greatShip(g);
     // Too far off for the fog to be right about it, so its colours already have the distance in them.
-    const far = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, fog: false, emissive: 0x6a5078, emissiveIntensity: 0.32 });
+    const far = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, fog: false, emissive: 0x6a5c58, emissiveIntensity: 0.32 });
     const lamps = lit.clone();
     lamps.fog = false;
     lamps.color.setScalar(1.1);
@@ -92,7 +92,7 @@ export class SkyLife {
       ember: { many: 230, color: 0xff8a3c, fall: 1.5, drift: 0.7, size: 0.5, high: 16 },
       keep: { many: 170, color: 0xff9a5c, fall: 1, drift: 0.9, size: 0.42, high: 13 },
       garden: { many: 280, color: 0xa8f0d8, fall: 0.32, drift: 0.5, size: 0.6, high: 7 },
-      orchard: { many: 120, color: 0xffd08a, fall: -0.5, drift: 0.9, size: 0.42, high: 9 },
+      orchard: { many: 170, color: 0xffb04a, fall: -0.6, drift: 1.1, size: 0.5, high: 9 },
     };
     const pos: number[] = [];
     const move: number[] = [];

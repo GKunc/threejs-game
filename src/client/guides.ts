@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { PlayerState } from '../shared/player';
 import type { Status } from '../solo/scenario';
+import { runeRing, runes } from './runes';
 
-const DAWN = 0xf3a987;
+const DAWN = 0xffc46a;
 const glow = (opacity: number, map: THREE.Texture | null = null) => new THREE.MeshBasicMaterial({
   color: DAWN, map, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
 });
@@ -18,7 +19,7 @@ export class Guides {
 
   constructor(scene: THREE.Scene) {
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 7, 32, 1, true).translate(0, 3.5, 0), glow(0.22, fadeUp()));
-    const edge = new THREE.Mesh(new THREE.RingGeometry(0.93, 1.03, 48).rotateX(-Math.PI / 2).translate(0, 0.04, 0), glow(0.7));
+    const edge = new THREE.Mesh(runeRing(1).translate(0, 0.04, 0), glow(0.9, runes()));
     this.beam.add(shaft, edge);
 
     // Always faces the camera and shows through people, so it reads the same from any side.
@@ -29,7 +30,7 @@ export class Guides {
       m.renderOrder = 5;
     }
     this.ring.add(rim, this.closing);
-    this.ground = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64).rotateX(-Math.PI / 2), glow(0.4));
+    this.ground = new THREE.Mesh(runeRing(1), glow(0.75, runes()));
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), glow(0.13));
     this.ground.add(floor);
     const flat = (g: THREE.BufferGeometry, k: number) => new THREE.Mesh(g.rotateX(-Math.PI / 2), glow(k));

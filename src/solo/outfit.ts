@@ -15,7 +15,7 @@ export type HiltId = (typeof HILTS)[number]['id'];
 
 export interface Robe { id: string; name: string; text: string; from: string; hp?: number; pace?: number; might?: number; trait?: number }
 export const ROBES = [
-  { id: 'novice', name: "Novice's robe", text: 'Undyed wool. It keeps the wind out.', from: '' },
+  { id: 'novice', name: "Novice's robe", text: 'Undyed wool, and a cape the wind has been at.', from: '' },
   { id: 'marsh', name: 'Marsh cloak', text: 'You run a little faster on foot.', from: 'A pedlar on the roads of the vale sells it.', pace: 1.09 },
   { id: 'ferry', name: 'Ferry coat', text: '25 more health.', from: 'Nan Tallow has one put by for whoever carries her letters.', hp: 25 },
   { id: 'pilgrim', name: "Pilgrim's mantle", text: 'Focus comes back a third faster.', from: 'It was left at Saint Orra in the Wood, for whoever looks properly.', trait: Trait.Calm },

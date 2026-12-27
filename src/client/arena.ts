@@ -5,8 +5,8 @@ import { Cascades, airy } from './atmosphere';
 import { fuse } from './masonry';
 import { Stuff, dress } from './surface';
 
-const STONE = 0x8d8aa3;
-const DARK_STONE = 0x4f4e6b;
+const STONE = 0xa59b88;
+const DARK_STONE = 0x4e4a4c;
 const HEARTH = R * 0.46;
 
 export function buildArena(outside: THREE.Scene) {
@@ -45,9 +45,9 @@ export function buildArena(outside: THREE.Scene) {
   const clouds = addClouds(scene);
   addDistantAbbeys(scene).scale.setScalar(2.5);
 
-  const fog = new THREE.Fog(0xb08aa6, 70, 420);
+  const fog = new THREE.Fog(0xc49c78, 70, 420);
   outside.fog = fog;
-  scene.add(new THREE.HemisphereLight(0x8095f0, 0xb87468, 1.25));
+  scene.add(new THREE.HemisphereLight(0x8fabe0, 0xb98a5c, 1.2));
   const sun = new Cascades(scene, [{ half: 26, size: 2048, every: 1, deep: 160, layers: [] }, { half: 96, size: 2048, every: 4, deep: 420, layers: [] }]);
   // What's left of the heat in the middle of the floor.
   const well = new THREE.PointLight(0xff9a52, 9, 10, 1.6);
@@ -78,12 +78,12 @@ export function buildArena(outside: THREE.Scene) {
   return { sun, update, show, quality };
 }
 const SUN = new THREE.Vector3(-26, 17, -20).normalize();
-const WARM = new THREE.Color(0xffb48a);
+const WARM = new THREE.Color(0xffbe7a);
 /** The same three colours the sky is painted with below. */
 const ink = (r: number, g: number, b: number) => new THREE.Color(r ** 2.2, g ** 2.2, b ** 2.2);
-const [LOW, MID, TOP, CLOUD] = [ink(0.98, 0.66, 0.5), ink(0.55, 0.45, 0.68), ink(0.075, 0.115, 0.3), ink(0.52, 0.42, 0.56)];
+const [LOW, MID, TOP, CLOUD] = [ink(1.0, 0.74, 0.44), ink(0.50, 0.51, 0.62), ink(0.05, 0.1, 0.255), ink(0.55, 0.45, 0.42)];
 
-/** Paints the flagstones, and the sun of pale stone and bronze that the Beacon stood on. One canvas is the colour, the other is what glows. */
+/** Paints the flagstones, and the gold sun on a night sky that the Beacon stood on. One canvas is the colour, the other is what glows. */
 function floorMaterial() {
   const size = 2048;
   const make = () => {
@@ -98,7 +98,7 @@ function floorMaterial() {
   const glow = make();
   const rnd = seeded(41);
 
-  color.g.fillStyle = '#56546f';
+  color.g.fillStyle = '#4c463f';
   color.g.fillRect(-R, -R, R * 2, R * 2);
   glow.g.fillStyle = '#000';
   glow.g.fillRect(-R, -R, R * 2, R * 2);
@@ -118,7 +118,7 @@ function floorMaterial() {
       const gap = 0.05 / r;
       wedge(color.g, r + 0.05, Math.min(R, r + 1.25), a + gap, a + (Math.PI * 2) / n - gap);
       const l = 58 + rnd() * 11;
-      color.g.fillStyle = `hsl(${238 + rnd() * 22} ${9 + rnd() * 6}% ${l}%)`;
+      color.g.fillStyle = `hsl(${30 + rnd() * 16} ${9 + rnd() * 9}% ${l}%)`;
       color.g.fill();
     }
   }
@@ -130,7 +130,7 @@ function floorMaterial() {
     color.g.fill();
   };
   const at = (r: number, t: number): [number, number] => [Math.cos(t) * r, Math.sin(t) * r];
-  const [basalt, pale, bronze, clay] = ['#44425a', '#c3b7a6', '#a87a45', '#7d4538'];
+  const [basalt, pale, bronze, clay] = ['#1b2a4c', '#e6cc92', '#bb8c40', '#1f5a5e'];
 
   const rays = 16;
   const step = (Math.PI * 2) / rays;
@@ -141,7 +141,7 @@ function floorMaterial() {
     // Rays, long and short, each with a ridge down the middle.
     const far = HEARTH * (i % 2 ? 0.66 : 0.87);
     for (const side of [-1, 1]) {
-      inlay(i % 2 ? (side < 0 ? '#8e6538' : bronze) : side < 0 ? '#a79c8e' : pale, (g) => {
+      inlay(i % 2 ? (side < 0 ? '#936a2e' : bronze) : side < 0 ? '#b8954f' : pale, (g) => {
         g.beginPath();
         g.moveTo(...at(HEARTH * 0.27, a));
         g.lineTo(...at(HEARTH * 0.3, a + side * step * 0.42));
@@ -293,9 +293,9 @@ const FINISH_GLSL = '#include <tonemapping_fragment>\n#include <colorspace_fragm
 const SKY_GLSL = /* glsl */ `
   ${INK_GLSL}
   vec3 skyColor(float h) {
-    vec3 low = ink(0.98, 0.66, 0.50);
-    vec3 mid = ink(0.55, 0.45, 0.68);
-    vec3 top = ink(0.075, 0.115, 0.30);
+    vec3 low = ink(1.0, 0.74, 0.44);
+    vec3 mid = ink(0.50, 0.51, 0.62);
+    vec3 top = ink(0.05, 0.10, 0.255);
     vec3 c = mix(low, mid, smoothstep(-0.02, 0.20, h));
     return mix(c, top, smoothstep(0.12, 0.62, h));
   }`;
@@ -347,8 +347,8 @@ function addSky(scene: THREE.Group) {
         void main(){
           float light = smoothstep(-0.25, 0.9, dot(normalize(n), normalize(vec3(-0.75, 0.25, 0.35))));
           float band = sin(p.y * 0.34 + sin(p.y * 0.11) * 2.0) * 0.5 + 0.5;
-          vec3 c = mix(ink(0.80, 0.52, 0.55), ink(0.96, 0.78, 0.66), band);
-          gl_FragColor = vec4(mix(ink(0.24, 0.23, 0.46), c, light), 1.0);
+          vec3 c = mix(ink(0.78, 0.56, 0.46), ink(0.97, 0.84, 0.66), band);
+          gl_FragColor = vec4(mix(ink(0.15, 0.20, 0.38), c, light), 1.0);
           ${FINISH_GLSL}
         }`,
     }),
@@ -389,8 +389,8 @@ function addClouds(scene: THREE.Group) {
         vec2 p = w.xz * 0.026 + time * vec2(0.012, 0.007);
         float n = fbm(p + fbm(p * 1.7) * 1.3);
         float lit = fbm(p + vec2(-0.28, -0.2) + fbm(p * 1.7) * 1.3);
-        vec3 shade = ink(0.26, 0.27, 0.52);
-        vec3 bright = ink(0.93, 0.68, 0.64);
+        vec3 shade = ink(0.23, 0.29, 0.43);
+        vec3 bright = ink(0.98, 0.76, 0.54);
         vec3 c = mix(shade, bright, smoothstep(-0.10, 0.16, n - lit) * 0.6 + smoothstep(0.35, 0.8, n) * 0.4);
         float far = smoothstep(70.0, 330.0, length(w.xz - cameraPosition.xz));
         gl_FragColor = vec4(mix(c, skyColor(0.0), far), 1.0);
@@ -409,7 +409,7 @@ function addDistantAbbeys(scene: THREE.Group) {
   const all = new THREE.Group();
   scene.add(all);
   const rnd = seeded(23);
-  const m = new THREE.MeshStandardMaterial({ color: 0x5b5683, roughness: 1, flatShading: true });
+  const m = new THREE.MeshStandardMaterial({ color: 0x52566e, roughness: 1, flatShading: true });
   const lit = new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false });
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * Math.PI * 2 + rnd() * 0.3;

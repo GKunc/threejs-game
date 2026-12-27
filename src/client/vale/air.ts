@@ -30,16 +30,16 @@ export const air = {
 interface Look { low: number; mid: number; top: number; light: number; power: number; above: number; below: number; fill: number }
 /** The sky and the light at these hours, and in between a mixture. */
 const HOURS: Array<[number, Look]> = [
-  [0, { low: 0x33446e, mid: 0x1b2654, top: 0x0a1030, light: 0x9db4ea, power: 1.15, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
+  [0, { low: 0x2c4a74, mid: 0x14265a, top: 0x070d2c, light: 0x9db4ea, power: 1.15, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
   [4.6, { low: 0x435078, mid: 0x26305f, top: 0x0f1639, light: 0x9db4ea, power: 0.95, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
   [5.9, { low: 0xf0a585, mid: 0x9d7ba3, top: 0x35467f, light: 0xffa67c, power: 1.5, above: 0x8a94d0, below: 0x7a5a5c, fill: 1.1 }],
-  [8, { low: 0xeddcc2, mid: 0xa5c0d8, top: 0x4c7cbc, light: 0xffdfb0, power: 2.9, above: 0xa9c4ea, below: 0x7a6a50, fill: 1.15 }],
-  [12.5, { low: 0xd9e3e4, mid: 0x98c0e0, top: 0x3d75c0, light: 0xfff0d6, power: 3.3, above: 0xb4d0f0, below: 0x7c7052, fill: 1.2 }],
-  [16.5, { low: 0xf3d3a2, mid: 0xb4bccb, top: 0x4872b4, light: 0xffd092, power: 3.1, above: 0xa9bce6, below: 0x80684c, fill: 1.15 }],
-  [18.8, { low: 0xf79a68, mid: 0xb0749a, top: 0x33427f, light: 0xff9558, power: 2.5, above: 0x8b8cc8, below: 0x7c5450, fill: 1.1 }],
-  [20.4, { low: 0xa8627c, mid: 0x584a86, top: 0x1b2456, light: 0xd98a86, power: 1.15, above: 0x7a82cc, below: 0x584868, fill: 1.45 }],
-  [21.6, { low: 0x3d4a74, mid: 0x222c5c, top: 0x0c1236, light: 0x9db4ea, power: 1.05, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
-  [24, { low: 0x33446e, mid: 0x1b2654, top: 0x0a1030, light: 0x9db4ea, power: 1.15, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
+  [8, { low: 0xf0d9b0, mid: 0xadc0cc, top: 0x4a7ab6, light: 0xffd798, power: 3.0, above: 0xa9c0e0, below: 0x86683f, fill: 1.1 }],
+  [12.5, { low: 0xe4e0d0, mid: 0x9dbfd8, top: 0x3a70b8, light: 0xffeac4, power: 3.4, above: 0xb0cae8, below: 0x886e44, fill: 1.12 }],
+  [16.5, { low: 0xf6d49a, mid: 0xb9bfc0, top: 0x456fa8, light: 0xffc87e, power: 3.4, above: 0xa4b6d8, below: 0x8a673c, fill: 1.05 }],
+  [18.8, { low: 0xfaa656, mid: 0xc08c74, top: 0x35497e, light: 0xff9c4e, power: 2.8, above: 0x8890c0, below: 0x845640, fill: 1.0 }],
+  [20.4, { low: 0xa0606c, mid: 0x474a86, top: 0x131f54, light: 0xd98a86, power: 1.15, above: 0x7a82cc, below: 0x584868, fill: 1.45 }],
+  [21.6, { low: 0x355078, mid: 0x182c62, top: 0x081034, light: 0x9db4ea, power: 1.05, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
+  [24, { low: 0x2c4a74, mid: 0x14265a, top: 0x070d2c, light: 0x9db4ea, power: 1.15, above: 0x5d75c4, below: 0x363b66, fill: 1.35 }],
 ];
 const scratch = new THREE.Color();
 const soft = new THREE.Color();

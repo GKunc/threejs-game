@@ -1,8 +1,8 @@
 # Star Monks
 
-A laser-sword game in the browser: an open valley to ride across, with people who need things and choices that stay made; floating isles above it to learn your moves on; and duels for up to eight in a sunlit harbour town, online or against bots. Built with Three.js and hosted on Cloudflare's free plan.
+A laser-sword game in the browser: an open valley to ride across, with people who need things and choices that stay made; floating isles above it to learn your moves on; and duels for up to eight in a harbour town on the last afternoon of autumn, online or against bots. Built with Three.js and hosted on Cloudflare's free plan.
 
-![The Star Monks menu: a monk with a blue blade beside a brass hart with lanterns in its antlers, looking over a village at dusk, with mountains and a ringed planet beyond](docs/screenshot.jpg)
+![The Star Monks menu: a monk in a torn blue cape beside a brass hart with lanterns in its antlers, looking over a village in autumn, with mountains and a ringed planet beyond](docs/screenshot.jpg)
 
 *Star Monks is a working title. The setting, names and art are original.*
 
@@ -89,14 +89,14 @@ Press Escape and look for **Picture**. Automatic picks a setting from your graph
 
 ## The Undervale
 
-![Riding a brass hart towards a half-timbered village, with forest and mountains behind it](docs/vale.jpg)
+![A monk in a meadow of gold grass above a half-timbered village, with red and yellow woods and mountains behind it, and a round map in a gold ring in the corner](docs/vale.jpg)
 
 **Go down to the Undervale** puts you in one unbroken valley under the isles: a village, a river and a mere, forest, marsh, high meadows and mountains all round. The Quenched, an order who put out their own lights, broke the great Beacon above the isles. Its embers came down here, and some of them landed in animals.
 
 - **The Miller's Son** is the main story. Something has been taking people off the mere road at night. You look over what it left, follow its trail, find out what it is, and decide what to do about it. There is more than one way to end it, and the village remembers which you chose.
 - **The Last Monk** follows it. Nan, down by the Ladder, has seen somebody standing among the Nine Listeners at night. It has two endings of its own.
 - **Bosses** wait at five points along the two stories, and each one wants something different from you. The next section has them, and gives some of the story away.
-- **Smaller jobs** are on the notice board in Sallowford, and with people elsewhere in the valley. A hollow diamond on the compass is somebody with work for you. There are seven besides the two stories, among them a door you can get through with money, words or a fight, a night spent keeping a charcoal fire alight, a ride against the clock, and three verses that nobody has made sense of.
+- **Smaller jobs** are on the notice board in Sallowford, and with people elsewhere in the valley. A hollow diamond on the round map in the corner is somebody with work for you, and a gold one stands over whatever you're following, out in the valley as well. There are seven besides the two stories, among them a door you can get through with money, words or a fight, a night spent keeping a charcoal fire alight, a ride against the clock, and three verses that nobody has made sense of.
 - **The roads** have people on them. You may meet robbers, a patrol of the Quenched, a pedlar, somebody who needs help, or Rowan Pike, who only wants a fight and a handshake.
 - **Listening** shows you where embers have been: hold V and the trail lights up.
 - **The hart** comes when you call and carries you much faster than you can run.
@@ -104,9 +104,9 @@ Press Escape and look for **Picture**. Automatic picks a setting from your graph
 - **Hearths** are where you rest until the hour you want, brew draughts from emberwort, and wake after a defeat. You can travel between the ones you've found.
 - **Day, night and weather** pass while you play. People go home at night, and other things come out.
 
-![Edda Voss, the smith, talking to you in the village, with a few things to say back](docs/talk.jpg)
+![Edda Voss, the smith, talking to you in the village under a string of lanterns, with a few things to say back](docs/talk.jpg)
 
-![A painted map of the vale, dark where you haven't been, beside a journal of what you're doing](docs/undervale.jpg)
+![A map of the vale engraved in gold on black, dark where you haven't been, beside a journal of what you're doing](docs/undervale.jpg)
 
 The ferry at the Ladder goes up to the isles and back. Skills you earn in one place work in the other.
 
@@ -118,7 +118,7 @@ The ferry at the Ladder goes up to the isles and back. Skills you earn in one pl
 
 ### The bosses
 
-![An iron-armoured giant with a shuttered lantern for a head sends a burning ring along the grass, among fallen pieces of the Beacon's cage](docs/boss.jpg)
+![A tall heron with a lantern waits in the shallows of a lake, her name and health on a stroke of ink above](docs/boss.jpg)
 
 | Boss | When | What to do |
 |---|---|---|
@@ -132,7 +132,7 @@ Every blow is announced before it lands. If you lose or run away, the boss gets 
 
 ## The isles
 
-![A skyport on a grassy isle at dusk: a small red ship with painted fins on its landing pad, a radio mast, and other isles floating beyond](docs/isles.jpg)
+![A bell under a small roof on a floating isle at dusk, among red and gold maples, with stars coming out](docs/isles.jpg)
 
 **Explore the isles** wakes you in the abbey, in the middle of nine floating isles and a few hidden ones: a skyport beside an old windmill, a desert with something very large asleep in it, a choir under snow, a jungle of glowing mushrooms, a furnace where somebody is trying to light the Beacon again, and the wreck of a ship that came to help. The Beacon's embers came down all over them. You start with a sword and a jump, and three ways out. Everything else you learn from the people who stayed behind:
 
@@ -145,24 +145,26 @@ Every blow is announced before it lands. If you lose or run away, the boss gets 
 
 ## The old town
 
-![Two monks with lit blades on a marble floor, with a ruined amphitheatre hung with banners, ivy and a waterfall curving round them](docs/town.jpg)
+![A monk with a lit blade on a stone floor with a navy and gold sun in it, under arches hung with teal lanterns, with a harbour town in autumn beyond](docs/town.jpg)
 
 **Play online**, **Play with friends** and **Practise against bots** all take you to the old town: a round marble floor on a bastion in the harbour, with half an amphitheatre on one side, terracotta roofs climbing the hill on the other, and the open sea behind. There's no railing. Whoever goes over the edge lands in the harbour, and it counts.
 
-- **Top left** is a radar that turns with you, with the distance to whoever is nearest under it.
+- **Top right** is a radar that turns with you, with the distance to whoever is nearest under it.
 - **Along the top** is everybody in the match with their wins, on either side of the clock. Hold Tab for the full standings.
-- **Bottom left** is your health, and **bottom right** are your moves and how much focus is left to pay for them.
+- **Bottom left** is your health, beside a lantern that holds your focus. **Bottom right** are your moves, with what each of them costs.
 
 ## Skills, blades and robes
 
-![Two lists of skills side by side, The Blade and The Open Hand, with some learned and some ready to learn](docs/map.jpg)
+Wherever you play, your focus is in the lantern at the bottom left. It pays for pushes, throws and the rest, and burns in the colour of your blade.
+
+![Two lists of skills side by side, The Blade and The Open Hand, on a starry blue page, with one learned and some ready to learn](docs/map.jpg)
 
 **Tab** opens the map, your skills, and what you carry and wear. Finding places, learning, winning fights and finishing jobs all earn experience. Every level is worth one point, and each point buys a skill. Points can be taken back and spent again at any time. There are two schools:
 
 - **The Blade** makes your cuts longer, quicker and harder, and ends in Flash, a dash that cuts everyone on the way.
 - **The Open Hand** does the same for push, pull and throw, and ends in Heave, which throws everyone around you into the air.
 
-![A monk in a white mantle and a quilted vest, holding a curved blue blade on a long staff, beside lists of blades and robes](docs/robes.jpg)
+![A monk with a blue blade and a glowing lantern on the belt, beside lists of blades and robes](docs/robes.jpg)
 
 **Blades and robes** can be bought, earned or found, and all of them show on your monk. The four blades trade speed, reach and strength against each other. Each of the five robes is good for one thing, such as more health or faster running. The list says where to look for the ones you don't have.
 
@@ -179,7 +181,7 @@ Skills, blades and robes only work in single player, so online duels stay even. 
 
 Your fighter moves immediately in your browser and is corrected by the server if they disagree. Other players are drawn about 130 ms in the past so they move smoothly, and the server allows for that when it judges whether your swing hit.
 
-There are no texture or sound files, and one set of models: the heads. Everything else is generated in code, so the download is about 900 KB.
+There are no texture or sound files, and one set of models: the heads. Everything else is generated in code, so the download is about 900 KB, fonts included.
 
 Generating it takes a second or two of solid work, so other threads do it. `workshop.ts` hands out the orders, `workshop.worker.ts` makes the shapes, `crate.ts` packs them for the way back, and `shelf.ts` is where they end up. Code that needs a shape asks for it with `once(name, make)`: if it's on the shelf already, that's the one, and if it isn't, it's made there and then. So the game still works, only with a longer wait, in a browser that won't start another thread. To have something new made ahead of time, make it with `once` and add it to `RECIPES`.
 
@@ -189,7 +191,7 @@ The heads are mixed from the base mesh and shapes of the [MakeHuman project](htt
 python3 tools/faces/build.py path/to/makehuman/makehuman/data
 ```
 
-`heads.ts` puts the heads together and lets their lids, lips and jaws move. `human.ts` sculpts the rest of the body, the hair and the beards out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. `gait.ts` decides where the feet go: one that's down stays where it is until it's lifted, and the hips, back and arms follow. `flip.ts` is the somersault in a leap, which goes whichever way they were going and is only for show: the rules of the game don't know about it. To add a face, add a line to `PEOPLE` in `tools/faces/people.py`, run the command above, and add a line to `LOOKS` in `human.ts`. Blades are drawn in `swords.ts`, and cloaks, capes and quilting in `garb.ts`.
+`heads.ts` puts the heads together and lets their lids, lips and jaws move. `human.ts` sculpts the rest of the body, the hair and the beards out of simple shapes that melt into each other, `sdf.ts` turns the result into a mesh, and `fighter.ts` moves the skeleton. `gait.ts` decides where the feet go: one that's down stays where it is until it's lifted, and the hips, back and arms follow. `flip.ts` is the somersault in a leap, which goes whichever way they were going and is only for show: the rules of the game don't know about it. To add a face, add a line to `PEOPLE` in `tools/faces/people.py`, run the command above, and add a line to `LOOKS` in `human.ts`. Blades are drawn in `swords.ts`, and cloaks, torn capes and quilting in `garb.ts`.
 
 A graphics card needs a moment to learn how to draw anything new, and `rehearsal.ts` sees to it that nobody notices: whatever is new isn't drawn before the card is ready for it, and a new place or another picture quality appears all at once. A shader is written for a fixed number of lamps, so `stage.ts` keeps `LAMPS` of them and gives them the look of whichever ones matter most. Hang up as many as you like, but don't take any out of the scene to save on shaders.
 
@@ -204,4 +206,6 @@ npm test
 npm run typecheck
 ```
 
-The look of High and Ultra is spread over a few files. `lens.ts` is what the picture goes through after it's drawn: dark corners, bounced light, sunbeams, water and focus. `atmosphere.ts` is the air, the light and the shade of the clouds. `surface.ts` paints stone, wood, bark, turf and the rest, and puts them on whatever is made of them. `flesh.ts` does skin, eyes, hair and cloth, and `locks.ts` grows the hair. `vale/woods.ts` grows the trees.
+The look of High and Ultra is spread over a few files. `lens.ts` is what the picture goes through after it's drawn: dark corners, bounced light, sunbeams, water and focus. `atmosphere.ts` is the air, the light and the shade of the clouds. `surface.ts` paints stone, wood, bark, turf and the rest, and puts them on whatever is made of them. `flesh.ts` does skin, eyes, hair and cloth, and `locks.ts` grows the hair. `vale/woods.ts` grows the trees, `turning` in `vale/trees.ts` decides which of them have gone gold or red, and `vale/leaffall.ts` is what comes off them. The hours of the day are in `vale/air.ts`.
+
+What's drawn on top of the picture is in `style.css`, and `ornament.ts` draws what it needs at the start: strokes and blots of ink, the gold ring, the feathers on a boss's bar and the leaves in the corners. The stylesheet finds them as `--stroke`, `--blot` and so on. The round map is `radar.ts` in the old town and `vale/plan.ts` in the valley, which also engraves the big map. `runes.ts` draws the rings of light on the ground.

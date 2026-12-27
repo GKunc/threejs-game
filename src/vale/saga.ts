@@ -332,7 +332,7 @@ export class Saga implements Script, Tale {
     if (this.tick % 6 === 0) {
       this.explore(p);
       this.hearken(p);
-      if (!still && !this.fighting && this.offers.some((o) => Math.hypot(o.at[0] - p.x, o.at[1] - p.z) < 60)) this.tip('offer', 'A hollow diamond on the compass is somebody with work for you.');
+      if (!still && !this.fighting && this.offers.some((o) => Math.hypot(o.at[0] - p.x, o.at[1] - p.z) < 60)) this.tip('offer', 'A hollow diamond on the round map is somebody with work for you.');
     }
     this.follow(p);
     if (this.tick % 3 === 0) this.prompt = still ? undefined : this.lookFor(p);
@@ -1420,7 +1420,7 @@ export class Saga implements Script, Tale {
   /** People with something to ask of you, as far as anybody has said. */
   get offers() { return OFFERS.filter((o) => offered(this, o.quest) && hasDone(this.progress, `vale:${PLACE_OF[o.who]}`)); }
 
-  /** What the compass points at: the quest being followed, and where. */
+  /** What the gold diamond stands over: the quest being followed, and where. */
   get tracked(): { quest: QuestId; name: string; goal: string; at?: Spot; more: string } | undefined {
     const quest = this.save.tracked as QuestId;
     const at = quest && this.at(quest);

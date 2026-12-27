@@ -3,6 +3,7 @@ import { Action, BLOWS, type PlayerState } from '../../shared/player';
 import { seeded } from '../../solo/isles';
 import type { BeastKind } from '../../vale/beasts';
 import { Masonry, at } from '../masonry';
+import { nameplate } from '../ornament';
 import { PALETTE } from '../palette';
 import { bendLimb } from '../rig';
 import { type Job, type Shape, type Weights, blend, both, chain, ellipsoid, limb, polygonise, rough } from '../sdf';
@@ -656,20 +657,7 @@ export class Creature {
 
   private drawTag(hp: number, max: number) {
     this.taggedHp = hp;
-    const g = this.canvas.getContext('2d')!;
-    g.clearRect(0, 0, 512, 128);
-    g.font = '600 46px Grenze, Georgia, serif';
-    g.textAlign = 'center';
-    g.lineJoin = 'round';
-    g.lineWidth = 9;
-    g.strokeStyle = 'rgba(22,26,51,0.85)';
-    g.strokeText(this.name, 256, 62, 500);
-    g.fillStyle = '#f5ead4';
-    g.fillText(this.name, 256, 62, 500);
-    g.fillStyle = '#161a33';
-    g.fillRect(146, 84, 220, 20);
-    g.fillStyle = PALETTE[this.color].tint;
-    g.fillRect(150, 88, 212 * Math.max(0, hp / max), 12);
+    nameplate(this.canvas, this.name, hp / max, PALETTE[this.color].tint);
     this.tag.material.map!.needsUpdate = true;
   }
 

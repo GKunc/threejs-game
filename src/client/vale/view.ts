@@ -14,6 +14,7 @@ import { Hazards } from './hazards';
 import { Animal, GRAZING, IDLE } from './creature';
 import { GLSL, Ground, MOST_BLADES } from './ground';
 import { Heavens } from './heavens';
+import { Leaffall } from './leaffall';
 import { Living } from './living';
 import { Undergrowth } from './undergrowth';
 import { type Bake, Woods } from './woods';
@@ -40,6 +41,7 @@ export class ValeView {
   private readonly ground: Ground;
   private readonly woods: Woods;
   private readonly under: Undergrowth;
+  private readonly leaves: Leaffall;
   private readonly lamps: THREE.PointLight[] = [];
   private readonly living: Living;
   private readonly spots: Array<{ x: number; y: number; z: number; village: boolean; fire: boolean; id?: string; coal?: boolean }>;
@@ -60,9 +62,10 @@ export class ValeView {
     this.ground = new Ground(land);
     this.woods = new Woods(land, bake);
     this.under = new Undergrowth(GLSL, this.ground.maps, land);
+    this.leaves = new Leaffall({ land: { glsl: GLSL, maps: this.ground.maps }, count: 700 });
     this.works = new Works(land);
     const living = this.living = new Living(land, this.works.fires, this.works.smoke);
-    this.root.add(this.heavens.root, this.ground.root, this.woods.root, this.under.root, this.works.root, living.root);
+    this.root.add(this.heavens.root, this.ground.root, this.woods.root, this.under.root, this.leaves.mesh, this.works.root, living.root);
     this.hazards = new Hazards(land);
     this.root.add(this.hazards.root);
     this.root.add(this.hemi);
@@ -108,6 +111,7 @@ export class ValeView {
     this.ground.quality(rich(level));
     this.woods.quality(level);
     this.under.quality(level);
+    this.leaves.thin(level === 'low' ? 0.25 : level === 'medium' ? 0.5 : 1);
     this.ground.thin(BLADES[level] / MOST_BLADES);
   }
 

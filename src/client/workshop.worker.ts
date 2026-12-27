@@ -9,6 +9,7 @@ import { once, wholeShelf } from './shelf';
 import { streetsOf } from './town/build';
 import { type Beastly, bodyOf } from './vale/creature';
 import { groundShapes } from './vale/ground';
+import { engraving } from './vale/plan';
 import { richShapes } from './vale/trees';
 import { cragShapes } from './vale/undergrowth';
 import { woodShapes } from './vale/woods';
@@ -21,7 +22,7 @@ import type { Delivery, Order } from './workshop';
 
 const land = () => once('land', () => new Vale());
 const RECIPES: Record<string, () => unknown> = {
-  land, ground: () => groundShapes(land()), works: () => yardOf(land()), trees: woodShapes, 'rich trees': richShapes, town: streetsOf, crags: () => cragShapes(land()),
+  land, ground: () => groundShapes(land()), works: () => yardOf(land()), trees: woodShapes, 'rich trees': richShapes, town: streetsOf, crags: () => cragShapes(land()), engraving: () => engraving(land()),
   // Everything there that takes long goes on the shelf by a name of its own. The rest is thrown away again.
   isles: () => once('isles', () => { new IslesView(new Isles()); return true; }),
 };

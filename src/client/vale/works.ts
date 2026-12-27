@@ -774,7 +774,7 @@ class Builders {
         const p: P3 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * long * 0.045, a[2] + (b[2] - a[2]) * t];
         s.rod(last, p, 0.018, 0.018, IRON, 3);
         if (i < n && i % 2) {
-          s.put(new THREE.SphereGeometry(0.2, 8, 5).scale(1, 0.85, 1), [0xf0dcae, 0xd9694a, 0xf0c070][i % 3], at(p[0], p[1] - 0.24, p[2]), 0, 0.08, 'lamp');
+          s.put(new THREE.SphereGeometry(0.2, 8, 5).scale(1, 0.85, 1), [0xf0dcae, 0x4fcfc2, 0xf0b45c][i % 3], at(p[0], p[1] - 0.24, p[2]), 0, 0.08, 'lamp');
           for (const y of [-0.06, -0.42]) s.put(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 7), BEAM, at(p[0], p[1] + y, p[2]));
         }
         last = p;
@@ -840,7 +840,7 @@ export class Works {
       m.layers.enable(FAR_SHADE);
       this.root.add(m);
     }
-    this.root.add(new THREE.Mesh(yard.ember, glowing(air.night, 0.9, 0.9)), new THREE.Mesh(yard.home, glowing(air.night, 0.06, 1.7)), new THREE.Mesh(yard.lamp, lamp));
+    this.root.add(new THREE.Mesh(yard.ember, glowing(air.night, 0.9, 0.9)), new THREE.Mesh(yard.home, glowing(air.night, 0.06, 2.8)), new THREE.Mesh(yard.lamp, lamp));
 
     const [flame, burning] = [new THREE.CylinderGeometry(0.135, 0.105, 0.29, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(AMBER).multiplyScalar(1.7) })];
     for (const { x, y, z, id } of yard.wicks) {

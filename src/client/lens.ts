@@ -231,14 +231,14 @@ export class Lens {
         float seen = texture2D(pupil, vec2(0.5)).r;
         c *= bright * clamp(pow(0.3 / max(seen, 0.01), 0.34), 0.72, 1.45);
         vec2 q = at - 0.5;
-        c *= 1.0 - dot(q, q) * 0.5;
+        c *= 1.0 - dot(q, q) * 0.68;
         c = film(c);
-        c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+        c = mix(c, c * c * (3.0 - 2.0 * c), 0.36);
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        // Shadows lean blue and lights lean warm.
-        c = mix(vec3(l), c, 1.1);
-        c += vec3(-0.006, 0.0, 0.011) * (1.0 - smoothstep(0.0, 0.45, l)) * smoothstep(0.0, 0.05, l);
-        c *= mix(vec3(1.0), vec3(1.025, 1.0, 0.965), smoothstep(0.35, 0.95, l));
+        // Shadows lean towards the sea and lights towards honey, the way old paintings do.
+        c = mix(vec3(l), c, 1.14);
+        c += vec3(-0.008, 0.002, 0.010) * (1.0 - smoothstep(0.0, 0.4, l)) * smoothstep(0.0, 0.05, l);
+        c *= mix(vec3(1.0), vec3(1.045, 1.0, 0.92), smoothstep(0.18, 0.9, l));
         c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
         float n = fract(sin(dot(gl_FragCoord.xy + fract(time) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
         gl_FragColor = vec4(c + n * (0.022 * (1.0 - l) + 0.004), 1.0);
@@ -343,7 +343,7 @@ export class Lens {
         vec3 d = way / slant;
         float end = min(z * slant, 230.0);
         float s = dot(d, airy.sun);
-        float phase = 0.04 + 0.13 * pow(max(0.0, 1.0 + 0.7 * 0.7 - 2.0 * 0.7 * s), -1.5) * (1.0 - 0.7 * 0.7);
+        float phase = 0.045 + 0.17 * pow(max(0.0, 1.0 + 0.7 * 0.7 - 2.0 * 0.7 * s), -1.5) * (1.0 - 0.7 * 0.7);
         float jump = speck(gl_FragCoord.xy + frame * 5.588238), sum = 0.0, last = 0.0;
         for (int i = 0; i < ${Math.max(1, craft.beams)}; i++) {
           float t = (float(i) + jump) / float(${Math.max(1, craft.beams)});

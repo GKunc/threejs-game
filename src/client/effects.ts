@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { ARENA, type Land } from '../shared/land';
 import { PALETTE } from './palette';
+import { runeRing, runes } from './runes';
 
 const SPARKS = 360;
 const CINDERS = 260;
+const STARS = 10;
+const GOLD = new THREE.Color(1, 0.78, 0.36);
 
 interface Particle { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number }
 const particle = (): Particle => ({ p: new THREE.Vector3(0, -999, 0), v: new THREE.Vector3(), life: 0, max: 1 });
@@ -22,6 +25,9 @@ export class Effects {
 
   private readonly waves: Array<{ mesh: THREE.Mesh; v: THREE.Vector3; age: number; life: number; grow: number; strength: number }> = [];
   private readonly flash = new THREE.PointLight(0xffffff, 0, 9, 1.6);
+  /** Where steel met steel: a small sun, there and gone. */
+  private readonly stars: Array<{ s: THREE.Sprite; age: number; life: number; size: number }>;
+  private nextStar = 0;
   /** What it all falls onto. */
   land: Land = ARENA;
 
@@ -37,11 +43,31 @@ export class Effects {
     this.lumps = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.3), new THREE.MeshBasicMaterial(), CINDERS);
     this.lumps.frustumCulled = false;
     for (let i = 0; i < CINDERS; i++) this.lumps.setColorAt(i, new THREE.Color(1, 1, 1));
+    const map = sunburst();
+    this.stars = Array.from({ length: STARS }, () => {
+      const s = new THREE.Sprite(nearer(new THREE.SpriteMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+      s.visible = false;
+      scene.add(s);
+      return { s, age: 0, life: 1, size: 1 };
+    });
     scene.add(this.points, this.lumps, this.flash);
   }
 
+  /** Rays of white gold, wherever something struck home. */
+  private burstOf(at: THREE.Vector3, size: number) {
+    const star = this.stars[this.nextStar];
+    this.nextStar = (this.nextStar + 1) % STARS;
+    star.s.position.copy(at);
+    star.s.visible = true;
+    star.age = 0;
+    star.life = 0.16 + size * 0.045;
+    star.size = size;
+    (star.s.material as THREE.SpriteMaterial).rotation = Math.random() * Math.PI;
+  }
+
   spark(at: THREE.Vector3, color: number, count: number, speed: number) {
-    const c = new THREE.Color(color).lerp(new THREE.Color(1, 1, 1), 0.45);
+    const c = new THREE.Color(color).lerp(GOLD, 0.6).multiplyScalar(1.5);
+    this.burstOf(at, 0.9 + speed * 0.17);
     for (let i = 0; i < count; i++) {
       const n = this.nextSpark;
       this.nextSpark = (n + 1) % SPARKS;
@@ -74,7 +100,7 @@ export class Effects {
       s.spin = 4 + Math.random() * 14;
       s.size = (0.08 + Math.random() * 0.2) * (0.6 + wide * 0.4);
       s.life = s.max = 1.4 + Math.random() * 1.1;
-      if (i % 6 === 0) s.hot.copy(main); else if (i % 6 < 3) s.hot.setRGB(0.05, 0.045, 0.055); else s.hot.setRGB(1.25, 0.24, 0.03);
+      if (i % 6 === 0) s.hot.copy(main); else if (i % 6 < 3) s.hot.setRGB(0.05, 0.045, 0.055); else if (i % 6 === 3) s.hot.setRGB(1.5, 0.92, 0.3); else s.hot.setRGB(1.3, 0.34, 0.05);
       s.hot.multiplyScalar(0.7 + Math.random() * 0.6);
     }
   }
@@ -210,6 +236,14 @@ export class Effects {
         this.waves.splice(i, 1);
       }
     }
+    for (const star of this.stars) {
+      if (!star.s.visible) continue;
+      star.age += dt;
+      const k = star.age / star.life;
+      star.s.visible = k < 1;
+      star.s.scale.setScalar(star.size * (0.45 + 0.75 * Math.sqrt(Math.min(1, k))));
+      (star.s.material as THREE.SpriteMaterial).opacity = Math.max(0, 1 - k) ** 1.5;
+    }
     this.flash.intensity *= Math.exp(-16 * dt);
   }
 }
@@ -232,9 +266,49 @@ const waveGeometry = new THREE.RingGeometry(0.93, 1, 48);
 const waveMaterial = new THREE.MeshBasicMaterial({
   color: 0xe8dcc8, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
 });
-const hoopGeometry = new THREE.RingGeometry(0.86, 1, 56).rotateX(-Math.PI / 2);
+/** Long thin rays, every other one short, round something too bright to look at. */
+function sunburst() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  g.translate(128, 128);
+  const rays = 22;
+  for (let i = 0; i < rays; i++) {
+    const long = i % 2 ? 60 + ((i * 37) % 23) : 96 + ((i * 53) % 30);
+    const fade = g.createLinearGradient(0, 0, 0, -long);
+    fade.addColorStop(0, 'rgba(255,250,232,1)');
+    fade.addColorStop(0.45, 'rgba(255,206,110,0.8)');
+    fade.addColorStop(1, 'rgba(255,150,40,0)');
+    g.fillStyle = fade;
+    g.save();
+    g.rotate((i / rays) * Math.PI * 2 + Math.sin(i * 5.3) * 0.05);
+    g.beginPath();
+    g.moveTo(-5, 0); g.lineTo(0, -long); g.lineTo(5, 0);
+    g.fill();
+    g.restore();
+  }
+  const heart = g.createRadialGradient(0, 0, 0, 0, 0, 62);
+  heart.addColorStop(0, 'rgba(255,255,255,1)');
+  heart.addColorStop(0.3, 'rgba(255,238,190,0.85)');
+  heart.addColorStop(1, 'rgba(255,180,70,0)');
+  g.fillStyle = heart;
+  g.fillRect(-128, -128, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/** Draws something as if it were a pace closer, so that whoever is hit doesn't hide it. */
+function nearer(m: THREE.SpriteMaterial) {
+  m.color.setScalar(1.6);
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('gl_Position = projectionMatrix * mvPosition;', 'mvPosition.xyz *= 1.0 - 0.8 / max( 1.6, length( mvPosition.xyz ) ); gl_Position = projectionMatrix * mvPosition;');
+  };
+  m.customProgramCacheKey = () => 'nearer';
+  return m;
+}
+const hoopGeometry = runeRing(1);
 const hoopMaterial = new THREE.MeshBasicMaterial({
-  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  map: runes(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
 });
 const ash = new THREE.Color(0x1b191e);
 const cooling = new THREE.Color();

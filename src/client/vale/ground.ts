@@ -147,16 +147,16 @@ export class Ground {
           float fine = texture2D(grain, spot.xz * 0.19).r;
           float broad = texture2D(grain, spot.xz * 0.0085).r;
           float mottle = texture2D(grain, spot.xz * 0.045).r;
-          vec3 grass = mix(vec3(0.105, 0.155, 0.045), vec3(0.25, 0.27, 0.08), broad * 0.75 + mottle * 0.4);
-          grass = mix(grass, vec3(0.36, 0.29, 0.12), smoothstep(0.52, 0.78, broad) * 0.55);
+          vec3 grass = mix(vec3(0.145, 0.145, 0.040), vec3(0.32, 0.265, 0.070), broad * 0.75 + mottle * 0.4);
+          grass = mix(grass, vec3(0.44, 0.30, 0.095), smoothstep(0.5, 0.76, broad) * 0.62);
           grass *= 0.78 + fine * 0.44;
-          vec3 wood = mix(vec3(0.075, 0.085, 0.045), vec3(0.17, 0.12, 0.065), mottle) * (0.75 + fine * 0.5);
+          vec3 wood = mix(vec3(0.20, 0.085, 0.024), vec3(0.42, 0.205, 0.045), mottle) * (0.6 + fine * 0.8);
           vec3 path = mix(vec3(0.24, 0.17, 0.11), vec3(0.36, 0.27, 0.18), fine) * (0.85 + mottle * 0.3);
           vec3 mud = mix(vec3(0.10, 0.085, 0.055), vec3(0.17, 0.145, 0.09), fine);
           vec3 corn = mix(vec3(0.42, 0.28, 0.09), vec3(0.62, 0.44, 0.16), fine) * (0.86 + 0.14 * sin((spot.x * 0.32 + spot.z * 0.95) * 4.2));
           float ledge = texture2D(grain, vec2(spot.x + spot.z, spot.y * 3.4) * 0.012).r;
           vec3 stone = mix(vec3(0.085, 0.075, 0.115), vec3(0.27, 0.235, 0.27), clamp(mottle * 0.35 + fine * 0.3 + (ledge - 0.3) * 0.9, 0.0, 1.0));
-          vec3 earth = mix(grass, wood, smoothstep(0.15, 0.8, c.g));
+          vec3 earth = mix(grass, wood, smoothstep(0.06, 0.6, c.g + (fine - 0.5) * 0.3));
           earth = mix(earth, corn, c.b);
           earth = mix(earth, mud, smoothstep(0.45, 0.95, c.a + (mottle - 0.5) * 0.3) * 0.85);
           earth = mix(earth, path, smoothstep(0.2, 0.75, c.r + (fine - 0.5) * 0.35));
@@ -252,7 +252,7 @@ export class Ground {
           vec3 transformed = vec3(position.x * cs - position.z * sn, position.y, position.x * sn + position.z * cs) * vec3(fat, 1.0, fat);
           // Here and there a spike of lupin, in the colours the Beacon burned.
           float drifts = textureLod(grain, at * 0.021 + 0.37, 0.0).r;
-          float lupin = step(0.93 - smoothstep(0.55, 0.85, drifts) * 0.32, fract(seat.z * 17.31)) * smoothstep(0.42, 0.6, drifts) * (1.0 - corn) * (1.0 - reeds) * (1.0 - smoothstep(0.2, 0.5, c.g));
+          float lupin = step(0.95 - smoothstep(0.58, 0.88, drifts) * 0.2, fract(seat.z * 17.31)) * smoothstep(0.42, 0.6, drifts) * (1.0 - corn) * (1.0 - reeds) * (1.0 - smoothstep(0.2, 0.5, c.g));
           tall *= 1.0 + lupin * 0.35;
           float bend = position.y * position.y;
           float gust = textureLod(grain, at * 0.012 - time * vec2(0.035, 0.012) * wind, 0.0).r;
@@ -264,13 +264,13 @@ export class Ground {
           transformed.y *= 1.0 - press * 0.45;
           float size = grows * tall * smoothstep(side * 0.5, side * 0.36, dist);
           transformed = transformed * size + vec3(at.x, ground - 0.03, at.y);
-          vec3 green = mix(vec3(0.12, 0.18, 0.05), vec3(0.30, 0.33, 0.10), broad * 0.75 + mottle * 0.4);
-          green = mix(green, vec3(0.46, 0.38, 0.16), smoothstep(0.52, 0.78, broad) * 0.6);
-          green = mix(green, vec3(0.28, 0.29, 0.12), reeds);
+          vec3 green = mix(vec3(0.165, 0.185, 0.045), vec3(0.40, 0.345, 0.085), broad * 0.75 + mottle * 0.4);
+          green = mix(green, vec3(0.60, 0.415, 0.13), smoothstep(0.48, 0.76, broad) * 0.72);
+          green = mix(green, vec3(0.40, 0.31, 0.12), reeds);
           green = mix(green, vec3(0.74, 0.53, 0.2), corn);
           tone = green * mix(0.42, 1.35 + (gust - 0.5) * 0.5, position.y) * (0.85 + seat.z * 0.3);
           float hue = fract(textureLod(grain, at * 0.006 + 0.61, 0.0).g * 3.7);
-          vec3 petal = hue < 0.42 ? vec3(0.16, 0.15, 0.66) : hue < 0.66 ? vec3(0.5, 0.1, 0.42) : hue < 0.84 ? vec3(0.3, 0.36, 0.8) : vec3(0.7, 0.12, 0.2);
+          vec3 petal = hue < 0.42 ? vec3(0.28, 0.16, 0.55) : hue < 0.66 ? vec3(0.5, 0.1, 0.36) : hue < 0.84 ? vec3(0.12, 0.42, 0.46) : vec3(0.75, 0.16, 0.06);
           tone = mix(tone, petal * (0.75 + seat.z * 0.5), lupin * smoothstep(0.4, 0.62, position.y));
         `);
       s.fragmentShader = `varying vec3 tone; uniform float wet;\n${s.fragmentShader}`.replace('#include <color_fragment>', 'diffuseColor.rgb = tone * (1.0 - wet * 0.3);')
@@ -303,12 +303,12 @@ const richly = (shader: string) => `uniform sampler2D cover, slopes, grain; unif
     LAY(4, smoothstep(0.16, -0.12, spot.y + (fine - 0.5) * 0.35))
     LAY(3, max(smoothstep(0.2, 0.72, c.r + (fine - 0.5) * 0.4), smoothstep(0.9, 0.8, flatness + (patchy - 0.5) * 0.16) * 0.7))
     LAY(2, smoothstep(0.45, 0.95, c.a + (mottle - 0.5) * 0.3) * 0.9)
-    LAY(1, max(smoothstep(0.15, 0.8, c.g + (mottle - 0.5) * 0.4), 0.0))
+    LAY(1, max(smoothstep(0.05, 0.58, c.g + (mottle - 0.5) * 0.34), 0.0))
     w[0] = left;
     const int KIND[7] = int[7](9, 12, 13, 10, 11, 1, 14);
     vec3 paint[7] = vec3[7](
-      mix(mix(vec3(0.085, 0.118, 0.034), vec3(0.185, 0.198, 0.062), broad * 0.7 + mottle * 0.4), vec3(0.285, 0.225, 0.098), smoothstep(0.5, 0.78, broad) * 0.6),
-      mix(vec3(0.10, 0.066, 0.036), vec3(0.175, 0.105, 0.05), mottle),
+      mix(mix(vec3(0.108, 0.112, 0.030), vec3(0.235, 0.198, 0.052), broad * 0.7 + mottle * 0.4), vec3(0.345, 0.232, 0.076), smoothstep(0.48, 0.76, broad) * 0.68),
+      mix(vec3(0.20, 0.080, 0.020), vec3(0.40, 0.185, 0.036), mottle * 0.7 + patchy * 0.4),
       mix(vec3(0.062, 0.048, 0.031), vec3(0.115, 0.092, 0.06), fine),
       mix(vec3(0.165, 0.118, 0.078), vec3(0.27, 0.20, 0.135), mottle),
       mix(vec3(0.15, 0.138, 0.125), vec3(0.25, 0.228, 0.20), mottle),

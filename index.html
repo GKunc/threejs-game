@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#1b2550">
+  <meta name="theme-color" content="#0a1029">
   <meta name="description" content="Ride through a valley that grew over the wreck of an enormous ship, laser sword in hand: hear people out, hunt what the embers of a broken beacon got into, and live with what you choose.">
   <title>Star Monks</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -90,19 +90,44 @@
       <div id="lesson-count"></div>
       <p id="lesson-hint"></p>
     </div>
-    <canvas id="compass" hidden></canvas>
     <div id="quest" hidden><h2 id="quest-name"></h2><p id="quest-goal"></p><p id="quest-more"></p></div>
     <ol id="feed"></ol>
+    <div id="marker" hidden><i></i><span></span></div>
     <div id="crosshair"></div>
     <div id="vitals">
-      <b id="hp"></b><span id="who"></span>
-      <div id="health" class="bar" role="img" aria-label="Health"><i class="was"></i><i class="now"></i></div>
-      <div id="focus"><i></i></div>
+      <div id="lantern">
+        <svg viewBox="0 0 100 150">
+          <defs>
+            <linearGradient id="gilt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8d6b30"/><stop offset=".3" stop-color="#ecd59c"/><stop offset=".55" stop-color="#a37c3a"/><stop offset=".8" stop-color="#f0dca8"/><stop offset="1" stop-color="#7d5c28"/></linearGradient>
+            <radialGradient id="shine" cx=".5" cy=".55" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".45" stop-color="#fff" stop-opacity=".14"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient>
+            <clipPath id="glass"><path d="M31 54H69Q83 80 72 114H28Q17 80 31 54Z"/></clipPath>
+          </defs>
+          <path d="M31 54H69Q83 80 72 114H28Q17 80 31 54Z" fill="#0c1430"/>
+          <g clip-path="url(#glass)">
+            <g id="oil"><path d="M6 54Q28 49 50 54T94 54V122H6Z" fill="var(--mine, #6fe0d6)"/><path d="M6 54Q28 49 50 54T94 54V122H6Z" fill="url(#shine)"/></g>
+            <path d="M31 58Q22 80 31 108" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <g fill="none" stroke="url(#gilt)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="50" cy="14" r="8.5"/><path d="M50 22.500V27M31 54Q17 80 28 114M69 54Q83 80 72 114M41 54Q35 82 40 114M59 54Q65 82 60 114"/>
+            <path d="M24 54H76L64 40Q58 28 50 27Q42 28 36 40Z" fill="#14120f"/><path d="M36 41H64M22 114H78L71 125H29Z" fill="#14120f"/><path d="M42 125L50 135L58 125" fill="#14120f"/>
+            <path d="M24 54Q14 52 12 42Q20 42 24 54M76 54Q86 52 88 42Q80 42 76 54M22 114Q13 118 11 127Q20 125 24 117M78 114Q87 118 89 127Q80 125 76 117" stroke-width="1.8"/>
+          </g>
+        </svg>
+      </div>
+      <div id="bars">
+        <span id="who"></span>
+        <div id="health" class="bar" role="img" aria-label="Health"><i class="was"></i><i class="now"></i></div>
+        <div id="focus"><i></i></div>
+        <b id="hp"></b>
+      </div>
     </div>
     <ul id="powers"></ul>
-    <div id="weapon" hidden><i></i><b id="charge"></b></div>
     <p id="banner"></p>
-    <ul id="purse" hidden><li id="coin"></li><li id="sprigs"></li><li><span id="draughts"></span><kbd>H</kbd></li></ul>
+    <ul id="purse" hidden>
+      <li id="draughts"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6c-4 1.500-5.500 4.500-5.500 7a5 5 0 0 0 5 5h5a5 5 0 0 0 5-5c0-2.500-1.500-5.500-5.500-7V3"/><path d="M5 15.500q3.500-1.800 7 0t7 0" /></svg><b></b><kbd>H</kbd></li>
+      <li id="sprigs"><svg viewBox="0 0 24 24"><path d="M12 21.500V8M12 16Q6 15.500 5 10Q11 10 12 16M12 13Q18 12.500 19 7Q13 7 12 13M12 8Q9 5 12 2Q15 5 12 8"/></svg><b></b></li>
+    </ul>
+    <div id="coin" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#c99a3e" stroke="#6d4d1c"/><circle cx="12" cy="12" r="7.600" fill="none" stroke="#fbe6ae"/><path d="M12 6.500l1.500 4 4 1.500-4 1.500-1.500 4-1.500-4-4-1.500 4-1.500z" fill="#fff0c4"/></svg><b></b></div>
     <p id="think"></p>
     <p id="hint"></p>
     <p id="ping"></p>
@@ -127,7 +152,7 @@
     <h2 id="talk-name"></h2>
     <p id="talk-line"></p>
     <ol id="talk-choices"></ol>
-    <button type="button" id="talk-next">Go on</button>
+    <button type="button" id="talk-next"><kbd>E</kbd>Go on</button>
   </section>
 
   <section id="ending" hidden aria-live="polite"><h2 id="ending-title"></h2><div id="ending-lines"></div><button type="button" id="ending-on">Go on</button></section>

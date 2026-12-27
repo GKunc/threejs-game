@@ -8,8 +8,10 @@ import { seeded } from '../solo/isles';
 import { Flip } from './flip';
 import { ANKLE, Gait, type Going, type Placed, TOO_FAST } from './gait';
 import { Bone, GRIP, JOINTS, LENGTHS, LOOKS, type Person, makePerson } from './human';
+import { nameplate } from './ornament';
 import { PALETTE } from './palette';
 import { bendLimb, frame } from './rig';
+import { runeRing, runes } from './runes';
 import { isCloaked } from './garb';
 import { type Edge, dropSword, edgeOf, makeSword } from './swords';
 
@@ -97,6 +99,10 @@ const PULL_POSES = [
 
 // Undyed wool and earth pigments, so the blades own all the bright colour.
 const WOOL = [0xc9b79a, 0x8a6f5a, 0xa8a5a0, 0x6d5a63, 0xb58b6b, 0x7c8274];
+
+/** What's worn on the road, with a lantern to it. */
+const LANTERNED: Record<string, true> = { novice: true, marsh: true, ferry: true, pilgrim: true };
+const seaLight = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.2, 2.2, 2.2) });
 
 /** Bots are called Brother or Sister, so give them a face to match. Everybody in a room looks different. */
 export function pickLook(name: string, id: number, taken: Set<number>) {
@@ -190,6 +196,7 @@ export class Fighter {
     this.root.add(this.person.group);
     if (dress === 'charred') this.char();
     else if (quenched) this.quench(dress === 'warden');
+    else if (garb && garb in LANTERNED) this.hang(isMe);
     // The spread robe: on each side, from the fist to the hip and back to the hem.
     this.cloth = new THREE.Mesh(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(CLOTH.length * 6), 3)),
@@ -203,8 +210,8 @@ export class Fighter {
     this.root.add(this.light);
 
     this.shield = new THREE.Mesh(
-      new THREE.RingGeometry(0.62, 0.72, 40).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
+      runeRing(0.74),
+      new THREE.MeshBasicMaterial({ color: glow, map: runes(), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
     this.shield.position.y = 0.06;
     this.root.add(this.shield);
@@ -240,6 +247,25 @@ export class Fighter {
     m.position.copy(joint(bone)).negate();
     m.castShadow = true;
     this.person.bones[bone].add(m);
+    return m;
+  }
+
+  /** A little of the sea light in a cage, on the belt. Yours is bright enough to see by. */
+  private hang(bright: boolean) {
+    const [x, y, z] = [-0.215, 0.83, -0.075];
+    const brass = 0xc9a352;
+    const cage = this.fix(Bone.Hips, metal, (w) => {
+      w.add(new THREE.ConeGeometry(0.043, 0.036, 6), brass, at(x, y + 0.062, z));
+      w.add(new THREE.CylinderGeometry(0.041, 0.034, 0.014, 6), brass, at(x, y - 0.05, z));
+      w.add(new THREE.TorusGeometry(0.014, 0.004, 4, 10), brass, at(x, y + 0.092, z));
+      for (let n = 0; n < 6; n++) { const a = (n / 6) * Math.PI * 2; w.add(new THREE.CylinderGeometry(0.0032, 0.0032, 0.1, 4), brass, at(x + Math.cos(a) * 0.036, y, z + Math.sin(a) * 0.036)); }
+    });
+    const flame = this.fix(Bone.Hips, seaLight, (w) => w.add(new THREE.SphereGeometry(0.03, 10, 8), 0x46dccb, at(x, y, z, 0, 0, [1, 1.35, 1])));
+    this.small.push(cage, flame);
+    if (!bright) return;
+    const l = new THREE.PointLight(0x46dccb, 1.5, 3.6, 1.8);
+    l.position.set(x * 1.5, y, z - 0.12).sub(joint(Bone.Hips));
+    this.person.bones[Bone.Hips].add(l);
   }
 
   /** The order that put the lights out. They wear a lantern with its shutters closed, and see out between the slats. */
@@ -305,7 +331,10 @@ export class Fighter {
     this.far = distance > (this.far ? 17 : 20);
     this.close = distance < (this.close ? 9 : 7.5);
     this.person.seen(this.far, this.close);
+    for (const m of this.small) m.visible = !this.far;
   }
+  /** What nobody could make out from a distance. */
+  private readonly small: THREE.Object3D[] = [];
   private far = false;
   private close = false;
 
@@ -750,25 +779,7 @@ export class Fighter {
 
   private drawTag(hp: number, max: number) {
     this.taggedHp = hp;
-    const g = this.tagCanvas.getContext('2d')!;
-    g.clearRect(0, 0, 512, 128);
-    // The same letters as on the rest of the screen.
-    g.font = `600 50px ${getComputedStyle(document.body).getPropertyValue('--text') || 'serif'}`;
-    g.textAlign = 'center';
-    g.lineJoin = 'round';
-    g.lineWidth = 9;
-    g.strokeStyle = 'rgba(22,26,51,0.85)';
-    g.strokeText(this.name, 256, 62, 500);
-    g.fillStyle = '#f5ead4';
-    g.fillText(this.name, 256, 62, 500);
-    if (this.calm) {
-      (this.tag!.material as THREE.SpriteMaterial).map!.needsUpdate = true;
-      return;
-    }
-    g.fillStyle = '#161a33';
-    g.fillRect(146, 84, 220, 20);
-    g.fillStyle = PALETTE[this.color].tint;
-    g.fillRect(150, 88, 212 * Math.max(0, hp / max), 12);
+    nameplate(this.tagCanvas, this.name, this.calm ? undefined : hp / max, PALETTE[this.color].tint);
     (this.tag!.material as THREE.SpriteMaterial).map!.needsUpdate = true;
   }
 

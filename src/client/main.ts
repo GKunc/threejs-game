@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 import * as C from '../shared/config';
 import { Action, type PlayerState, isGliding, strikeOf } from '../shared/player';
-import { ROOM_CODE, newRoomCode } from '../shared/protocol';
+import { ROOM_CODE, type RosterEntry, newRoomCode } from '../shared/protocol';
 import type { GameEvent } from '../shared/world';
 import { ARENA } from '../shared/land';
 import { HOURS, Isles } from '../solo/isles';
@@ -24,6 +24,7 @@ import { detail } from './sdf';
 import { Session } from './session';
 import { Stage, isLevel, rich } from './stage';
 import { store } from './store';
+import { adorn, lettered } from './ornament';
 import { SEA } from './town/build';
 import { TownView } from './town/view';
 import { LocalRoom, ONLINE, findQuickRoom, joinRoom } from './transport';
@@ -38,11 +39,14 @@ type Mode = 'menu' | 'vale' | 'solo' | 'practice' | 'online';
 // People are built in code. Phones get coarser ones.
 detail.coarseness = isTouch ? 1.6 : 1.15;
 // Everything that takes a while to make is made on other threads, starting before anything else does.
+adorn();
 const valley = ordered(VALLEY);
 const stage = new Stage($<HTMLCanvasElement>('view'), isTouch);
 const effects = new Effects(stage.scene);
 const guides = new Guides(stage.scene);
 const inTheValley = Promise.all([valley, rich(stage.level) && ordered(LUSH)]);
+// Nobody waits for the map, but it had better be there before somebody opens it.
+void inTheValley.then(() => ordered(['engraving']));
 prepareLooks();
 const sound = new Sound();
 const controls = new Controls($<HTMLCanvasElement>('view'), $('touch'), $('stick'));
@@ -172,15 +176,18 @@ const isles = () => (skies ??= new Isles());
 /** Builds the isles the first time they're needed. */
 function raise() {
   if (!world) {
-    world = { land: isles(), view: new IslesView(isles()) };
-    stage.scene.add(world.view.root);
+    const view = new IslesView(isles());
+    world = { land: isles(), view };
+    view.quality(rich(stage.level));
+    stage.onLevel.push((level) => view.quality(rich(level)));
+    stage.scene.add(view.root);
   }
   return world;
 }
 /** Where matches are fought. The rules think it's the abbey floor, and it's the same size and has the same things on it. */
 let town: TownView | undefined;
 /** Its shapes, and the letters people's names are written in there: nobody waits long for those, or minds if they don't come. */
-const townBuilt = () => Promise.all([ordered(['town'], true), Promise.race([document.fonts.load("600 20px 'Barlow Condensed'").catch(() => {}), new Promise((r) => setTimeout(r, 1500))])]);
+const townBuilt = () => Promise.all([ordered(['town'], true), lettered]);
 /** Builds the old town the first time it's needed. */
 function settle() {
   if (town) return;
@@ -261,7 +268,7 @@ addEventListener('pagehide', () => { if (mode === 'vale') vale?.keep(); });
 
 function startSolo() {
   sound.unlock();
-  if (!world) return void soon('The ferry is going up. This takes a few seconds the first time.', ordered(['isles'], true), () => { raise(); startSolo(); });
+  if (!world) return void soon('The ferry is going up. This takes a few seconds the first time.', ordered(['isles', rich(stage.level) ? 'rich trees' : 'trees'], true), () => { raise(); startSolo(); });
   const { land } = world;
   begin('solo');
   journey = new Journey(land, progress);
@@ -422,7 +429,7 @@ function begin(next: Mode, s = new Session()) {
   vale?.stop();
   beasts.clear();
   mode = next;
-  $('radar').hidden = $('weapon').hidden = !inTown();
+  $('radar').hidden = !inTown();
   showPlace();
   for (const f of fighters.values()) f.dispose();
   for (const b of thrown.values()) b.removeFromParent();
@@ -436,7 +443,7 @@ function begin(next: Mode, s = new Session()) {
     for (const [id, f] of fighters) {
       const r = session.roster.get(id);
       // Somebody who has changed their clothes is drawn afresh.
-      if (r && (!(f instanceof Fighter) || (f.garb === (r.garb ?? '') && f.quilt === (r.quilt ?? 0)))) continue;
+      if (r && (!(f instanceof Fighter) || (f.garb === garbOf(r) && f.quilt === (r.quilt ?? 0)))) continue;
       f.dispose();
       fighters.delete(id);
       seen.delete(id);
@@ -505,6 +512,8 @@ picture.addEventListener('change', () => stage.pick(isLevel(picture.value) ? pic
 // ---------- What happened, as sound and light ----------
 
 const mute = () => mode === 'menu';
+/** Everybody who comes to the old town to fight comes in a cape. */
+const garbOf = (r: RosterEntry) => r.garb ?? (inTown() ? 'novice' : '');
 function loudness(at: { x: number; y: number; z: number }) {
   if (mute()) return 0;
   const d = stage.camera.position.distanceTo(at as THREE.Vector3);
@@ -694,7 +703,7 @@ function frame(now: number) {
       // Only earlier arrivals count as taken, so everyone in the room sees the same faces.
       const taken = new Set([...fighters].filter(([id]) => id < p.id).map(([, other]) => other.look));
       const look = r.look ?? pickLook(r.name, p.id, taken);
-      f = r.kind ? new Creature(r.name, r.color, r.kind as BeastKind, r.size ?? 1) : new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm, r.size, r.dress, r.garb, r.quilt);
+      f = r.kind ? new Creature(r.name, r.color, r.kind as BeastKind, r.size ?? 1) : new Fighter(r.name, r.color, p.id, p.id === session.id, look, r.robe, r.calm, r.size, r.dress, garbOf(r), r.quilt);
       fighters.set(p.id, f);
       stage.scene.add(f.root, f.trail);
     }
@@ -786,7 +795,7 @@ function frame(now: number) {
   }
 
   guides.update(saga?.status ?? journey?.status, view.players, stage.camera, t);
-  if (world?.view.root.visible) world.view.update(t, dt, stage.camera, { progress, rung: journey?.rung ?? nobodyRang }, stage.level === 'low');
+  if (world?.view.root.visible) world.view.update(t, dt, stage.camera, focus, { progress, rung: journey?.rung ?? nobodyRang }, stage.level === 'low');
   if (saga) vale!.view.update(t, dt, stage.camera, focus, saga, stage.level);
   if (town?.root.visible) town.update(t, stage.camera);
   effects.update(dt);

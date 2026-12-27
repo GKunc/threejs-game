@@ -44,7 +44,7 @@ export interface ValeSave {
   at: string;
   /** Patches of the map that have been cleared by going there. */
   seen: number[];
-  /** The quest the compass follows. */
+  /** The quest that the gold diamond follows. */
   tracked: string;
 }
 
