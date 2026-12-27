@@ -25,7 +25,8 @@
   --page: radial-gradient(120% 90% at 50% 0%, rgb(24 36 78 / 0.96), rgb(8 12 32 / 0.98) 70%);
 }
 
-* { box-sizing: border-box; margin: 0; }
+/* Two quick taps never zoom, wherever they land. An iPhone takes no notice of what index.html says about it. */
+* { box-sizing: border-box; margin: 0; touch-action: manipulation; }
 html, body { height: 100%; overflow: hidden; background: var(--night); }
 body {
   font: 400 20px/1.35 var(--text);
@@ -43,7 +44,7 @@ h2 { font-size: 36px; letter-spacing: 0.08em; }
 h3 { font-size: 20px; letter-spacing: 0.08em; }
 
 button, input { font: inherit; color: inherit; }
-button { cursor: pointer; touch-action: manipulation; }
+button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
