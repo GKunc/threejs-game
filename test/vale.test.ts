@@ -100,6 +100,23 @@ describe('the hart', () => {
   });
 });
 
+describe('jumping twice', () => {
+  it('works for somebody who has never had a lesson', () => {
+    const g = begin();
+    g.stand(109, 161);
+    const twice = () => {
+      const from = g.me.y;
+      let top = 0;
+      g.wait(1, Key.Jump);
+      for (let i = 0; i < 30; i++) { g.wait(1, i === 10 ? Key.Jump : 0); top = Math.max(top, g.me.y - from); }
+      return top;
+    };
+    expect(g.saga.moves).toEqual(['leap', 'dash']);
+    // Once is good for 1.6.
+    expect(twice()).toBeGreaterThan(2.8);
+  });
+});
+
 describe('notices', () => {
   it('pays for the hounds on the East Road, clues, trail and all', () => {
     const g = begin({ quests: { miller: 'cart' } });

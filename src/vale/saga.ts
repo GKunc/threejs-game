@@ -85,6 +85,8 @@ export type Hazard = { mark: number; by: number; damage: number; hue: number } &
   | { kind: 'line'; ax: number; az: number; bx: number; bz: number; y: number; half: number; left: number; of: number }
 );
 
+/** Down here nobody waits to be shown how to get out of the way, or how to jump twice. */
+const GIVEN: readonly Move[] = ['dash', 'leap'];
 /** Game hours in one second of play: a day is twenty minutes. */
 const PACE = 24 / (20 * 60);
 const NEAR = 74;
@@ -261,7 +263,7 @@ export class Saga implements Script, Tale {
     return taken;
   }
 
-  get moves() { return (Object.keys(MOVES) as Move[]).filter((m) => m === 'dash' || knowsMove(this.progress, m)); }
+  get moves() { return (Object.keys(MOVES) as Move[]).filter((m) => GIVEN.includes(m) || knowsMove(this.progress, m)); }
   get spot() { return this.player; }
   get riding() { return this.hart.state === 'ridden'; }
   get fighting() { return this.lairs.some((l) => l.awake); }
@@ -671,8 +673,7 @@ export class Saga implements Script, Tale {
     const { gear } = this.save;
     this.world.rebuild(this.me, {
       ...build,
-      // Down here nobody waits to be shown how to get out of the way.
-      locked: (build.locked ?? 0) & ~MOVES.dash.lock,
+      locked: GIVEN.reduce((bits, m) => bits & ~MOVES[m].lock, build.locked ?? 0),
       maxHp: (build.maxHp ?? C.MAX_HP) + (this.has('tam-glass') ? 20 : 0),
       might: (build.might ?? 1) * (1 + gear.edge * 0.12 + (this.has('snuffer-tusk') ? 0.08 : 0) + (this.has('sedge-set') ? 0.08 : 0)),
       armour: (1 - gear.robe * 0.1) * (this.has('saint-lead') ? 0.92 : 1) * (this.has('pike-ribbon') ? 0.95 : 1),

@@ -44,7 +44,7 @@ class Lab {
       this.mail = this.mail.filter((m) => m.at > this.now);
       for (const m of due) m.go();
       while (this.roomDue <= this.now) { this.room.step(); this.roomDue += 1000 / C.TICK_RATE; }
-      for (const [s, f] of drive) s.update(frame / 1000, f(t), this.now);
+      for (const [s, f] of drive) { const input = f(t); s.update(frame / 1000, () => input, this.now); }
     }
   }
 }
